@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+# Fast-time spotlight SAR scenario: LFM pulses from a straight 50 m/s pass,
+# one point target at the scene reference point, TD matched 3 x 3 image.
+# Expands to the same pipeline as sar-td.yaml. From the repository root:
+#   SDK_PREFIX/bin/curf-run examples/synthetic-aperture-radar/spotlight-sar/config/sar-td-scenario.yaml \
+#     --plugin SDK_PREFIX/lib/curf/plugins/libcurf_simulation_plugin.so
+# Add --expand OUT.yaml to write the expanded pipeline config instead of running it.
+curf: {scenario: 1}
+mode: sar
+domain: td
+epoch_gps_ns: 1300000000000000000
+scene:
+  rcs_seed: 1
+  targets:
+    - {id: 1, position_m: [0, 1000, 0], coefficient: [1, 0]}
+platform: {entity_id: 7, velocity_m_s: [50, 0, 0]}
+radar:
+  collection_id: 282195190
+  first_window: 1000000
+  transmission_ids: [7000000001, 7000000012, 7000000023, 7000000034, 7000000045, 7000000056, 7000000067, 7000000078]
+  carrier_hz: 10.0e9
+  pulses: 8
+  prf_hz: 3000
+  samples: 256
+  sample_rate_hz: 1.0e8
+  sample_delay_s: 6.0e-6
+  waveform: {family: lfm, duration: 8.0e-7, bandwidth: 2.0e7, phase_policy: reset}
+processing:
+  image: {center_m: [0, 1000, 0], nx: 3, ny: 3, dx_m: 1, dy_m: 1, normalization_id: phy00_physical_image, method: exact}
+output: {dir: examples/synthetic-aperture-radar/spotlight-sar/data/output/sar-td-scenario}
+execution:
+  pulses_per_block: 2
+  rng: ['0xc5d8c32abc74eca3', '0xfbf577f43cf3541c']
+  provenance_hash: 9007199254740993

@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Smoke test: the shadow control of smoke.yaml (not a review case).
+preset: rolling_mixed
+band: x
+polarization: vv
+incidence_deg: 45
+resolution: 1m
+components: {shadow: false}
+overrides:
+  terrain: {origin_m: [-256.0, -256.0], extent_m: [512.0, 512.0]}
+  clutter: {region_m: 320.0}

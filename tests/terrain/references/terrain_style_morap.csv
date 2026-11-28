@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Landform classes used as targets for the terrain style presets (reference R7).
+#
+# Source: the MoRAP (Missouri Resource Assessment Partnership) automated adaptation of
+#   E. H. Hammond, "Analysis of properties in land form geography: an application to broad-scale
+#   land form mapping", Annals of the Association of American Geographers 54(1), 11-19, 1964.
+#   Hammond: "gently sloping" = slope < 8 percent; classes by the share of area gently sloping
+#   and by local relief (maximum minus minimum elevation). MoRAP: neighborhood 1 km^2; a cell is
+#   "gently sloping" when more than 50 percent of the area in its 1 km^2 neighborhood has slope
+#   < 8 percent; relief thresholds below.
+# Verification status: SECONDARY. The thresholds were read in a search-engine summary of the USGS
+#   landform data-release metadata (data.usgs.gov, USGS.0c781043-15d6-4160-910e-52bb9edff72e)
+#   and USGS SIM 3085, not in the documents themselves.
+# Error: printed thresholds (no digitization).
+#
+# Columns: morap_class, gently_sloping (more than 50 percent of the 1 km^2 area below 8 percent
+#   slope), relief_low_m (exclusive), relief_high_m (inclusive), terrain_style
+morap_class,gently_sloping,relief_low_m,relief_high_m,terrain_style
+flat plains,yes,0,15,flat
+smooth plains,yes,15,30,rolling (lower part)
+irregular plains,yes,30,90,rolling
+escarpments,yes,90,,none
+low hills,no,0,30,none
+hills,no,30,90,hilly
+breaks/foothills,no,90,150,hilly (upper part)
+low mountains,no,150,,none

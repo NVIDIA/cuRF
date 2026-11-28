@@ -1,0 +1,48 @@
+# Radar contrast (linear ratio sigma0_clean / sigma0_slick) of artificial film slicks against wind speed, Gorky Water Reservoir (2009, 2011) and Black Sea (2008); film-study check C4 (report only) and context for C1.
+# Source: Ermakov, da Silva, Kapustin and Sergievskaya, 'Field experiments on SAR detection of film slicks', SEASAR 2012 (ESA, Tromso, 18-22 June 2012), slides 10 (table, printed values) and 11 (figure 'Contrasts in slicks. Experiments of 2008-2011', digitized).
+# Retrieval: https://earth.esa.int/eogateway/documents/20142/37627/4-Field-experiments-SAR-detection-film-slicks.pdf (retrieved 2026-11-09).
+# Film moduli from slide 4 (OLE oleic acid 22 mN/m, DA dodecyl alcohol 70 mN/m; measured at 25 Hz per the oleic-acid panel) are in film_properties_ermakov2012.json.
+# Digitized rows (slide 11, rendered at 150 dpi): axes calibrated from detected ticks (wind 1 m/s at x = 435 px, 78.57 px per m/s; contrast 1 at y = 920 px, 343 px per decade, log axis).
+#   Error (1 sigma): wind 0.07 m/s; log10(contrast) 0.015 (3.5 %). Marker centers by eye. X-scat 2009 points carry error bars on the slide (not stored).
+# Printed rows (slide 10): exact as printed; 'k||V' etc. are the radar look direction relative to wind as printed; kV is the look-to-wind angle. The 2011 table does not name the film; slide 11 labels the 2011 points OLE.
+# U10_m_s for printed rows is the printed range.
+# Columns: kind, date, instrument, band, incidence_deg, film, U10_m_s, contrast_linear, contrast_dB, look, note
+kind,date,instrument,band,incidence_deg,film,U10_m_s,contrast_linear,contrast_dB,look,note
+digitized,2009,TerraSAR-X,X,32,OLE,2.50,6.04,7.8,,annotated '32 deg'
+digitized,2009,TerraSAR-X,X,36,OLE,3.01,3.63,5.6,,annotated '36 deg'
+digitized,2009,TerraSAR-X,X,,OLE,4.19,2.31,3.6,,
+digitized,2009,TerraSAR-X,X,,OLE,4.19,2.00,3.0,,
+digitized,2009,X-band scatterometer,X,60,OLE,2.60,18.2,12.6,,error bar about 15-21
+digitized,2009,X-band scatterometer,X,60,OLE,2.60,6.55,8.2,,
+digitized,2009,X-band scatterometer,X,60,OLE,3.10,10.0,10.0,,
+digitized,2009,X-band scatterometer,X,60,OLE,3.10,7.05,8.5,,
+digitized,2011,X-band scatterometer,X,60,OLE,5.51,12.6,11.0,,
+digitized,2011,X-band scatterometer,X,60,OLE,5.51,9.48,9.8,,
+digitized,2011,X-band scatterometer,X,60,OLE,6.50,9.10,9.6,,
+digitized,2011,X-band scatterometer,X,60,OLE,7.01,11.6,10.6,,
+digitized,2011,X-band scatterometer,X,60,OLE,7.01,7.05,8.5,,
+digitized,2011,TerraSAR-X,X,,OLE,5.51,3.01,4.8,,
+digitized,2011,TerraSAR-X,X,,OLE,6.50,2.00,3.0,,
+digitized,2011,TerraSAR-X,X,,OLE,7.01,4.41,6.4,kV=90,annotated 'kV=90'
+digitized,2008,TerraSAR-X (Black Sea),X,35,OLE,7.01,2.00,3.0,,annotated '35deg'
+digitized,2008,Envisat ASAR (Black Sea),C,,OLE,7.01,2.99,4.8,,
+digitized,2009,blue cross (not in legend),X,36,,3.01,4.04,6.1,,"near TS-X '36 deg' point; legend lists no blue cross"
+digitized,2009,blue cross (not in legend),X,36,DA,3.01,2.12,3.3,,annotated 'DA 36 deg.'
+printed,2011-08-16,TerraSAR-X,X,37,,5-6,3,4.8,k||V,
+printed,2011-08-16,X-band scatterometer,X,60,,5-6,12.5,11.0,kV~165,
+printed,2011-08-16,X-band scatterometer,X,60,,5-6,9.4,9.7,kV~-115,
+printed,2011-08-16,X-band scatterometer,X,60,,5-6,7.5,8.8,kV~110,
+printed,2011-08-16,Ka-band scatterometer,Ka,60,,5-6,19,12.8,kV~165,
+printed,2011-08-16,Ka-band scatterometer,Ka,60,,5-6,8.5,9.3,kV~-115,
+printed,2011-08-16,Ka-band scatterometer,Ka,60,,5-6,5.5,7.4,kV~110,
+printed,2011-08-17,TerraSAR-X,X,21,,6-7,2,3.0,k||V,
+printed,2011-08-17,X-band scatterometer,X,60,,6-7,9,9.5,kV~165,
+printed,2011-08-17,X-band scatterometer,X,60,,6-7,2,3.0,kV~25,
+printed,2011-08-17,Ka-band scatterometer,Ka,60,,6-7,14.5,11.6,kV~165,
+printed,2011-08-17,Ka-band scatterometer,Ka,60,,6-7,8.2,9.1,kV~25,
+printed,2011-08-22,TerraSAR-X,X,23,,6-8,4,6.0,k perpendicular V,
+printed,2011-08-22,X-band scatterometer,X,60,,6-8,7,8.5,kV~-155,
+printed,2011-08-22,X-band scatterometer,X,60,,6-8,6.2,7.9,kV~155,
+printed,2011-08-22,Ka-band scatterometer,Ka,60,,6-8,4.4,6.4,kV~-115,"printed '4.4 , 10.4 (kV~-115)'"
+printed,2011-08-22,Ka-band scatterometer,Ka,60,,6-8,10.4,10.2,kV~-115,"printed '4.4 , 10.4 (kV~-115)'"
+printed,2011-08-22,Ka-band scatterometer,Ka,60,,6-8,8.2,9.1,kV~25,

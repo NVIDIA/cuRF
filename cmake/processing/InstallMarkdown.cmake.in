@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Install Markdown without Python, a renderer, or a dependency on the source checkout.
+# Paths between pages remain relative. Header links follow the installed include tree;
+# other repository files point at the reviewed documentation baseline under
+# CURF_SOURCE_URL, or become their link text and repository path without one.
+# Maintainer design and qualification records stay in the source tree. Their
+# links become plain labels in the installed guides.
+set(_source "@PROJECT_SOURCE_DIR@")
+# A relative --prefix is relative to the directory cmake --install runs in, as CMake installs it.
+get_filename_component(_prefix "${CMAKE_INSTALL_PREFIX}" ABSOLUTE)
+set(_destination "$ENV{DESTDIR}${_prefix}/@CMAKE_INSTALL_DATADIR@/curf")
+set(_headers "$ENV{DESTDIR}${_prefix}/@CMAKE_INSTALL_INCLUDEDIR@")
+set(_source_url "@CURF_SOURCE_URL@")
+set(_evidence "${_source_url}/@CURF_DOCUMENTATION_REVISION@")
+file(GLOB_RECURSE _pages RELATIVE "${_source}" "${_source}/docs/*.md")
+list(FILTER _pages EXCLUDE REGEX "@CURF_UNINSTALLED_DOCS@")
+list(APPEND _pages README.md)
+foreach(_page IN LISTS _pages)
+  file(READ "${_source}/${_page}" _text)
+  get_filename_component(_source_parent "${_source}/${_page}" DIRECTORY)
+  get_filename_component(_destination_parent "${_destination}/${_page}" DIRECTORY)
+  # Repository-authored inline targets contain no whitespace; titles are left intact.
+  string(REGEX MATCHALL "\\[[^]\n]*\\]\\([^ )\n]+\\)" _links "${_text}")
+  foreach(_link IN LISTS _links)
+    string(REGEX REPLACE "^[^]]*\\]\\(|\\)$" "" _target "${_link}")
+    if(_target MATCHES "^([A-Za-z][A-Za-z0-9+.-]*:|/|#)")
+      continue()
+    endif()
+    string(REGEX REPLACE "#.*$" "" _path "${_target}")
+    set(_fragment "")
+    if(_target MATCHES "(#.*)$")
+      set(_fragment "${CMAKE_MATCH_1}")
+    endif()
+    get_filename_component(_absolute "${_source_parent}/${_path}" ABSOLUTE)
+    file(RELATIVE_PATH _relative "${_source}" "${_absolute}")
+    if(_relative MATCHES "@CURF_UNINSTALLED_DOCS@")
+      string(REGEX REPLACE "^\\[([^]\n]*)\\].*$" "\\1" _label "${_link}")
+      string(REPLACE "${_link}" "${_label}" _text "${_text}")
+      continue()
+    elseif(_relative MATCHES "^docs/.*\\.md$" OR _relative STREQUAL "README.md")
+      continue()
+    elseif(_relative MATCHES "^include/(.+)$")
+      # Optional format headers are deliberately absent from disabled profiles.
+      # Preserve their labels without creating links into a nonexistent include tree.
+      if(NOT EXISTS "${_headers}/${CMAKE_MATCH_1}")
+        string(REGEX REPLACE "^\\[([^]\n]*)\\].*$" "\\1" _label "${_link}")
+        string(REPLACE "${_link}" "${_label}" _text "${_text}")
+        continue()
+      endif()
+      file(RELATIVE_PATH _replacement "${_destination_parent}"
+        "${_headers}/${CMAKE_MATCH_1}")
+    elseif(_source_url STREQUAL "")
+      string(REGEX REPLACE "^\\[([^]\n]*)\\].*$" "\\1" _label "${_link}")
+      string(REPLACE "${_link}" "${_label} (`${_relative}`)" _text "${_text}")
+      continue()
+    else()
+      set(_replacement "${_evidence}/${_relative}")
+    endif()
+    string(REPLACE "${_target})" "${_replacement}${_fragment})" _updated "${_link}")
+    string(REPLACE "${_link}" "${_updated}" _text "${_text}")
+  endforeach()
+  file(MAKE_DIRECTORY "${_destination_parent}")
+  file(WRITE "${_destination}/${_page}" "${_text}")
+endforeach()

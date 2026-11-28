@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# How closely the plug-in must match the original code.
+#
+# This file belongs to the user. An agent must not change it: if a check
+# fails, the port is wrong or the user decides to accept the difference.
+
+# exact: each scatterer of the port is compared with the same scatterer of the
+#   original. Use it when the port reproduces the original's random numbers,
+#   or the model has none.
+# statistical: the port and the original draw different random numbers. The
+#   quantities listed in random_quantities are compared by their
+#   distributions; every other quantity is still compared scatterer by
+#   scatterer.
+comparison: exact
+
+# With comparison: statistical, the quantities the model draws at random.
+# Choose from: position, velocity, magnitude, phase. For example a clutter
+# model with fixed cells and random speckle has [magnitude, phase].
+random_quantities: []
+
+# quantities compared scatterer by scatterer
+position_m: 1.0e-9            # largest position difference, m
+velocity_m_s: 1.0e-6          # largest velocity difference, m/s
+amplitude_relative: 1.0e-6    # largest amplitude difference over the largest |amplitude|;
+                              # also the largest phase difference, rad
+
+# quantities compared by distribution: largest two-sample Kolmogorov-Smirnov statistic,
+# as a multiple of sqrt((n + m) / (n * m)); 1.95 is a 0.1 % false-alarm rate.
+ks_factor: 1.95
+
+# raw IQ of the plug-in against the shipped point mechanism, over the largest |IQ|
+iq_relative: 1.0e-5

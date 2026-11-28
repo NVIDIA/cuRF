@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Case 6: hilly forest, C VV, 45 deg, 1 m (band pair of case 3; forest is the gated C class, R4).
+preset: hilly_forest
+band: c
+polarization: vv
+incidence_deg: 45
+resolution: 1m

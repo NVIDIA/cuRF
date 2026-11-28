@@ -1,0 +1,52 @@
+{
+ "generator": "tests/wake/make_kelvin_reference.py",
+ "generator_sha256": "c059b8d2648308b380c2f677ba5c567571998591030d22cbf9af567cd9f96449",
+ "study_modules": "examples/maritime/wake-sar/study",
+ "study_modules_sha256": {
+  "kelvin_green.py": "15cdaa50f00a53755efa05117dad1c24c3417de14294135e2d2fa8dcf980c653",
+  "kelvin_spectral.py": "9d5389e1bf45b1808d01cf5270caba2e4926a0a33b149f1812a4141fe25b393d",
+  "kelvin_steady.py": "a74566df53c87a0bc45f05c2868ffaf1b149c817a89c5853163fd57734b4c488",
+  "w0_common.py": "b7dab68e89a2ad7975c9be51a20ad2b62f51819f9859306f1532e0d0bb7deae4"
+ },
+ "hull": "parabolic Wigley (continuous), L 100 m, B 10 m, T 6.25 m",
+ "U_mps": 9.394671362000908,
+ "Fn": 0.3,
+ "k_max_rad_m": 0.39269908169872414,
+ "g": 9.80665,
+ "python": "3.12.3",
+ "numpy": "2.2.4",
+ "scipy": "1.15.3",
+ "cases": {
+  "steady_w100_fn030_pi8": {
+   "alpha_nodes": 2016,
+   "N_kappa": 197,
+   "M_fft": 2048,
+   "kernel": {
+    "kind": "steady"
+   },
+   "points": 504
+  },
+  "steadyfar_w100_fn030_pi8": {
+   "alpha_nodes": 3024,
+   "N_kappa": 197,
+   "M_fft": 2048,
+   "kernel": {
+    "kind": "steady"
+   },
+   "points": 251
+  },
+  "finite60_w100_fn030_pi8": {
+   "alpha_nodes": 3312,
+   "N_kappa": 5213,
+   "M_fft": 65536,
+   "kernel": {
+    "kind": "finite",
+    "dt": 0.02,
+    "delta": 1.0,
+    "steps": 2999
+   },
+   "points": 151
+  }
+ },
+ "csv_sha256": "02ed98e8c7ee8a67ba2794b8a622edc80172ac9988f07ffcf2f5d75b792df60e"
+}

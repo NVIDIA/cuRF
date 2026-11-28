@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# The 90 m container feeder (complex_scene SBR, two bounces) on the X band, 35 deg, sea state 3, upwind, VV sea,
+# both in one scatter stage. common.yaml's ship block holds the mesh, pose and SBR settings.
+band: x
+incidence_deg: 35
+polarization: vv
+sea_state: 3
+look: upwind
+ship: true

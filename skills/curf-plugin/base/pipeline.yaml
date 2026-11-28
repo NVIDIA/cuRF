@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# The base pipeline of the skill's checks: one pulsed radar on a platform that
+# moves along +y, one block of 32 pulses, no noise, raw IQ written to disk.
+# check.py copies it, replaces the scene (the shipped point mechanism below, or
+# the plug-in under test), fits the receive window to the scatterers and sets
+# the output directory. Do not edit it in place.
+curf: {schema: 1}
+models:
+  platform:
+    type: curf.simulation.platform.linear
+    params:
+      reference_epoch_gps_ns: 1400000000000000000
+      position_m: [0, 0, 0]
+      velocity_m_s: [0, 30, 0]
+  scene:
+    type: curf.simulation.scene.points
+    params:
+      epoch_gps_ns: 1400000000000000000
+      targets:
+      - id: 1
+        position_m: [60, 0, 0]
+        velocity_m_s: [0, 0, 0]
+        rcs_sqm: 1
+        fluctuation_model: swerling_0
+      target_capacity: 1
+  rcs:
+    type: curf.simulation.rcs.swerling
+    params: {seed: 1}
+  timing:
+    type: curf.simulation.timeline
+    params:
+      domain: fast_time
+      collection_id: 1
+      first_window: 0
+      epoch_gps_ns: 1400000000000000000
+      pulse_times_s: [0.0, 0.00005, 0.0001, 0.00015, 0.0002, 0.00025, 0.0003, 0.00035,
+        0.0004, 0.00045, 0.0005, 0.00055, 0.0006, 0.00065, 0.0007, 0.00075, 0.0008,
+        0.00085, 0.0009, 0.00095, 0.001, 0.00105, 0.0011, 0.00115, 0.0012, 0.00125,
+        0.0013, 0.00135, 0.0014, 0.00145, 0.0015, 0.00155]
+      transmission_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+        19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
+      carrier_hz: 10000000000
+      peak_power_w: 1
+      tx_loss: 1
+      sample_count: 128
+      axis0: 0
+      axis_step: 0.00000001
+      receiver_id: 7
+      transmitter_id: 7
+      tx_phase_ref_id: 1
+      rx_phase_ref_id: 1
+  waveform:
+    type: curf.simulation.waveform.pulsed
+    params: {family: barker13, chip_duration: 0.00000001, support_origin: 0}
+  mechanism:
+    type: curf.simulation.scattering.points
+    models: {scene: scene, rcs: rcs}
+  tx_pattern:
+    type: curf.simulation.antenna.isotropic
+    params: {power_gain: 1000}
+  rx_pattern:
+    type: curf.simulation.antenna.isotropic
+    params: {power_gain: 1000}
+  propagation:
+    type: curf.simulation.propagation.vacuum
+    params: {}
+  noise:
+    type: curf.simulation.receiver.thermal_noise
+    params: {noise: {mode: 'off'}}
+stages:
+  schedule:
+    type: curf.simulation.stage.schedule
+    models: {timeline: timing, platform: platform}
+  scatter:
+    type: curf.simulation.stage.scatter
+    models: {mechanism: [mechanism], tx_antenna: tx_pattern, rx_antenna: rx_pattern,
+      propagation: propagation, timeline: timing}
+  synthesize:
+    type: curf.simulation.stage.synthesize
+    models: {waveform: waveform, timeline: timing}
+    params: {motion: intra_pulse_velocity}
+  receive:
+    type: curf.simulation.stage.receive
+    models: {effects: [noise]}
+  output:
+    type: curf.signal_io.signal_writer
+    params: {output_dir: /REPLACED_BY_CHECK, max_frame_bytes: 67108864}
+flows:
+- [schedule.pulse, scatter.pulse]
+- [schedule.pulse, synthesize.pulse]
+- [scatter.carrier, synthesize.carrier]
+- [schedule.pulse, receive.pulse]
+- [synthesize.signal, receive.signal]
+- [receive.signal, output.signal]
+execution:
+  run_id: 101
+  devices: [0]
+  stream_capacity: 32
+  device_budget_bytes: 268435456
+  pinned_budget_bytes: 67108864
+  host_budget_bytes: 67108864
+  work_limits: {max_carriers: 1048576, max_paths: 1048576, max_bytes: 268435456}
+  rng: ['0x672fd13a5ac2114f', '0x08bb6c7399fc3bfd']
+  truth_enabled: false
+  blocks:
+  - {block_index: 0, window_begin: 0, window_count: 32, epoch_gps_ns: 1400000000000000000,
+    scenario_id: 202, receiver_id: 7, presence: 0, scene_version: 3, provenance_hash: 4660}

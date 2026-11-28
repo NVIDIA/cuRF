@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Display colours for Wavefront viewers. cuRF treats every group as a perfect
+# electrical conductor unless the scene gives a material catalog.
+newmtl hull
+Kd 0.100 0.170 0.300
+newmtl superstructure
+Kd 0.930 0.930 0.900
+newmtl glass
+Kd 0.080 0.120 0.160
+newmtl deck_gear
+Kd 0.550 0.580 0.550
+newmtl mast
+Kd 0.850 0.800 0.300
+newmtl cargo
+Kd 0.720 0.300 0.180

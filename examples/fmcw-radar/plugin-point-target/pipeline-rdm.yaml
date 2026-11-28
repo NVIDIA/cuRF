@@ -1,0 +1,345 @@
+curf:
+  schema: 1
+models:
+  platform:
+    type: curf.simulation.platform.linear
+    params:
+      entity_id: 1
+      reference_epoch_gps_ns: 1400000000000000000
+      position_m:
+      - 0.25
+      - -0.125
+      - 0.0
+      velocity_m_s:
+      - 1.0
+      - -0.5
+      - 0.0
+      attitude:
+      - 0.9950041652780258
+      - 0.0
+      - 0.0
+      - 0.09983341664682815
+  scene:
+    type: curf.simulation.scene.points
+    params:
+      epoch_gps_ns: 1400000000000000000
+      targets:
+      - id: 17
+        position_m:
+        - 10.7096502352529
+        - 6.183219446249999
+        - 0.0
+        velocity_m_s:
+        - -5.196152422706632
+        - -2.9999999999999996
+        - -0.0
+        rcs_sqm: 2.0
+        coefficient:
+        - 1
+        - 0
+        fluctuation_model: swerling_0
+      - id: 18
+        position_m:
+        - 18.498486769982282
+        - 10.680106316249999
+        - 0.0
+        velocity_m_s:
+        - -2.598076211353316
+        - -1.4999999999999998
+        - -0.0
+        rcs_sqm: 3.0
+        coefficient:
+        - 0.5
+        - 0.75
+        fluctuation_model: swerling_1
+      - id: 19
+        position_m:
+        - 28.883602149621456
+        - 16.675955476249996
+        - 0.0
+        velocity_m_s:
+        - 0.0
+        - 0.0
+        - 0.0
+        rcs_sqm: 4.0
+        coefficient:
+        - -0.4
+        - 0.7
+        fluctuation_model: swerling_2
+      - id: 20
+        position_m:
+        - 39.268717529260634
+        - 22.671804636249995
+        - 0.0
+        velocity_m_s:
+        - 2.598076211353316
+        - 1.4999999999999998
+        - 0.0
+        rcs_sqm: 5.0
+        coefficient:
+        - 0
+        - 1
+        fluctuation_model: swerling_3
+      - id: 21
+        position_m:
+        - 50.9519723313547
+        - 29.417134941249994
+        - 0.0
+        velocity_m_s:
+        - 5.196152422706632
+        - 2.9999999999999996
+        - 0.0
+        rcs_sqm: 6.0
+        coefficient:
+        - -0.5
+        - -0.2
+        fluctuation_model: swerling_4
+      target_capacity: 5
+  rcs:
+    type: curf.simulation.rcs.swerling
+    params:
+      seed: 42
+  tx_pattern:
+    type: curf.simulation.antenna.isotropic
+    params:
+      power_gain: 16.0
+  rx_pattern:
+    type: curf.simulation.antenna.isotropic
+    params:
+      power_gain: 9.0
+  array:
+    type: curf.simulation.scene.array
+    params:
+      rx_offsets_body_m:
+      - - 0.0
+        - 0.0
+        - 0.0
+      - - 0.0
+        - 0.0019467042727272727
+        - 0.0
+      - - 0.0
+        - 0.0038934085454545454
+        - 0.0
+      - - 0.0
+        - 0.005840112818181818
+        - 0.0
+      - - 0.0
+        - 0.007786817090909091
+        - 0.0
+      - - 0.0
+        - 0.009733521363636364
+        - 0.0
+      - - 0.0
+        - 0.011680225636363636
+        - 0.0
+      - - 0.0
+        - 0.01362692990909091
+        - 0.0
+      tx_offsets_body_m:
+      - - 0.02
+        - -0.01
+        - 0.0
+  receiver_gate:
+    type: curf.simulation.receiver.gate
+    params: {receive_gate_s: [2.0e-06, 1.5e-05]}
+  receiver:
+    type: curf.simulation.receiver.thermal_noise
+    params: {system_loss: 2.5, noise: {mode: 'off'}}
+  receiver_phase:
+    type: curf.simulation.receiver.phase_error
+    params: {mode: polynomial, transmission_ids: [1, 2, 3, 4, 5, 6, 7, 8], quadratic_rad: 0.4, cubic_rad: -0.25}
+  receiver_gain:
+    type: curf.simulation.receiver.gain
+    params: {gain: 1.25}
+  receiver_iq:
+    type: curf.simulation.receiver.iq_imbalance
+    params: {gain_i: 1.1, gain_q: 0.9, quadrature_error_rad: 0.15}
+  receiver_dc:
+    type: curf.simulation.receiver.dc_offset
+    params: {dc_sqrt_w: [2.0e-09, -3.0e-09]}
+  receiver_correction:
+    type: curf.simulation.receiver.correction
+    params: {coefficient: [0.75, -0.4], id: fixed-correction}
+  receiver_blank:
+    type: curf.simulation.receiver.blank
+    params: {blank_intervals_s: [[5.5e-06, 6.5e-06]], maximum_setup_bytes: 16}
+  timeline:
+    type: curf.simulation.timeline
+    params:
+      domain: dechirped
+      collection_id: 7
+      first_window: 1
+      epoch_gps_ns: 1400000000000000000
+      carrier_hz: 77000000000.0
+      peak_power_w: 1.0
+      tx_loss: 1.0
+      receiver_id: 7
+      transmitter_id: 7
+      tx_phase_ref_id: 1
+      rx_phase_ref_id: 1
+      sample_count: 64
+      axis0: 1.0e-06
+      axis_step: 2.5e-07
+      fmcw:
+        first_ramp_id: 1
+        ramp_count: 8
+        origin_s: 0.0
+        interval_s: 5.0e-05
+        history_ramps: 0
+    models: {waveform: waveform}
+  waveform:
+    type: curf.simulation.waveform.fmcw
+    params:
+      sweep: up
+      slope_hz_per_s: 3000000000000.0
+      ramp_duration_s: 2.0e-05
+  points:
+    type: curf.simulation.scattering.points
+    models: {scene: scene, rcs: rcs}
+  propagation:
+    type: curf.simulation.propagation.vacuum
+    params: {}
+stages:
+  schedule:
+    type: curf.simulation.stage.schedule
+    models:
+      timeline: timeline
+      platform: platform
+      array: array
+  scatter:
+    type: curf.simulation.stage.scatter
+    models:
+      mechanism: [points]
+      tx_antenna: tx_pattern
+      rx_antenna: rx_pattern
+      propagation: propagation
+      timeline: timeline
+  synthesize:
+    type: curf.simulation.stage.synthesize
+    models:
+      waveform: waveform
+      timeline: timeline
+  raw:
+    type: curf.signal_io.signal_writer
+    params:
+      output_dir: /REPLACE_WITH_FRESH_OUTPUT_PATH/raw
+      max_frame_bytes: 32768
+      max_metadata_bytes: 65536
+    models: {}
+  range:
+    type: curf.dsp_fmcw_fft.range_fft
+    params:
+      fft_size: 64
+      window: {family: hamming}
+    models: {timeline: timeline, waveform: waveform}
+  beam:
+    type: curf.dsp_beamforming.beamforming
+    models:
+      array: array
+      timeline: timeline
+    params:
+      azimuth_rad: 0.5235987755982988
+      elevation_rad: 0.0
+      normalization: unit_noise
+  doppler:
+    type: curf.dsp_fmcw_fft.doppler_fft
+    params:
+      fft_size: 8
+      window: {family: hamming}
+      reference_epoch_gps_ns: 1400000000000000000
+      time_origin_s: 0.0
+    models: {timeline: timeline, waveform: waveform}
+  cfar:
+    type: curf.dsp_cfar.cfar
+    params:
+      doppler_train: 1
+      doppler_guard: 0
+      range_train: 2
+      range_guard: 1
+      fa_prob: 0.001
+    models: {}
+  detections:
+    type: curf.signal_io.detection_writer
+    params:
+      output_dir: /REPLACE_WITH_FRESH_OUTPUT_PATH/detections
+      max_frame_bytes: 10240
+    models: {}
+  incident:
+    type: curf.signal_io.signal_writer
+    params:
+      output_dir: /REPLACE_WITH_FRESH_OUTPUT_PATH/incident
+      max_frame_bytes: 32768
+    models: {}
+  receive:
+    type: curf.simulation.stage.receive
+    models:
+      effects:
+      - receiver_gate
+      - receiver
+      - receiver_phase
+      - receiver_gain
+      - receiver_iq
+      - receiver_dc
+      - receiver_correction
+      - receiver_blank
+flows:
+- - schedule.pulse
+  - scatter.pulse
+- - schedule.pulse
+  - synthesize.pulse
+- - scatter.carrier
+  - synthesize.carrier
+- - range.array
+  - beam.array_in
+- - beam.array_out
+  - doppler.array
+- - doppler.rdmap
+  - cfar.array_in
+- - cfar.frame_out
+  - detections.frame
+- - synthesize.signal
+  - incident.signal
+- - schedule.pulse
+  - receive.pulse
+- - synthesize.signal
+  - receive.signal
+- - receive.signal
+  - raw.signal
+- - receive.signal
+  - range.signal
+execution:
+  run_id: 101
+  devices:
+  - 0
+  stream_capacity: 32
+  device_budget_bytes: 268435456
+  pinned_budget_bytes: 33554432
+  host_budget_bytes: 33554432
+  work_limits:
+    max_carriers: 4096
+    max_paths: 4096
+    max_bytes: 8388608
+  rng:
+  - '0x672fd13a5ac2114f'
+  - '0x08bb6c7399fc3bfd'
+  truth_enabled: false
+  blocks:
+  - block_index: 0
+    window_begin: 1
+    window_count: 8
+    epoch_gps_ns: 1400000000000000000
+    scenario_id: 202
+    receiver_id: 7
+    presence: 0
+    scene_version: 3
+    provenance_hash: 4660
+  blocks_in_flight: 1
+  cuda_graphs: false
+  outputs:
+  - range.array
+  - beam.array_out
+  memory_plan:
+    pulses_per_block: 8
+    maximum_windows: 8
+    memory_budget_bytes: 268435456
+    host_memory_budget_bytes: 67108864

@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# X band, 35 deg, sea state 3 (U10 6.5 m/s), looking upwind, VV.
+band: x
+incidence_deg: 35
+polarization: vv
+sea_state: 3
+look: upwind

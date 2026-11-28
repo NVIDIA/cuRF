@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Settings shared by every terrain review case.
+# A case file (config/<case>.yaml) names the preset, band, polarization, incidence, resolution
+# and component switches; its `overrides` mapping is merged over this file.
+# scripts/sar_case.py turns the pair into a stepped-frequency spotlight collection.
+
+geometry:
+  altitude_m: 6000.0          # straight, level track along +x, H above the anchor
+  speed_mps: 120.0
+  look: [0.0, 1.0]            # radar to scene: +y, broadside; track at y = y_c - H tan(theta)
+  window: hamming             # frequency and pulse windows
+  hamming_broadening: 1.30    # -3 dB mainlobe width of a Hamming window, in units of rho
+  azimuth_extent_factor: 1.1  # unambiguous azimuth extent X_u / region side S
+  delay_margin_m: 20.0        # one-way margin on each side of the delay support
+  height_margin_m: 40.0       # above the region's highest elevation (canopy)
+  delay_guard: 1.25           # unambiguous delay span / delay support
+  pulse_multiple: 16          # pulse count rounded up to a multiple of this
+
+bands:                        # the X- and C-band carriers of the sigma0 tables
+  x: {carrier_hz: 9.65e9}
+  c: {carrier_hz: 5.405e9}
+
+resolutions:                  # rho = c / (2 B); square nominal cells
+  1m: {bandwidth_hz: 149896229.0, pixel_m: 0.5, patch_spacing_m: 0.5}
+  0p3m: {bandwidth_hz: 500.0e6, pixel_m: 0.15, patch_spacing_m: 0.25}  # automatic spacing (G1)
+
+terrain:                      # curf.terrain.surface: one realization per preset
+  origin_m: [-1000.0, -1000.0]
+  extent_m: [2000.0, 2000.0]
+  spacing_m: 0.5
+  presets:
+    # elevation_range_m is the style's generated elevation span; the delay
+    # support assumes it and check G0 verifies it against the export.
+    flat_farmland: {seed: 5101, elevation_range_m: 10.0}
+    rolling_mixed: {seed: 5102, elevation_range_m: 45.0}
+    hilly_forest: {seed: 5103, elevation_range_m: 100.0}
+  # Surface `templates` keys for every preset: open-grown, dominant crowns, 1.8 x the J17
+  # crown diameter of broadleaf and conifer (inside J17's 90 % prediction factor, x 1.96);
+  # foliage_variation keeps its defaults.
+  templates:
+    crown_scale: 1.8
+
+clutter:                      # curf.terrain.clutter (spacing and interval auto)
+  region_m: 1000.0            # square region centered on the scene reference point
+  region_center_m: [0.0, 0.0]
+  seed: 5                     # shared by every case, so control pairs share speckle
+  canopy_layers: 6            # layers <= 1.6 m deep for 15 m trees at the in-crown kappa
+  wind_mps: 4.0
+  # Indicative carriers per row on 1 km^2 at a 0.5 m patch spacing (+-50 %), estimated
+  # with 2 canopy layers and the J17 crowns; reported against G3 only (block rows and work
+  # limits come from the clutter capacity). They scale with area / spacing^2.
+  carriers_per_km2: {flat_farmland: 4.45e6, rolling_mixed: 6.28e6, hilly_forest: 9.28e6}
+
+image:
+  margin_m: 50.0              # image = region minus this on every side
+  range_oversample: 8
+  normalization_id: phy00_physical_image
+
+calibration:
+  # Five unit-RCS points on z = 0 at the SRP and at (+-f S, 0), (0, +-f S) from it.
+  offset_fraction: 0.3
+  rcs_m2: 1.0
+  box_cells: 40               # integration box side max(40 rho, 12 m)
+  box_min_m: 12.0
+
+execution:
+  block_bytes_per_carrier: 64          # carrier buffers per TX row (52 B plus labels)
+  block_budget_bytes: 8589934592       # carriers x rows x 64 B <= 8 GiB
+  block_rows: [16, 8, 4, 2, 1]         # applied to the clutter's bind-time capacity
+  device_budget_bytes: 32000000000     # terrain's own
+  pinned_budget_bytes: 1073741824
+  host_budget_bytes: 8589934592
+  epoch_gps_ns: 1300000000000000000
+  rng: ['0xc5d8c32abc74eca3', '0xfbf577f43cf3541c']
+  provenance_hash: 9007199254740993

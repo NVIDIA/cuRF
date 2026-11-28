@@ -1,0 +1,65 @@
+# Radar backscatter contrast (VV, dB, clean minus slick) of oleyl-alcohol (OLA) slicks against Bragg wavenumber, digitized for film-study check C4 (report only) and as context for C2.
+# Data: Gade, Alpers, Huhnerfuss, Masuko and Kobayashi (1998) JGR 103(C9) 18851-18866 (SIR-C/X-SAR L, C, X; symbol 'o') and Gade, Alpers, Huhnerfuss, Wismann and Lange (1998) Remote Sens. Environ. 66:52-70 (helicopter L-S-C-X-Ku scatterometer simultaneous with SAR; symbol 'x').
+# SECONDARY SOURCE: the points are digitized from the reproduction in Ermakov, da Silva, Kapustin and Sergievskaya, 'Field experiments on SAR detection of film slicks', SEASAR 2012 (ESA, Tromso, 18-22 June 2012), slide 21 'Radar contrasts in slicks. Experiments by Gade et al.'; the primary papers' figures were not retrieved.
+# Retrieval: https://earth.esa.int/eogateway/documents/20142/37627/4-Field-experiments-SAR-detection-film-slicks.pdf (retrieved 2026-11-09). Slide rendered at 300 dpi; axes calibrated from the frame lines (0 and 20 dB) and the 10^1 and 10^2 ticks (506 px per decade).
+# Panel a: U10 = 5 m/s, incidence 35 deg; panel b: U10 = 7 m/s, incidence 31 deg (slide caption). The slide's curves (Ermakov et al. model) are not stored.
+# Error (1 sigma): k_br 2.5 % (0.01 in log10 k); contrast 0.3 dB (marker overlap within the stacked clusters dominates; isolated markers 0.1 dB). Overlapping markers may be miscounted by one.
+# Nominal SIR-C/X-SAR Bragg wavenumbers 2 k0 sin(theta): panel a L 30.0, C 127, X 231 rad/m; panel b L 27.0, C 114, X 207 rad/m. Digitized C and X clusters in panel a sit 4-6 % above nominal; panel b clusters are split, presumably by incidence across the swath (not stated on the slide).
+# The instrument column's band (L, C, X) is inferred from the k_br cluster by the digitizer; the slide does not label bands per point.
+# 'x' points overlapping the model curves for 35 < k_br < 80 rad/m in panel a were not separable and are omitted.
+# Columns: panel, U10_m_s, incidence_deg, symbol, instrument, k_br_rad_m, contrast_dB, note
+panel,U10_m_s,incidence_deg,symbol,instrument,k_br_rad_m,contrast_dB,note
+a,5,35,o,SIR-C/X-SAR L,31,7.0,
+a,5,35,o,SIR-C/X-SAR L,31,6.4,
+a,5,35,o,SIR-C/X-SAR L,31,4.6,
+a,5,35,o,SIR-C/X-SAR L,31,4.3,overlapping
+a,5,35,o,SIR-C/X-SAR L,31,3.7,
+a,5,35,o,SIR-C/X-SAR L,31,2.9,
+a,5,35,o,SIR-C/X-SAR C,136,10.7,
+a,5,35,o,SIR-C/X-SAR C,136,9.3,
+a,5,35,o,SIR-C/X-SAR C,136,8.5,
+a,5,35,o,SIR-C/X-SAR C,136,7.7,
+a,5,35,o,SIR-C/X-SAR X,238,12.5,
+a,5,35,o,SIR-C/X-SAR X,238,10.8,
+a,5,35,o,SIR-C/X-SAR X,238,10.2,overlapping
+a,5,35,o,SIR-C/X-SAR X,245,9.4,
+a,5,35,o,SIR-C/X-SAR X,238,9.1,
+a,5,35,o,SIR-C/X-SAR X,245,8.0,
+a,5,35,x,scatterometer,22.8,3.5,
+a,5,35,x,scatterometer,22.8,2.4,
+a,5,35,x,scatterometer,22.4,4.8,touches model curve
+a,5,35,x,scatterometer,49.1,6.2,
+a,5,35,x,scatterometer,63.9,11.2,
+a,5,35,x,scatterometer,64.5,11.9,touches model curve
+a,5,35,x,scatterometer,76.8,10.2,
+a,5,35,x,scatterometer,77.9,12.7,touches model curve
+a,5,35,x,scatterometer,116,15.2,two merged markers
+a,5,35,x,scatterometer,116,16.0,two merged markers
+a,5,35,x,scatterometer,149,18.7,
+a,5,35,x,scatterometer,150,16.5,
+a,5,35,x,scatterometer,170,17.4,
+a,5,35,x,scatterometer,220,18.8,
+a,5,35,x,scatterometer,220,18.0,
+a,5,35,x,scatterometer,220,16.8,
+a,5,35,x,scatterometer,220,15.8,
+a,5,35,x,scatterometer,288,17.4,
+a,5,35,x,scatterometer,330,18.9,
+a,5,35,x,scatterometer,330,19.7,clipped by the 20 dB frame
+b,7,31,o,SIR-C/X-SAR L,19.2,2.9,
+b,7,31,o,SIR-C/X-SAR L,19.7,1.3,
+b,7,31,o,SIR-C/X-SAR L,23,2.35,
+b,7,31,o,SIR-C/X-SAR L,26.8,3.9,
+b,7,31,o,SIR-C/X-SAR L,27,3.3,overlapping
+b,7,31,o,SIR-C/X-SAR L,27.3,2.6,
+b,7,31,o,SIR-C/X-SAR C,83,6.6,
+b,7,31,o,SIR-C/X-SAR C,83.7,3.3,
+b,7,31,o,SIR-C/X-SAR C,83,2.6,
+b,7,31,o,SIR-C/X-SAR C,100.5,4.0,
+b,7,31,o,SIR-C/X-SAR C,101.4,3.2,
+b,7,31,o,SIR-C/X-SAR C,116,6.6,
+b,7,31,o,SIR-C/X-SAR C,117,5.5,
+b,7,31,o,SIR-C/X-SAR X,183,5.6,
+b,7,31,o,SIR-C/X-SAR X,185,4.9,
+b,7,31,o,SIR-C/X-SAR X,212,7.35,
+b,7,31,o,SIR-C/X-SAR X,212,7.0,overlapping
+b,7,31,o,SIR-C/X-SAR X,212,6.3,

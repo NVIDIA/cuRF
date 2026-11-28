@@ -1,0 +1,266 @@
+# PD with circularly polarized TX/RX antennas projected onto the scene targets.
+curf:
+  schema: 1
+plugins: []
+models:
+  timing:
+    type: curf.simulation.timeline
+    params:
+      domain: fast_time
+      collection_id: 97037152
+      first_window: 0
+      epoch_gps_ns: 1300000000000000000
+      pulse_times_s:
+      - 0.0
+      - 0.001
+      - 0.002
+      - 0.003
+      - 0.004
+      - 0.005
+      - 0.006
+      - 0.007
+      transmission_ids: &transmission_ids
+      - 7000000001
+      - 7000000012
+      - 7000000023
+      - 7000000034
+      - 7000000045
+      - 7000000056
+      - 7000000067
+      - 7000000078
+      carrier_hz: 10000000000
+      peak_power_w: 1
+      tx_loss: 1
+      sample_count: 129
+      axis0: 5.794569575195918e-06
+      axis_step: 1.4901161193847656e-08
+      receiver_id: 7
+      transmitter_id: 7
+      tx_phase_ref_id: 1
+      rx_phase_ref_id: 1
+      nominal_rx_jones:
+      - - -0.7071067811865476
+        - 0
+      - - 0
+        - -0.7071067811865476
+  platform:
+    type: curf.simulation.platform.sampled
+    params:
+      entity_id: 7
+      epoch_gps_ns: 1300000000000000000
+      times_s:
+      - 0
+      - 0.0035
+      - 0.007
+      positions_m:
+      - - 0
+        - 0
+        - 0
+      - - 0.175
+        - 0
+        - 0
+      - - 0.35
+        - 0
+        - 0
+      velocities_m_s:
+      - - 50
+        - 0
+        - 0
+      - - 50
+        - 0
+        - 0
+      - - 50
+        - 0
+        - 0
+      attitudes:
+      - - 1
+        - 0
+        - 0
+        - 0
+      - - 1
+        - 0
+        - 0
+        - 0
+      - - 1
+        - 0
+        - 0
+        - 0
+  waveform:
+    type: curf.simulation.waveform.pulsed
+    params:
+      family: barker13
+      chip_duration: 5.960464477539063e-08
+      support_origin: 0
+      phase_policy: reset
+  tx_pattern:
+    type: curf.simulation.antenna.polarized
+    params:
+      family: sinc
+      power_gain: 4
+      pattern_to_body:
+      - 0.7581022795354196
+      - 0
+      - 0
+      - 0.6521356712856615
+      az_null_rad: 0.1
+      el_null_rad: 0.15
+      polarization:
+        kind: RHC
+  rx_pattern:
+    type: curf.simulation.antenna.polarized
+    params:
+      family: gaussian
+      power_gain: 9
+      pattern_to_body:
+      - 0.7071067811865476
+      - 0
+      - 0
+      - 0.7071067811865475
+      az_beamwidth_rad: 0.6
+      el_beamwidth_rad: 0.8
+      polarization:
+        kind: LHC
+  propagation:
+    type: curf.simulation.propagation.vacuum
+    params: {}
+  noise:
+    type: curf.simulation.receiver.thermal_noise
+    params: {noise: {mode: 'off'}}
+  scene:
+    type: curf.simulation.scene.points
+    params:
+      epoch_gps_ns: 1300000000000000000
+      target_capacity: 1
+      targets:
+      - id: 1
+        position_m:
+        - 0
+        - 1000
+        - 0
+        velocity_m_s:
+        - 0
+        - 0
+        - 0
+        rcs_sqm: 1
+        coefficient:
+        - 1
+        - 0
+  rcs:
+    type: curf.simulation.rcs.swerling
+    params:
+      seed: 1
+  points:
+    type: curf.simulation.scattering.points
+    models: {scene: scene, rcs: rcs}
+stages:
+  schedule:
+    type: curf.simulation.stage.schedule
+    models:
+      timeline: timing
+      platform: platform
+  scatter:
+    type: curf.simulation.stage.scatter
+    models:
+      mechanism: [points]
+      tx_antenna: tx_pattern
+      rx_antenna: rx_pattern
+      propagation: propagation
+      timeline: timing
+  synthesize:
+    type: curf.simulation.stage.synthesize
+    models:
+      waveform: waveform
+      timeline: timing
+    params: {}
+  receive:
+    type: curf.simulation.stage.receive
+    models:
+      effects: [noise]
+  write:
+    type: curf.simulation.io.block_writer
+    params:
+      output_dir: /REPLACE_WITH_FRESH_OUTPUT_PATH/raw
+      file_limit_bytes: 67108864
+      metadata_limit_bytes: 262144
+      chunk_bytes: 97
+      overwrite: false
+    models:
+      waveform: waveform
+      timeline: timing
+flows:
+- - schedule.pulse
+  - scatter.pulse
+- - schedule.pulse
+  - synthesize.pulse
+- - scatter.carrier
+  - synthesize.carrier
+- - schedule.pulse
+  - receive.pulse
+- - synthesize.signal
+  - receive.signal
+- - schedule.pulse
+  - write.pulse
+- - scatter.carrier
+  - write.carrier
+- - receive.signal
+  - write.signal
+execution:
+  run_id: 997016001
+  devices:
+  - 0
+  stream_capacity: 1
+  device_budget_bytes: 33554432
+  pinned_budget_bytes: 8388608
+  host_budget_bytes: 8388608
+  work_limits:
+    max_carriers: 2
+    max_paths: 2
+    max_bytes: 33554432
+  rng:
+  - '0x557d12044302afce'
+  - '0x804845110839346b'
+  outputs:
+  - schedule.pulse
+  - receive.signal
+  blocks:
+  - block_index: 0
+    window_begin: 0
+    window_count: 2
+    epoch_gps_ns: 1300000000000000000
+    scenario_id: 991
+    receiver_id: 7
+    presence: 0
+    scene_version: 17
+    provenance_hash: 9007199254740993
+  - block_index: 1
+    window_begin: 2
+    window_count: 2
+    epoch_gps_ns: 1300000000000000000
+    scenario_id: 991
+    receiver_id: 7
+    presence: 0
+    scene_version: 17
+    provenance_hash: 9007199254740993
+  - block_index: 2
+    window_begin: 4
+    window_count: 2
+    epoch_gps_ns: 1300000000000000000
+    scenario_id: 991
+    receiver_id: 7
+    presence: 0
+    scene_version: 17
+    provenance_hash: 9007199254740993
+  - block_index: 3
+    window_begin: 6
+    window_count: 2
+    epoch_gps_ns: 1300000000000000000
+    scenario_id: 991
+    receiver_id: 7
+    presence: 0
+    scene_version: 17
+    provenance_hash: 9007199254740993
+  truth_enabled: false
+  blocks_in_flight: 1
+  memory_plan:
+    pulses_per_block: 2
+    maximum_windows: 2

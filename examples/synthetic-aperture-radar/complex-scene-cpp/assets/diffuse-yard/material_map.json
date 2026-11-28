@@ -1,0 +1,17 @@
+{
+  "material_map": {
+    "yard": {
+      "catalog_material": "concrete"
+    },
+    "container": {
+      "catalog_material": "metal",
+      "diffuse": {
+        "scattering_coeff": 0.5,
+        "scattering_pattern": "backscattering",
+        "exponent_alpha_r": 4,
+        "exponent_alpha_i": 10,
+        "lambda_r": 0.2
+      }
+    }
+  }
+}

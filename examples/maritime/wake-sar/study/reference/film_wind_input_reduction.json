@@ -1,0 +1,56 @@
+{
+ "description": "Published evidence that a surface film lowers the friction velocity u* over the slick and that wind-wave growth follows the clean growth law in the lowered u*. Used for the film's reduction of wind input. Statements are as printed or as summarized from the retrieved abstract; no value here is fitted to any model output.",
+ "retrieved": "2026-11-09",
+ "sources": {
+  "MH82": {
+   "citation": "H. Mitsuyasu, T. Honda, 'Wind-induced growth of water waves', J. Fluid Mech. 123, 425-442, 1982, doi:10.1017/S0022112082003139 (reprinted abstract in the 1986 Plenum volume 'Wave Dynamics and Radio Probing of the Ocean Surface')",
+   "retrieval": "abstract from https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/abs/windinduced-growth-of-water-waves/ED98568979A6981B3678ECE4C113E71A; the full text (data-ww3.ifremer.fr) refused access",
+   "statements": [
+    "laboratory flume; surfactant sodium lauryl sulphate; with it no short wind waves develop up to about 15 m/s",
+    "pure water: beta/f = 0.34 (u*/C)^2 for 0.1 <= u*/C <= 1.0, u* from the measured wind profile",
+    "'For water containing the surfactant, the measured growth rate is smaller than that for pure water' 'but the friction velocity of the wind is also small'; 'the above relation between beta/f and U*/C holds approximately if the measured friction velocity' is used"
+   ],
+   "use": "the growth law as a function of u*/c is unchanged by the film; the film acts through u*",
+   "error": "qualitative (abstract); laboratory fetch, strong surfactant"
+  },
+  "NSM09": {
+   "citation": "F. Nunziata, P. Sobieski, M. Migliaccio, 'The two-scale BPM scattering model for sea biogenic slicks contrast', IEEE Trans. Geosci. Remote Sens. 47(7), 1949-1956, 2009",
+   "retrieval": "full text, https://www.vliz.be/imisdocs/publications/280065.pdf",
+   "statements": [
+    "eq. (19): u*_c = beta u*, 'where the factor beta < 1 depends both on the sea state conditions and on the damping properties of the surface slick', empirical, after Gade et al. (1998 RSE) [their ref. 15], 'a lower friction velocity is to be expected over the slick-covered sea surface, as observed in field experiments [15]'",
+    "eq. (20): the slick spectrum is the slick-free spectrum evaluated at u*_c, divided by the Marangoni damping coefficient",
+    "Table I (OLA slick, SIR-C/X-SAR and SAXON-FPN case): U10 5.7 m/s, sea 26.4 C, L 1.25 GHz and C 5.3 GHz, VV, |E| = 0.0255 N/m, phase -175 deg, beta = 0.7"
+   ],
+   "use": "the form 'clean spectrum at a reduced u*, then damped'; beta = 0.7 is a published magnitude for an OLA slick at 5.7 m/s (report only)",
+   "error": "beta as printed, no uncertainty; |E| = 25.5 mN/m for OLA differs from Ermakov et al. (2012) 15 mN/m (film_properties_ermakov2012.json): evidence for a factor-2 uncertainty of the film modulus"
+  },
+  "E12m": {
+   "citation": "Ermakov, da Silva, Kapustin, Sergievskaya, 'Field experiments on SAR detection of film slicks', SEASAR 2012, slides 'Models of wind wave damping and SAR contrast in slicks'",
+   "retrieval": "https://earth.esa.int/eogateway/documents/20142/37627/4-Field-experiments-SAR-detection-film-slicks.pdf",
+   "statements": [
+    "local balance model dN/dt = beta(u*, k) N - gamma(E, sigma, k) N - I_nl(N), I_nl ~ N^2 (after Pelinovsky; Donelan and Pierson); contrast K(k) = F_nsl/F_sl = [(beta(u*_nsl, k) - gamma(0, sigma, k)) / (beta(u*_sl, k) - gamma(E, sigma, k))]^n: the growth rate is evaluated at separate friction velocities u*_nsl and u*_sl outside and inside the slick",
+    "non-local model (Kudryavtsev et al.): an added source from the breaking of longer waves (KHCC's parasitic-capillary and breaking source), drawn as 'local (thin curves) and non local (solid curves)' hydrodynamic contrasts for E = 25, 12, 4 mN/m"
+   ],
+   "use": "the slick-specific u* enters the growth term in the published slick model; the cascade/local closure (n = 1) is not adopted",
+   "error": "slide equations; symbols partly lost in text extraction"
+  },
+  "WW92": {
+   "citation": "Y. Wei, J. Wu, 'In situ measurements of surface tension, wave damping, and wind properties modified by natural films', J. Geophys. Res. 97, 1992, doi:10.1029/91JC02820",
+   "retrieval": "abstract via EarthRef ERR/48545 (no values); the magnitude '3 % to 16 % reduction of the friction velocity' comes from a search-engine summary of a 2023 paper citing WW92 (Geo-spatial Information Science, doi:10.1080/10095020.2023.2296969, publisher copy refused access)",
+   "statements": [
+    "catamaran field measurements over natural slicks: wind speed augmented and wind stress reduced over slicks"
+   ],
+   "use": "field magnitude of u* reduction, report only; must be confirmed against WW92 before any hard use",
+   "error": "magnitude unconfirmed (tertiary)"
+  },
+  "B19": {
+   "citation": "A. Benetazzo et al., 'Analysis of the effect of fish oil on wind waves and implications for air-water interaction studies', Ocean Sci. 15, 725-743, 2019, doi:10.5194/os-15-725-2019",
+   "retrieval": "full text, https://os.copernicus.org/articles/15/725/2019/",
+   "statements": [
+    "laboratory flume: clean tau_a about 0.10 N/m2; with an oil film tau_a,oil = 0.005 N/m2, about 5 % of tau_a; drag coefficient down about one order of magnitude; no wave growth with fetch"
+   ],
+   "use": "context: at laboratory fetch, where short waves carry nearly all the stress, removing them removes nearly all the stress; an upper bound, not a field value",
+   "error": "as printed"
+  }
+ }
+}

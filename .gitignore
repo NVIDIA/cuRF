@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Build trees and installs
+/build/
+/install/
+
+# Run outputs: tests and examples write under data/output/ next to their sources
+**/data/output/
+/data/
+
+# Local, untracked assets
+/assets/
+
+# Python caches of the test drivers and example scripts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Profiles
+*.nsys-rep
+*.ncu-rep
+*.sqlite
+
+# Editors and local tooling
+.idea/
+.vscode/
+*.swp
+*.swo
+.nfs*
+.cache/
+.claude/
+AGENTS.md
+
+# The public root contributor guide is tracked.
+!/AGENTS.md

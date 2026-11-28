@@ -1,0 +1,40 @@
+{
+  "hydrostatics_model_scale": {
+    "volume_m3": 0.5535446443601225,
+    "wetted_area_m2": 4.85711276171048,
+    "lcb_x_from_fp_m": 2.891034155032015,
+    "waterline_fwd_x_m": -0.0030512744224714763,
+    "waterline_aft_x_m": 5.722770131645655,
+    "waterline_length_m": 5.7258214060681265,
+    "waterline_beam_m": 0.7689025968339724,
+    "waterplane_area_m2": 3.4061082019259548,
+    "draft_m": 0.248,
+    "keel_min_z_m": -0.121664389,
+    "transom_centerline_bottom_z_m": 0.224395599,
+    "transom_immersion_T_T_m": 0.023604400999999997,
+    "transom_T_T_over_T": 0.09517903629032257,
+    "lcb_percent_Lpp_fwd_positive": -0.5425551579023642,
+    "full_scale_factor_lambda": 24.824,
+    "method": "half-grid quads split into two triangles, clipped at z = T, mirrored; volume by the divergence theorem with the waterplane lid; waterplane from the sorted waterline polyline",
+    "Fn_T_at_Fn_0.28": 4.358725846132283,
+    "Fn_T_at_Fn_0.41": 6.3824199889794135
+  },
+  "global_vs_cut_y0172": {
+    "rms_diff_over_rms_cut": 0.1436093788380838,
+    "max_abs_diff_over_ptp_cut": 0.1548968189534362
+  },
+  "cut_window_stats": {
+    "W_h": {
+      "n": 69,
+      "mean_over_L": -0.0006159173820679854,
+      "rms_over_L": 0.001991327860862494,
+      "rms_UD_over_rms": 0.09068795889202859
+    },
+    "W_w": {
+      "n": 127,
+      "mean_over_L": 5.232283282275589e-05,
+      "rms_over_L": 0.0013620341649479225,
+      "rms_UD_over_rms": 0.11588448641621012
+    }
+  }
+}

@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Qualification only; never runtime/SDK dependencies.
+sarkit==1.12.0
+numpy==2.5.4
+lxml==6.1.3

@@ -1,0 +1,8 @@
+source,condition,Fn_Lpp,Re_Lpp,CT_e3,UD_CT_percent,S_over_Lpp2,sinkage_mean_cm_model,trim_deg_bow_up,CF_ITTC1957_e3
+T2015 Case 2.1 (NMRI),"free sinkage and trim, with rudder, no propeller",0.108,5.230e+06,3.796,1.0,0.1803,-0.090,-0.017,3.3686
+T2015 Case 2.1 (NMRI),"free sinkage and trim, with rudder, no propeller",0.152,7.330e+06,3.641,1.0,0.1803,-0.275,-0.053,3.1687
+T2015 Case 2.1 (NMRI),"free sinkage and trim, with rudder, no propeller",0.195,9.420e+06,3.475,1.0,0.1803,-0.599,-0.097,3.0314
+T2015 Case 2.1 (NMRI),"free sinkage and trim, with rudder, no propeller",0.227,1.100e+07,3.467,1.0,0.1803,-0.944,-0.127,2.9509
+T2015 Case 2.1 (NMRI),"free sinkage and trim, with rudder, no propeller",0.260,1.260e+07,3.711,1.0,0.1803,-1.394,-0.169,2.8831
+T2015 Case 2.1 (NMRI),"free sinkage and trim, with rudder, no propeller",0.282,1.360e+07,4.501,1.0,0.1803,-1.702,-0.159,2.8460
+G2000/T2005 (KRISO),"fixed (static orientation), bare hull, no rudder, no propeller",0.260,1.400e+07,3.560,0.64 (G2000) / 1.00 (T2005),0.1781,,,2.8320

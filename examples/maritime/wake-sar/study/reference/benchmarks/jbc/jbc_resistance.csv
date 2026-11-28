@@ -1,0 +1,3 @@
+# Tokyo 2015 JBC Case 1.1a V&V sheet (NMRI EFD): towed, without rudder, propeller and ESD, free to heave and pitch. C_F is ITTC 1957 at the printed Re (checker).
+Fn_Lpp,Re,S0_over_Lpp2,CT_e3,UD_CT_pct,CF_e3_ITTC1957,CR_e3_bound_k0,sinkage_pct_Lpp_up_positive,trim_pct_Lpp_bow_up_positive
+0.142,7460000.0,0.2494,4.289,1.0,3.1587,1.1303,-0.086,-0.18

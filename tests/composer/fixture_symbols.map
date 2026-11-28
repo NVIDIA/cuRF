@@ -1,0 +1,4 @@
+{
+  global: curf_plugin_manifest; curf_plugin_register;
+  local: *;
+};

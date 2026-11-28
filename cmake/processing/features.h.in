@@ -1,0 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+#ifndef CURF_FEATURES_H_
+#define CURF_FEATURES_H_
+
+#define CURF_HAS_BOOTSTRAP 1
+// SIGNAL advertises the documented SAR/window/FMCW development profiles, not every planned family.
+#define CURF_HAS_SIGNAL 1
+// COORDINATES advertises the installed geometry profile, including coordinate conversion.
+#define CURF_HAS_COORDINATES 1
+#define CURF_HAS_IO @CURF_HAS_IO@
+#define CURF_HAS_CPHD @CURF_HAS_IO@
+#define CURF_HAS_SICD @CURF_HAS_SICD@
+#define CURF_HAS_EXPERIMENTAL_BACKPROJECTION @CURF_HAS_EXPERIMENTAL_BACKPROJECTION@
+#define CURF_HAS_SIMULATION 1
+
+#endif  // CURF_FEATURES_H_

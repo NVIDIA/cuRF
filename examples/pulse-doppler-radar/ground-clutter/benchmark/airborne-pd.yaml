@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+# Land-clutter benchmark, airborne PD: example (b)'s look-down geometry (3 km,
+# 150 m/s, broadside sinc beam, eight receive channels, Weibull farmland over the 12 km
+# half disc, 20 kHz PRF with history_pulses: 1) for one CPI of 64 pulses. The explicit
+# 47.5 m patch spacing gives about 100,000 patches; benchmark.py writes the 25k (95 m)
+# and 400k (23.75 m) variants. With history the scenario writes authored blocks of 64
+# windows and 65 rows and no memory plan. Run it with
+#   python examples/pulse-doppler-radar/ground-clutter/benchmark/benchmark.py --sdk SDK_PREFIX --run RUN_NAME
+curf: {scenario: 1}
+mode: pd
+epoch_gps_ns: 1400000000000000000
+platform:
+  position_m: [0, 0, 3000]
+  velocity_m_s: [150, 0, 0]
+radar:
+  carrier_hz: 9.5e9
+  peak_power_w: 1000
+  pulses: 64
+  prf_hz: 20000
+  samples: 168
+  sample_rate_hz: 4.0e6
+  sample_delay_s: 6.0e-6
+  history_pulses: 1
+  waveform: {family: lfm, duration: 5.0e-6, bandwidth: 2.0e6}
+  antenna:
+    type: analytic
+    family: sinc
+    power_gain: 1000
+    az_null_rad: 0.15
+    el_null_rad: 1.0
+    pattern_to_body: [0.7071067811865476, 0, 0, 0.7071067811865476]
+  array:
+    rx_offsets_body_m: [[0, 0, 0], [0.015778550421052633, 0, 0], [0.031557100842105266, 0, 0],
+      [0.0473356512631579, 0, 0], [0.06311420168421053, 0, 0], [0.07889275210526316, 0, 0],
+      [0.0946713025263158, 0, 0], [0.11044985294736843, 0, 0]]
+  receiver:
+    noise: {temperature_k: 290, noise_factor: 2, bandwidth_hz: 4.0e6}
+processing:
+  beam: {azimuth_rad: 1.5707963267948966}
+clutter:
+  max_patches: 101500
+  regions:
+    - shape: {annulus: {center_m: [0, 0], range_m: [0, 12000], azimuth_deg: [0, 180]}}
+      terrain: agricultural_low_relief
+      distribution: {family: weibull, shape: 1.2}
+      wind_mps: off
+      patch_spacing_m: 47.5
+      seed: 5
+output: {dir: examples/pulse-doppler-radar/ground-clutter/data/output/benchmark}
+execution: {device_budget_bytes: 8589934592}

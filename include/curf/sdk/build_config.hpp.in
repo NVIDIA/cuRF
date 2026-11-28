@@ -1,0 +1,40 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * @file
+ * @brief Build identity configured by CMake, and checks that a consumer's toolchain matches it.
+ */
+#pragma once
+
+#include <cuda/version>
+
+#define CURF_SDK_VERSION "@CURF_SDK_VERSION@"
+// clang-format off
+#define CURF_SDK_ABI_MAJOR @CURF_SDK_ABI_MAJOR@
+// clang-format on
+#define CURF_SDK_CONFIG_ID "@CURF_SDK_CONFIG_ID@"
+#define CURF_SDK_SOURCE_REVISION "@CURF_SDK_SOURCE_REVISION@"
+#define CURF_SDK_CUDA_VERSION "@CURF_SDK_CUDA_VERSION@"
+#define CURF_SDK_CUDA_ARCHITECTURES "@CURF_SDK_CUDA_ARCHITECTURES@"
+#define CURF_SDK_MATX_VERSION "@CURF_SDK_MATX_VERSION@"
+#define CURF_SDK_CCCL_VERSION "@CURF_SDK_CCCL_VERSION@"
+#define CURF_SDK_COMPILER_VERSION "@CURF_SDK_COMPILER_VERSION@"
+#define CURF_SDK_COMPILER_ID "@CURF_SDK_COMPILER_ID@"
+#define CURF_SDK_MATX_INDEX_BITS 64
+#define CURF_SDK_LIBSTDCXX_ABI 1
+
+#if !defined(__cplusplus) || __cplusplus < 202002L
+#error "The cuRF SDK requires C++20 or newer."
+#endif
+#if defined(__CUDACC__) && (!defined(__GNUC__) || __GNUC__ != 13)
+#error "The supported cuRF CUDA host compiler is GCC 13.x."
+#endif
+#if CCCL_MAJOR_VERSION != 3 || CCCL_MINOR_VERSION != 3 || CCCL_PATCH_VERSION != 4
+#error "The cuRF SDK requires active CCCL 3.3.4 headers."
+#endif
+#if defined(MATX_INDEX_32_BIT)
+#error "The cuRF SDK requires 64-bit MatX indices; do not define MATX_INDEX_32_BIT."
+#endif
+#if defined(_GLIBCXX_USE_CXX11_ABI) && _GLIBCXX_USE_CXX11_ABI != 1
+#error "The cuRF SDK requires _GLIBCXX_USE_CXX11_ABI=1."
+#endif

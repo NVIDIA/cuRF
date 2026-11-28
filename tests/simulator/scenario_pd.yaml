@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Scenario of the curf::Simulator acceptance test simulator.mapping.scenario: the radar of
+# tests/simulator/support.hpp (simtest::Base) with a static platform at the scene origin, as a
+# scenario file. Each of the three point targets rides its own sampled kinematics body (the
+# knots of Base::target_list), which the point scene evaluates bit for bit as its trajectory
+# mode evaluates the same knots. The execution section is the scenario default.
+curf: {scenario: 1}
+mode: pd
+domain: td
+epoch_gps_ns: 1400000000000000000
+scene:
+  targets:
+    - {id: 1, position_m: [0.0, 0.0, 0.0], kinematics: target_0, rcs_sqm: 10.0, fluctuation: swerling_0, coefficient: [1.0, 0.0]}
+    - {id: 2, position_m: [0.0, 0.0, 0.0], kinematics: target_1, rcs_sqm: 5.0, fluctuation: swerling_1, coefficient: [1.0, 0.0]}
+    - {id: 3, position_m: [0.0, 0.0, 0.0], kinematics: target_2, rcs_sqm: 20.0, fluctuation: swerling_2, coefficient: [0.8, 0.6]}
+  target_capacity: 4
+kinematics:
+  target_0:
+    type: sampled
+    epoch_gps_ns: 1400000000000000000
+    times_s: [-0.01, 0.0, 0.01, 0.02, 0.03]
+    positions_m: [[599.7, 0.5, 10.0], [600.0, 0.0, 10.0], [600.3, 0.5, 10.0], [600.6, 2.0, 10.0], [600.9, 4.5, 10.0]]
+    velocities_m_s: [[30.0, -100.0, 0.0], [30.0, 0.0, 0.0], [30.0, 100.0, 0.0], [30.0, 200.0, 0.0], [30.0, 300.0, 0.0]]
+  target_1:
+    type: sampled
+    epoch_gps_ns: 1400000000000000000
+    times_s: [-0.01, 0.0, 0.01, 0.02, 0.03]
+    positions_m: [[1200.5, 0.0, 20.0], [1200.0, 0.0, 20.0], [1199.5, 0.0, 20.0], [1199.0, 0.0, 20.0], [1198.5, 0.0, 20.0]]
+  target_2:
+    type: sampled
+    epoch_gps_ns: 1400000000000000000
+    times_s: [-0.01, 0.0, 0.01, 0.02, 0.03]
+    positions_m: [[1699.9, 300.2, 0.0], [1700.0, 300.0, 0.0], [1700.1, 299.8, 0.0], [1700.2, 299.6, 0.0], [1700.3, 299.4, 0.0]]
+    velocities_m_s: [[10.0, -20.0, 0.0], [10.0, -20.0, 0.0], [10.0, -20.0, 0.0], [10.0, -20.0, 0.0], [10.0, -20.0, 0.0]]
+radar:
+  carrier_hz: 9.5e9
+  peak_power_w: 100.0
+  pulses: 64
+  prf_hz: 10000.0
+  samples: 256
+  sample_rate_hz: 20.0e6
+  sample_delay_s: 2.0e-6
+  waveform: {family: phase_code, chip_duration: 1.0e-7, support_origin: 0.0, chips: [[1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [-1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [1.0, 0.0]]}
+  tx_antenna: {type: isotropic, power_gain: 1000.0}
+  rx_antenna: {type: isotropic, power_gain: 1000.0}
+  receiver: {noise: {}}
+output: {dir: /tmp/curf-simulator-scenario}

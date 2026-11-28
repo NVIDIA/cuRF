@@ -1,0 +1,22 @@
+# Radar contrasts (linear ratio clean / slick) of oleic-acid (OLE) film slicks: total NRCS at VV and HH, and the Bragg (polarization-difference) and non-Bragg components; the slick-contrast confirmation set.
+# Source: S. A. Ermakov, I. A. Sergievskaya, J. C. B. da Silva, I. A. Kapustin, O. V. Shomina, A. V. Kupaev, A. A. Molkov, 'Remote sensing of organic films on the water surface using dual co-polarized ship-based X-/C-/S-band radar and TerraSAR-X', Remote Sens. 10, 1097, 2018, doi:10.3390/rs10071097 (CC BY 4.0). Table 2 (contrasts, printed) and Table 1 (conditions, printed).
+# Retrieval: https://mdpi-res.com/d_attachment/remotesensing/remotesensing-10-01097/article_deploy/remotesensing-10-01097.pdf (retrieved 2026-11-09). The same experiments appear in Ermakov et al., Proc. SPIE 9999, 99990A, 2016 (Porto repository copy), whose Fig. 8 plots the Bragg contrasts; the 2018 table is the one stored.
+# Site: Gorky Water Reservoir (Volga), 2014-2016. Film: OLE, 'oversaturated' monolayer; elasticity about 25-40 mN/m and surface tension about 30 mN/m (2018 text, laboratory parametric-wave method); background natural films <= 3-5 mN/m.
+# Radars: TerraSAR-X 9.65 GHz; ship-based 3-band radar X 10 GHz, C 6 GHz, S 3 GHz at 60 deg incidence, 7 m above the water. Wind from a WindSonic anemometer at about 6 m height on the research vessel (printed to 1 m/s).
+# kV: angle between the horizontal radar look vector and the wind velocity (180 deg = upwind look, 0 = downwind look), as printed in Table 1.
+# Contrast definition (eq. 5): K = sigma_nonslick / sigma_slick (> 1 for a dark slick). contrast_dB columns are 10 log10 of the printed linear values (derived here, not printed).
+# The 31.08.2014 TerraSAR-X case: the paper states that the slick NRCS is only 1-2 dB above the noise floor and that its contrasts 'should be considered mostly as rough estimates'.
+# Error: printed values, last printed digit; no uncertainty printed. The paper's Fig. 9 shows 95 % intervals of the Bragg and non-Bragg contrasts of roughly a factor 1.5-2 (not stored).
+# Columns: date, sensor, transect, band, frequency_GHz, incidence_deg, U_m_s, U_height_m, kV_deg, k_bragg_rad_m, K_VV, K_HH, K_Bragg, K_NBC, K_Bragg_over_K_NBC, K_VV_dB, K_HH_dB, note
+date,sensor,transect,band,frequency_GHz,incidence_deg,U_m_s,U_height_m,kV_deg,k_bragg_rad_m,K_VV,K_HH,K_Bragg,K_NBC,K_Bragg_over_K_NBC,K_VV_dB,K_HH_dB,note
+2016-07-22,3-band radar,1,S,3,60,7,6,80,109,4.3,4.1,4.5,4.1,1.1,6.33,6.13,
+2016-07-22,3-band radar,1,C,6,60,7,6,80,217,5.4,7.6,4.5,8,0.6,7.32,8.81,
+2016-07-22,3-band radar,1,X,10,60,7,6,80,363,5.7,8.2,4.6,8.5,0.5,7.56,9.14,
+2016-07-22,3-band radar,2,S,3,60,7,6,40,109,3.3,3,3.5,3,1.2,5.19,4.77,
+2016-07-22,3-band radar,2,C,6,60,7,6,40,217,3.9,3.5,4,3.5,1.1,5.91,5.44,
+2016-07-22,3-band radar,2,X,10,60,7,6,40,363,5,4.2,5.6,4.1,1.4,6.99,6.23,
+2016-07-22,3-band radar,3,S,3,60,7,6,180,109,4.5,2.3,8.8,2.1,4.2,6.53,3.62,
+2016-07-22,3-band radar,3,C,6,60,7,6,180,217,8,5.2,9.9,4.9,2,9.03,7.16,
+2016-07-22,3-band radar,3,X,10,60,7,6,180,363,18,20.5,17.5,20.7,0.8,12.55,13.12,
+2014-08-31,TerraSAR-X,,X,9.65,37,7,6,40,243,7.4,5.8,9,3.8,2.4,8.69,7.63,slick NRCS 1-2 dB above the noise floor (paper: rough estimate)
+2015-08-03,TerraSAR-X,,X,9.65,32.5,5,6,180,217,2.9,2.5,2.0,3.5,0.6,4.62,3.98,

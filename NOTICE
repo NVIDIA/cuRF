@@ -1,0 +1,8 @@
+cuRF
+Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+
+cuRF is licensed under the Apache License, Version 2.0.
+The bundled DLPack header is licensed under Apache-2.0. MatX numerical
+components retain their BSD-3-Clause notices in third_party/notices.
+Other dependency licenses are retained there and in the installed licenses directory.
+CUDA is a separately installed build/runtime dependency and is not redistributed.

@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Test car: two closed boxes in
+# body axes (x bow, y port, z up), base at z = 0. Body 4.5 x 1.8 x 1.0 m centered on the
+# origin; cabin 2.3 x 1.6 x 0.5 m on the roof, x from -1.4 to 0.9. Bounding box 4.5 x 1.8 x
+# 1.5 m, the placement footprint and height. Faces wind counterclockwise seen from outside. No
+# materials: every face is PEC.
+o car
+# body
+v -2.25 -0.9 0.0
+v 2.25 -0.9 0.0
+v 2.25 0.9 0.0
+v -2.25 0.9 0.0
+v -2.25 -0.9 1.0
+v 2.25 -0.9 1.0
+v 2.25 0.9 1.0
+v -2.25 0.9 1.0
+# cabin
+v -1.4 -0.8 1.0
+v 0.9 -0.8 1.0
+v 0.9 0.8 1.0
+v -1.4 0.8 1.0
+v -1.4 -0.8 1.5
+v 0.9 -0.8 1.5
+v 0.9 0.8 1.5
+v -1.4 0.8 1.5
+# body faces
+f 1 3 2
+f 1 4 3
+f 5 6 7
+f 5 7 8
+f 1 2 6
+f 1 6 5
+f 3 4 8
+f 3 8 7
+f 2 3 7
+f 2 7 6
+f 4 1 5
+f 4 5 8
+# cabin faces
+f 9 11 10
+f 9 12 11
+f 13 14 15
+f 13 15 16
+f 9 10 14
+f 9 14 13
+f 11 12 16
+f 11 16 15
+f 10 11 15
+f 10 15 14
+f 12 9 13
+f 12 13 16

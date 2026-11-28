@@ -1,0 +1,24 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+// YOUR FILE: the plug-in's parameters, one per line. Write this file whole.
+//
+//   PARAM(kind, name, dimension, "description", default, minimum, maximum)
+//
+//   kind       real, integer or text. A text parameter is required and has no
+//              default or bounds: write "", 0, 0 in the last three places.
+//   name       the key in the pipeline file and in check/case.yaml;
+//              lower_snake_case with the unit as a suffix (clip_sqrt_w, gain_db, delay_s).
+//   dimension  none, time, length, frequency, speed, acceleration, angle,
+//              power, power_gain or amplitude_gain. Values reach the model in
+//              SI units (s, m, Hz, m/s, m/s^2, rad, W, linear gain).
+//   minimum and maximum are inclusive.
+//
+// The model reads a value as parameters.<name>: a real is a double, an integer a
+// std::int64_t, a text a std::string (the struct is in src/parameters.hpp). "seed" exists already; do not list
+// it.
+// No semicolons, no backslashes; a long line may simply continue on the next.
+
+PARAM(real, gain_i, amplitude_gain, "Voltage gain of the in-phase rail.", 1.0, 0.0, 1e6)
+PARAM(real, gain_q, amplitude_gain, "Voltage gain of the quadrature rail.", 1.0, 0.0, 1e6)
+PARAM(real, clip_sqrt_w, none, "Each rail is clipped to +- this level after the gain, sqrt(W).", 1.0, 0.0, 1e12)

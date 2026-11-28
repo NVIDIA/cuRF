@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Case 1: flat farmland, X VV, 45 deg, 1 m. Also rerun as flat-x-vv-45-rerun (check D1).
+preset: flat_farmland
+band: x
+polarization: vv
+incidence_deg: 45
+resolution: 1m

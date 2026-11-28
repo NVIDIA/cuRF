@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Where the Ulaby-Dobson handbook regressions exist, C and X band, HH and VV (reference R2).
+#
+# Source: S. Salie, "Site Specific Radar Coverage and Land Clutter Modelling", M.Eng. minor
+#   dissertation, University of Cape Town, April 2016, Table 3.6 (a) HH and (c) VV, printed page 55
+#   (PDF page 78): "Valid grazing angle ranges of each terrain type category, for the various
+#   frequency bands and polarisations", from [UD89] (Ulaby and Dobson 1989). A dash in the table
+#   means "insufficient data": the handbook gives no regression for that cell (Salie p. 53).
+#   Copy read: https://open.uct.ac.za/bitstreams/f0b3b521-9375-46a2-890c-90dcc62545c5/download
+# Method: transcribed from the PDF's text layer (Ghostscript txtwrite), checked against the
+#   rendered page. No digitization error: the values are printed. incidence = 90 - grazing.
+# Caveat: Salie's VV soil_rock X-band curve (Fig. 3.5c) starts at grazing 40 deg, not at the 20
+#   deg this table gives; see ulaby_dobson_x_band_salie2016.csv.
+# Only the six handbook classes used by the terrain land classes are kept (urban and snow omitted).
+#
+# Columns: band, polarization, handbook_class, grazing_low_deg, grazing_high_deg,
+#   incidence_low_deg, incidence_high_deg, regression (yes = a regression exists, no = dash)
+band,polarization,handbook_class,grazing_low_deg,grazing_high_deg,incidence_low_deg,incidence_high_deg,regression
+C,HH,soil_rock,40,90,0,50,yes
+C,HH,trees,,,,,no
+C,HH,grasses,10,90,0,80,yes
+C,HH,shrubs,10,90,0,80,yes
+C,HH,short_vegetation,10,90,0,80,yes
+C,HH,roads,,,,,no
+X,HH,soil_rock,10,90,0,80,yes
+X,HH,trees,10,90,0,80,yes
+X,HH,grasses,10,90,0,80,yes
+X,HH,shrubs,10,90,0,80,yes
+X,HH,short_vegetation,10,90,0,80,yes
+X,HH,roads,20,80,10,70,yes
+C,VV,soil_rock,40,90,0,50,yes
+C,VV,trees,,,,,no
+C,VV,grasses,10,90,0,80,yes
+C,VV,shrubs,10,90,0,80,yes
+C,VV,short_vegetation,10,90,0,80,yes
+C,VV,roads,,,,,no
+X,VV,soil_rock,20,80,10,70,yes
+X,VV,trees,10,90,0,80,yes
+X,VV,grasses,10,90,0,80,yes
+X,VV,shrubs,10,90,0,80,yes
+X,VV,short_vegetation,10,90,0,80,yes
+X,VV,roads,20,80,10,70,yes

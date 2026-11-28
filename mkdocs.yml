@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+site_name: cuRF documentation
+site_url: https://nvidia.github.io/curf/
+theme: mkdocs
+hooks:
+  - tools/pages_docs.py
+validation:
+  links:
+    anchors: warn

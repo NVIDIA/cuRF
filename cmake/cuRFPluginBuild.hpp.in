@@ -1,0 +1,47 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+#include <cuda_runtime_api.h>
+
+#include <curf/simulator/runtime/registry.hpp>
+
+// Build metadata; CURF_DEFINE_PLUGIN below copies it into the plug-in manifest.
+#define CURF_PLUGIN_NAME "@PLUGIN_PLUGIN_NAME@"
+#define CURF_PLUGIN_VERSION "@PLUGIN_VERSION@"
+#define CURF_PLUGIN_CONFIG_ID "@plugin_config_id@"
+#define CURF_PLUGIN_SDK_VERSION "@sdk_version@"
+#define CURF_PLUGIN_SDK_CONFIG_ID "@sdk_config_id@"
+#define CURF_PLUGIN_SDK_REVISION "@sdk_revision@"
+#define CURF_PLUGIN_CUDA_VERSION "@plugin_cuda_version@"
+#define CURF_PLUGIN_SDK_CUDA_VERSION "@sdk_cuda_version@"
+#define CURF_PLUGIN_CUDA_COMPILER_VERSION "@plugin_cuda_compiler_version@"
+#define CURF_PLUGIN_CUDA_ARCHITECTURES "@sdk_architectures@"
+#define CURF_PLUGIN_MATX_VERSION "@sdk_matx_version@"
+#define CURF_PLUGIN_CCCL_VERSION "@sdk_cccl_version@"
+#define CURF_PLUGIN_COMPILER_VERSION "@CMAKE_CXX_COMPILER_VERSION@"
+#define CURF_PLUGIN_COMPILER_ID "@CMAKE_CXX_COMPILER_ID@"
+#define CURF_PLUGIN_MATX_INDEX_BITS 64
+#define CURF_PLUGIN_LIBSTDCXX_ABI 1
+
+// Defines both loader entry points of a plugin: the build-compatibility
+// manifest (module-static; the loader borrows it) and the registration call.
+// `register_function` is `curf::Status(curf::Registry&) noexcept`.
+// Use it once, in one source file of the plugin.
+#define CURF_DEFINE_PLUGIN(register_function)                                                   \
+  extern "C" CURF_PLUGIN_ENTRY const struct curf_plugin_manifest* curf_plugin_manifest() {      \
+    static const struct curf_plugin_manifest manifest {                                         \
+      sizeof(struct curf_plugin_manifest), CURF_PLUGIN_ABI_MAJOR, CURF_PLUGIN_ABI_MINOR,        \
+          0, CUDART_VERSION, CURF_PLUGIN_LIBSTDCXX_ABI, CURF_PLUGIN_MATX_INDEX_BITS,            \
+          0, CURF_PLUGIN_NAME, CURF_PLUGIN_VERSION, CURF_PLUGIN_SDK_VERSION,                    \
+          CURF_PLUGIN_SDK_CONFIG_ID, CURF_PLUGIN_SDK_REVISION, CURF_PLUGIN_CONFIG_ID,           \
+          CURF_PLUGIN_CUDA_VERSION, CURF_PLUGIN_MATX_VERSION, CURF_PLUGIN_CCCL_VERSION,         \
+          CURF_PLUGIN_COMPILER_ID, CURF_PLUGIN_COMPILER_VERSION, CURF_PLUGIN_CUDA_ARCHITECTURES \
+    };                                                                                          \
+    return &manifest;                                                                           \
+  }                                                                                             \
+  extern "C" CURF_PLUGIN_ENTRY int curf_plugin_register(curf_registry* registry,                \
+                                                        const struct curf_host_info*) {         \
+    return registry && curf::is_ok(register_function(*registry)) ? 0 : 1;                       \
+  }

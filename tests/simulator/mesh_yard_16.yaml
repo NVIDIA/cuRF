@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The diffuse-yard example (examples/synthetic-aperture-radar/complex-scene-cpp,
+# config/diffuse-yard-fd-sbr.yaml) at test size, as a scenario: the same yard mesh with its
+# materials, the same SBR controls with diffuse scattering on, the same platform height, speed,
+# PRF, carrier, waveform, scene reference point and delay support, but 16 pulses (two blocks of
+# 8) of 65 frequency steps instead of 216 pulses of 383 steps. The platform starts at
+# -speed * (pulses - 1) / prf / 2 on x, the example's own rule (complex_scene_diffuse.py), so the
+# aperture stays centered on the scene reference point. The test simulator.meshes.reference runs
+# it through the example harness and through curf::Simulator, byte for byte.
+#
+# The mesh paths are relative to the repository root, as in the example; the tests rewrite them
+# to absolute paths before a pipeline reads them.
+curf: {scenario: 1}
+mode: sar
+domain: fd
+epoch_gps_ns: 1300000000000000000
+platform:
+  entity_id: 7
+  position_m: [-4.215831440624999, 0.0, 1720.7293090531382]
+  velocity_m_s: [562.1108587499999, 0.0, 0.0]
+radar:
+  id: 7
+  collection_id: 282195190
+  first_window: 1000000
+  carrier_hz: 1.0e10
+  pulses: 16
+  prf_hz: 1000.0
+  samples: 65
+  frequency_step_hz: 1.25e6
+  transmission_ids: [7000000001, 7000000012, 7000000023, 7000000034, 7000000045, 7000000056,
+                     7000000067, 7000000078, 7000000089, 7000000100, 7000000111, 7000000122,
+                     7000000133, 7000000144, 7000000155, 7000000166]
+  waveform: {family: lfm, duration: 2.0e-6, bandwidth: 6.0e8, phase_policy: reset}
+meshes:
+  yard:
+    mesh:
+      obj: examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/diffuse-yard.obj
+      id: 1
+      materials: examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/materials.json
+      material_map: examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/material_map.json
+    position_m: [0.0, 2457.4561328669756, 0.0]
+    scattering:
+      method: sbr
+      max_tile_m: 3.01
+      shadowing: true
+      max_bounces: 2
+      max_paths_per_row: 65536
+      diffuse: {enabled: true, density_per_m2: 16.0, seed: 1}
+processing:
+  image: {center_m: [0.0, 2457.4561328669756, 0.0], nx: 241, ny: 241, dx_m: 0.25, dy_m: 0.25,
+          method: exact, delay_support_s: [-3.0e-7, 3.0e-7]}
+output: {dir: simulator-meshes-output}
+execution:
+  pulses_per_block: 8
+  rng: ['0xc5d8c32abc74eca3', '0xfbf577f43cf3541c']
+  device_budget_bytes: 1879048192
+  pinned_budget_bytes: 268435456
+  host_budget_bytes: 4294967296

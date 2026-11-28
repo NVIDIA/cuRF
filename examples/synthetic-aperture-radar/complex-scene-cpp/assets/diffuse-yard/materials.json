@@ -1,0 +1,106 @@
+{
+  "concrete": {
+    "a": {
+      "displayName": "ITU-R P.2040 a",
+      "value": 5.24
+    },
+    "b": {
+      "displayName": "ITU-R P.2040 b",
+      "value": 0.0
+    },
+    "c": {
+      "displayName": "ITU-R P.2040 c",
+      "value": 0.0462
+    },
+    "d": {
+      "displayName": "ITU-R P.2040 d",
+      "value": 0.7822
+    },
+    "exponent_alpha_i": {
+      "displayName": "Backward Scattering Lobe Exponent",
+      "value": 10
+    },
+    "exponent_alpha_r": {
+      "displayName": "Forward Scattering Lobe Exponent",
+      "value": 10
+    },
+    "id": {
+      "displayName": "ID",
+      "value": 0
+    },
+    "k_xpol": {
+      "displayName": "Scattering Cross-/Col-pol Power Ratio",
+      "value": 0.05
+    },
+    "lambda_r": {
+      "displayName": "Forward Scattering Lobe/Total Power Ratio",
+      "value": 1.0
+    },
+    "roughness_rms": {
+      "displayName": "RMS Roughness",
+      "value": 0.01
+    },
+    "scattering_coeff": {
+      "displayName": "Scattering Coefficient",
+      "value": 0.2
+    },
+    "thickness": {
+      "displayName": "Thickness",
+      "value": 0.25
+    },
+    "scattering_pattern": {
+      "displayName": "Scattering Pattern",
+      "value": "lambertian"
+    }
+  },
+  "metal": {
+    "a": {
+      "displayName": "ITU-R P.2040 a",
+      "value": 1.0
+    },
+    "b": {
+      "displayName": "ITU-R P.2040 b",
+      "value": 0.0
+    },
+    "c": {
+      "displayName": "ITU-R P.2040 c",
+      "value": 10000000.0
+    },
+    "d": {
+      "displayName": "ITU-R P.2040 d",
+      "value": 0.0
+    },
+    "exponent_alpha_i": {
+      "displayName": "Backward Scattering Lobe Exponent",
+      "value": 10
+    },
+    "exponent_alpha_r": {
+      "displayName": "Forward Scattering Lobe Exponent",
+      "value": 10
+    },
+    "id": {
+      "displayName": "ID",
+      "value": 10
+    },
+    "k_xpol": {
+      "displayName": "Scattering Cross-/Col-pol Power Ratio",
+      "value": 0.05
+    },
+    "lambda_r": {
+      "displayName": "Forward Scattering Lobe/Total Power Ratio",
+      "value": 1.0
+    },
+    "roughness_rms": {
+      "displayName": "RMS Roughness",
+      "value": 0.0
+    },
+    "scattering_coeff": {
+      "displayName": "Scattering Coefficient",
+      "value": 0.0
+    },
+    "thickness": {
+      "displayName": "Thickness",
+      "value": 0.01
+    }
+  }
+}

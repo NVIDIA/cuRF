@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+{
+  global:
+    curf_io_contract_digest;
+    curf_cphd_open;
+    curf_cphd_close;
+    curf_cphd_get_metadata;
+    curf_cphd_get_channel;
+    curf_cphd_get_pvp_schema;
+    curf_cphd_read_sizes;
+    curf_cphd_read_stored_signal;
+    curf_cphd_read_pvp_records;
+    curf_cphd_decode_pvp_field;
+    curf_cphd_read_pvp_field;
+    curf_cphd_read_sar_metadata;
+    curf_cphd_read_spotlight;
+    curf_cphd_decode_signal_host;
+    curf_cphd_read_signal_host;
+    curf_cphd_decode_signal_device;
+    curf_cphd_read_signal_device;
+    curf_cphd_get_product_metadata;
+    curf_cphd_get_support_array;
+    curf_cphd_support_array_count;
+    curf_cphd_read_support_array;
+    curf_cphd_signal_read_requirements;
+    curf_cphd_encode_pvp_field;
+    curf_cphd_writer_create;
+    curf_cphd_writer_close;
+    curf_cphd_writer_get_metadata;
+    curf_cphd_writer_get_status;
+    curf_cphd_write_stored_signal;
+    curf_cphd_write_pvp_records;
+    curf_cphd_write_support_array;
+    curf_cphd_write_signal_host;
+    curf_cphd_write_signal_device;
+    curf_cphd_writer_finalize;
+  local: *;
+};

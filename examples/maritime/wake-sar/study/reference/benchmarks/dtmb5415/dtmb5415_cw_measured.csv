@@ -1,0 +1,2 @@
+Fn_Lpp,CT_e3,CF0_e3,k_central,k_band,CW_central_e3,CW_band_lo_e3,CW_band_hi_e3,CR_bound_e3,rule
+0.28,4.23,2.88,0.15,0.12-0.18,0.918,0.777,1.059,1.350,"C_W = C_T - (1+k) C_F0; band: k 0.15 +- 0.03 and C_T +- 2 U_D (U_D 0.64 %); C_R = C_T - C_F0 bounds C_W for any k >= 0"

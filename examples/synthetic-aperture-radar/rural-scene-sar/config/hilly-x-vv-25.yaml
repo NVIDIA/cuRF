@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Case 10 (optional): hilly forest, X VV, 25 deg, 1 m: the strongest layover and foreshortening.
+preset: hilly_forest
+band: x
+polarization: vv
+incidence_deg: 25
+resolution: 1m

@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Case 7 (control of case 2): shadows off, transmissivity 1 for every carrier (checks C2, Sh-T).
+preset: rolling_mixed
+band: x
+polarization: vv
+incidence_deg: 45
+resolution: 1m
+components: {shadow: false}

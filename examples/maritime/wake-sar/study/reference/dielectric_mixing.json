@@ -1,0 +1,16 @@
+{
+  "description": "Effective permittivity of bubbly water and of foam (bubble and foam study).",
+  "maxwell_garnett": {
+    "formula": "eps_eff = eps_h [1 + 2 f (eps_i - eps_h)/(eps_i + 2 eps_h)] / [1 - f (eps_i - eps_h)/(eps_i + 2 eps_h)]",
+    "bubbles": "host eps_h = eps_MW(f, T, S) (sea water, Meissner-Wentz), inclusions eps_i = 1 (air), f = beta (void fraction)",
+    "foam": "host eps_h = 1 (air), inclusions eps_i = eps_MW, f = 1 - beta_foam (water fraction)",
+    "first_order": "eps_eff = eps_h [1 + 3 f (eps_i - eps_h)/(eps_i + 2 eps_h)] + O(f^2)",
+    "source": "Sihvola (1999) Electromagnetic Mixing Formulas and Applications, IEE, eq. for spherical inclusions (not retrieved; textbook formula)"
+  },
+  "bruggeman_symmetric": {
+    "formula": "(1 - f) (eps_h - eps_eff)/(eps_h + 2 eps_eff) + f (eps_i - eps_eff)/(eps_i + 2 eps_eff) = 0, the root with Im(eps_eff) between those of the constituents",
+    "use": "report only: the model spread of the mixing rule at large beta",
+    "source": "Sihvola (1999) (not retrieved; textbook formula)"
+  },
+  "sign_convention": "eps = eps' - j eps'' with eps'' >= 0 (MW04, exp(+j omega t)), the sea-surface convention"
+}

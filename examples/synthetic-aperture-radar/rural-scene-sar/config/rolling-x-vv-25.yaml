@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Case 5: rolling mixed land, X VV, 25 deg, 1 m (incidence pair of case 2).
+preset: rolling_mixed
+band: x
+polarization: vv
+incidence_deg: 25
+resolution: 1m

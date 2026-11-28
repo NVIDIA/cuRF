@@ -1,0 +1,34 @@
+# Wave-resistance coefficient of the parabolic Wigley hull against Froude number: first-order thin-ship (Michell) computation and the envelope of tank data, for the Kelvin study (report only; see README).
+# Source: Kang, Lee and Hyun (1982), 'Calculation of Wave Amplitude Functions, Wave Resistance, Wave Elevation Along the Hull, Sinkage and Trim by First-Order Thin-Ship Theory', Bulletin of the Korea Institute of Machinery & Materials (1982) 153-167 (in Korean, English abstract and figures), Fig. 6 'Comparison of calculated and measured wave resistance for Wigley's Model', p. 161.
+# Retrieval: https://koreascience.kr/article/JAKO198242872147828.pdf (KoreaScience open archive; retrieved 2026-11-09). Scanned; page 9 of the PDF rendered at 300 dpi.
+# Hull (Fig. 12 legend, p. 166, as printed): y = (B/2){1 - (x/(L/2))^2}{1 - (z/T)^2}, L_pp = L_WL = 2 m, B = 0.2 m, T = 0.125 m, C_p = 0.667, C_B = 0.444; i.e. B/L = 0.1, T/L = 0.0625, B/T = 1.6 (the study's parabolic Wigley).
+# 'calc' rows: symbol 'o', 'calculated wave resistance (first-order thin ship)'. 'env_low'/'env_high': the hatched 'envelope of the experimental data (Proceedings of the Workshop on Ship Wave-Resistance Computations, 1979)', ordinate labelled 'C_R or C_W'.
+# Normalization: C_w = R_w / (0.5 rho U^2 S) with S the wetted surface is assumed from the paper's nomenclature (S: wetted surface area); the defining equation was not transcribed (Korean text). Units: dimensionless x 1e-3.
+# Calibration: frame and tick marks (Fn 0.15-0.45, 3834 px per unit Fn; C 0-5e-3, 189 px per 1e-3). Scan skew under 1 px over the frame.
+# Error (1 sigma): calc rows Fn 0.002, C 0.03e-3; envelope rows Fn 0.003, C 0.1e-3 (edge of the hatching read by eye).
+# The calc points are sparse (steps 0.02-0.04 in Fn), so hump and hollow Froude numbers cannot be resolved to +-0.01 from them.
+# Columns: kind, Fn, C_e3
+kind,Fn,C_e3
+calc,0.200,0.87
+calc,0.221,0.65
+calc,0.241,1.36
+calc,0.260,0.84
+calc,0.280,1.59
+calc,0.300,2.10
+calc,0.331,1.41
+calc,0.370,1.60
+calc,0.400,2.69
+env_low,0.15,0.05
+env_high,0.15,0.45
+env_low,0.20,0.38
+env_high,0.20,0.95
+env_low,0.25,0.88
+env_high,0.25,1.18
+env_low,0.30,1.37
+env_high,0.30,1.87
+env_low,0.35,1.59
+env_high,0.35,1.85
+env_low,0.40,2.27
+env_high,0.40,2.96
+env_low,0.45,3.90
+env_high,0.45,4.40

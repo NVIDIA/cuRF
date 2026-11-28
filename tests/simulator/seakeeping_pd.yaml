@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Reference scenario of simulator.seakeeping (tests/simulator/seakeeping.cpp): wave-driven ship
+# motion in pulse-Doppler. A 30 m harbor tug (the ship-sea example's ship before its container
+# feeder; the particulars below are the tug's, frozen here) sails at 4 m/s with heading pi on a
+# sea-state-3 sea over a 256 m region at 1 m,
+# with the example's four body targets (its center of gravity and 10 m along each body axis) as
+# the seakeeping observable; a static X-band radar 4000 m above the scene origin looks at it, as
+# the example's pose runs do, at a fixed PRF. The sea has no clutter: the seakeeping body alone
+# reads it.
+curf: {scenario: 1}
+mode: pd
+domain: td
+epoch_gps_ns: 1300000000000000000
+scene:
+  targets:
+    - {id: 1, position_m: [0.0, 0.0, 0.0], kinematics: tug, coefficient: [1.0, 0.0]}
+    - {id: 2, position_m: [10.0, 0.0, 0.0], kinematics: tug, coefficient: [1.0, 0.0]}
+    - {id: 3, position_m: [0.0, 10.0, 0.0], kinematics: tug, coefficient: [1.0, 0.0]}
+    - {id: 4, position_m: [0.0, 0.0, 10.0], kinematics: tug, coefficient: [1.0, 0.0]}
+  rcs_seed: 1
+kinematics:
+  tug_track:
+    type: track
+    kind: constant_velocity
+    position_m: [0.0, 2000.0, 1.02]
+    heading_rad: 3.141592653589793
+    speed_m_s: 4.0
+  tug:
+    type: seakeeping
+    base: tug_track
+    method: wave_follower
+    step_s: 0.05
+    hull:
+      length_m: 24.36
+      beam_m: 12.14
+      draft_m: 3.0
+      center_of_gravity_m: [-2.13, 0.0, 1.02]
+      natural_periods_s: {heave: 4.197411399439375, roll: 6.317587835335493, pitch: 3.6350649020488905}
+      damping_ratio: {heave: 0.25, roll: 0.08, pitch: 0.25}
+      waterplane: {shape: rectangle, points: [64, 16]}
+sea:
+  surface:
+    seed: 7
+    sea_state: 3
+    direction_deg: 270.0
+    region: {center_m: [0.0, 2000.0], extent_m: [256.0, 256.0], spacing_m: 1.0}
+    second_order: {enabled: false}
+platform: {entity_id: 7, position_m: [0.0, 0.0, 4000.0]}
+radar:
+  carrier_hz: 9.65e9
+  peak_power_w: 1.0
+  pulses: 64
+  prf_hz: 100.0
+  samples: 256
+  sample_rate_hz: 67108864.0
+  sample_delay_s: 2.9636e-05
+  waveform: {family: barker13, chip_duration: 5.960464477539063e-08, support_origin: 0, phase_policy: reset}
+  antenna: {type: isotropic, power_gain: 1.0}
+  receiver: {system_loss: 1.0}
+output: {dir: build/scratch/seakeeping-pd}

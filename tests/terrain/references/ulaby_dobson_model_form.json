@@ -1,0 +1,41 @@
+{
+  "_header": {
+    "spdx": "SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. SPDX-License-Identifier: Apache-2.0",
+    "what": "Form of the Ulaby-Dobson handbook regressions and the status of their coefficients.",
+    "primary_source": "F. T. Ulaby and M. C. Dobson, Handbook of Radar Scattering Statistics for Terrain, Artech House, Norwood MA, 1989 [UD89]; reissued 2019 with Python/MATLAB software (ed. J. L. Alvarez-Perez, ISBN 9781630817015). The forms below come from the secondary sources; the handbook itself was not consulted.",
+    "secondary_sources": [
+      "S. Salie, Site Specific Radar Coverage and Land Clutter Modelling, M.Eng. minor dissertation, University of Cape Town, April 2016, Section 3.1.6, eqs. (3.6)-(3.9), printed pages 52-53. https://open.uct.ac.za/bitstreams/f0b3b521-9375-46a2-890c-90dcc62545c5/download",
+      "US Patent 6,750,804 B2, eqs. (3)-(4), clutter-model section, citing [UD89]. https://patents.google.com/patent/US6750804B2/en"
+    ],
+    "method": "Equations read in the text of both secondary sources (they agree). Nothing digitized.",
+    "error": "None for the forms. Salie's printed eqs. (3.8)-(3.9) swap the signs of the 5th and 95th percentiles; the form below uses the standard Gaussian quantiles."
+  },
+  "mean_regression": {
+    "form": "sigma0_mean_dB(theta) = P1 + P2*exp(-P3*theta) + P4*cos(P5*theta + P6)",
+    "theta": "incidence angle from vertical, radians",
+    "fit": "least squares per handbook category, band and polarization [Salie p. 52]"
+  },
+  "standard_deviation_regression": {
+    "form": "SD_dB(theta) = M1 + M2*exp(-M3*theta)",
+    "theta": "incidence angle, radians",
+    "note": "Not given when the sample is small (N < 6) [Salie p. 52]"
+  },
+  "percentiles": {
+    "form": "sigma0_5pct_dB = mean - 1.645*SD; sigma0_95pct_dB = mean + 1.645*SD",
+    "assumption": "Gaussian in dB [Salie p. 53]"
+  },
+  "categories": {
+    "soil_rock": "Barren and sparsely vegetated land: 'Soil and rock surfaces'",
+    "trees": "Forests and orchards: 'Trees'",
+    "grasses": "Grasses: 'Grasses'",
+    "shrubs": "Shrubs, bushy plants and other crops: 'Shrubs'",
+    "short_vegetation": "Grass, shrubs and wetlands: 'Short vegetation'",
+    "roads": "Man-made surface: 'Road surfaces'",
+    "source": "Salie p. 51 list (his 'orchids' read as orchards)"
+  },
+  "coefficients": {
+    "status": "NOT SOURCED",
+    "reason": "P1-P6 and M1-M3 are printed only in the handbook appendices (and its 2019 software). Searches of open copies (MathWorks landreflectivity page, the patent, Salie 2016, AFIT theses by Mediavilla 1999 and O'Connor 1999 [access refused], DTIC, Google Books preview) found no reprint of the tables.",
+    "substitute": "X band: the digitized curves in ulaby_dobson_x_band_salie2016.csv. C band: none for soil, grass, shrub and short vegetation; trees and roads have no C-band regression in the handbook (ulaby_dobson_validity_salie2016.csv)."
+  }
+}

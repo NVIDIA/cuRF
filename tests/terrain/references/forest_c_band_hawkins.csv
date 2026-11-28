@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# C-band closed-forest reference: Amazon rainforest gamma (reference R4). Substitute for the
+# handbook "Trees" class, which has no C-band regression (ulaby_dobson_validity_salie2016.csv).
+#
+# Source: R. K. Hawkins, E. Attema, R. Crapolicchio, P. Lecomte, J. Closa, P. J. Meadows and
+#   S. K. Srivastava, "Stability of Amazon Backscatter at C-band: Spaceborne Results from ERS-1/2
+#   and RADARSAT-1", ESA document read at https://earth.esa.int/eogateway/documents/20142/37627/
+#   p103.pdf (retrieved 2026-11-06; the proceedings volume is not printed on the copy).
+#   Fig. 9: histogram of the RADARSAT-1 HH data of Fig. 8, annotated "Mean=-6.47 +- 0.71 dB".
+#   Text: "although the mean is close to the ERS-1/2 VV scatterometer, there is considerably more
+#   variation"; ERS-2 SAR (VV) image gammas are "higher than those obtained with the scatterometer
+#   and RADARSAT (by about 0.2 dB)". The paper's eq. (2) is the water-cloud form for dense forest,
+#   gamma = C (1 - exp(-D B / cos theta)), B biomass in t/ha, with the example C = 0.23, D = 0.05.
+#   gamma = sigma0 / cos(theta_incidence); the range profiles are flat (gamma independent of theta).
+# Method: values read from the PDF text layer (Ghostscript txtwrite); printed, not digitized.
+# Error: printed to 0.01 dB. The +-0.71 dB is the standard deviation of the scene means (spatial
+#   and temporal spread), not a reading error.
+# Caveat: tropical broadleaf rainforest (canopy about 30 m, biomass 100-300 t/ha per the paper),
+#   not a temperate forest. VV is stated only qualitatively ("close to"); the VV row reuses the HH
+#   mean and is flagged.
+#
+# Columns: band, polarization, sensor, gamma_db, spread_sd_db, incidence_low_deg,
+#   incidence_high_deg, status
+band,polarization,sensor,gamma_db,spread_sd_db,incidence_low_deg,incidence_high_deg,status
+C,HH,RADARSAT-1 SAR (5.30 GHz),-6.47,0.71,,,printed (Fig. 9); 16 single-beam classes; incidence span not printed in the text read (use as gamma at every incidence: flat profiles)
+C,VV,ERS-1/2 scatterometer,-6.47,0.71,,,qualitative: text says the HH mean is close to the ERS VV scatterometer
+C,C_coefficient_linear,water-cloud example,0.23,,,,printed example value of eq. (2) (not a fit to the histogram)
+C,D_coefficient_per_t_ha,water-cloud example,0.05,,,,printed example value of eq. (2)

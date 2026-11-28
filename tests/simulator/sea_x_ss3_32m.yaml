@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The sea-clutter SAR example (examples/maritime/sea-clutter-sar) at test size: case
+# x-ss3-upwind-vv (X band, 35 deg, sea state 3, looking upwind, VV) with a 32 m patch region
+# (the example's is 512 m): 64 pulses of 281 frequency steps, 1024 patches, the sea over 160 m at
+# 0.5 m. The test simulator.sea.example runs it through the example harness and through
+# curf::Simulator, byte for byte.
+#
+# Derived with tests/scenario/sea_example_case.py, which runs the example's own
+# scripts/sar_case.py steps, from the repository root:
+#
+#   python tests/scenario/sea_example_case.py \
+#       examples/maritime/sea-clutter-sar/config/x-ss3-upwind-vv.yaml OUT \
+#       --runner <build>/tools/curf_run/curf-run \
+#       --context examples/maritime/sea-clutter-sar/config/run-context.yaml \
+#       --region-m 32 --image-margin-m 8 --output-dir simulator-sea-output
+#
+# This file is OUT/sea-scenario.yaml below this header (scenario.sea_example checks that it
+# still is). The image margin (32 m in config/common.yaml, which leaves no image of a 32 m
+# region) is read only by image formation. Against the example's own pipeline (OUT/pipeline.yaml)
+# the expansion differs only in what scenario.sea_example lists: the work limits and the matched
+# reference's setup limits, which do not change the IQ. Both run the sea in a scatter stage
+# sea_scatter and give the block writer no carrier input: this scenario has no scene, and the
+# example drops the one point target of its point-target scenario.
+curf: {scenario: 1}
+mode: sar
+domain: fd
+epoch_gps_ns: 1300000000000000000
+platform:
+  entity_id: 7
+  position_m: [-49.77693851815711, 0.0, 4000.0]
+  velocity_m_s: [150.0, 0.0, 0.0]
+radar:
+  collection_id: 282195190
+  first_window: 1000000
+  transmission_ids: [7000000001, 7000000012, 7000000023, 7000000034, 7000000045, 7000000056, 7000000067,
+    7000000078, 7000000089, 7000000100, 7000000111, 7000000122, 7000000133, 7000000144, 7000000155, 7000000166,
+    7000000177, 7000000188, 7000000199, 7000000210, 7000000221, 7000000232, 7000000243, 7000000254, 7000000265,
+    7000000276, 7000000287, 7000000298, 7000000309, 7000000320, 7000000331, 7000000342, 7000000353, 7000000364,
+    7000000375, 7000000386, 7000000397, 7000000408, 7000000419, 7000000430, 7000000441, 7000000452, 7000000463,
+    7000000474, 7000000485, 7000000496, 7000000507, 7000000518, 7000000529, 7000000540, 7000000551, 7000000562,
+    7000000573, 7000000584, 7000000595, 7000000606, 7000000617, 7000000628, 7000000639, 7000000650, 7000000661,
+    7000000672, 7000000683, 7000000694]
+  carrier_hz: 9650000000.0
+  pulses: 64
+  prf_hz: 94.92347542178521
+  samples: 281
+  frequency_step_hz: 1213346.1791552044
+  waveform: {family: lfm, duration: 1.0e-05, bandwidth: 373710623.179803, phase_policy: reset}
+  antenna:
+    type: polarized
+    family: isotropic
+    power_gain: 1.0
+    polarization: {kind: V}
+processing:
+  image:
+    center_m: [0.0, 2800.830152838839, 0.0]
+    nx: 32
+    ny: 32
+    dx_m: 0.5
+    dy_m: 0.5
+    delay_support_s: [-3.288692654972378e-07, 3.2944955154893753e-07]
+    frequency_window: {family: hamming}
+    pulse_window: {family: hamming}
+    normalization_id: phy00_physical_image
+    method: backprojection
+    backprojection: {range_oversample: 8}
+output: {dir: simulator-sea-output}
+execution:
+  pulses_per_block: 16
+  rng: ['0xc5d8c32abc74eca3', '0xfbf577f43cf3541c']
+  provenance_hash: 9007199254740993
+  device_budget_bytes: 60000000000
+  pinned_budget_bytes: 268435456
+  host_budget_bytes: 1073741824
+sea:
+  surface:
+    seed: 7
+    sea_state: 3
+    direction_deg: 270.0
+    current_mps: [0.0, 0.0]
+    choppiness: 1.0
+    mean_level_m: 0.0
+    overrides: {}
+    region:
+      center_m: [0.0, 2800.830152838839]
+      extent_m: [160.0, 160.0]
+      spacing_m: 0.5
+    second_order: {enabled: true, rank: 8}
+  clutter:
+    seed: 3
+    region:
+      origin_m: [-16.0, 2784.830152838839]
+      extent_m: [32.0, 32.0]
+    patch_spacing_m: 1.0

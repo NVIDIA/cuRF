@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Implementation settings of the wake SAR review that cases.yaml does not fix: the execution
+# block, the calibration targets, the scene_sbr settings of the close-up (ship-sea-sar's), the
+# sampled tracks and the film rules. scripts/w5.py reads this file and cases.yaml;
+# scripts/make_configs.py writes one config per run into config/cases/.
+
+execution:                        # as in sea-clutter-sar and ship-sea-sar
+  epoch_gps_ns: 1300000000000000000
+  pulses_per_block: 16
+  device_budget_bytes: 88000000000
+  pinned_budget_bytes: 268435456
+  host_budget_bytes: 4294967296
+  rng: ['0xc5d8c32abc74eca3', '0xfbf577f43cf3541c']
+  provenance_hash: 9007199254740993
+  carriers_per_row_headroom: 200000   # work limits: rows x (carriers per row + headroom)
+
+image:
+  pixel_per_spacing: 0.5          # pixel = 0.5 x the patch spacing
+  margin_min_m: 32.0              # m = max(32 m, 8 delta, 3 sigma_x)
+  margin_spacings: 8.0
+  margin_sigma_x: 3.0
+
+calibration:                      # sea-clutter-sar's five unit-RCS points
+  offset_fraction: 0.3            # of the patch region, along each axis
+  rcs_m2: 1.0
+  polarization: vv                # point targets are polarization-blind; one run per collection
+
+ships:
+  first_mesh_id: 1
+  first_entity_id: 1101
+  hull_mask_margin_m: 10.0        # posed hull + 10 m
+
+sampled_tracks:                   # curf.simulation.platform.sampled (cubic Hermite, attitudes given)
+  end_after_tref_s: 60.0          # last knot, after the aperture
+  turn_knot_step_s: 1.0           # knots along turns and decelerations
+
+scene_sbr:                        # ship-sea-sar settings (close-up); with a sea bound the defaults apply
+  max_bounces: 3
+  max_tile_m: 1.0
+  shadowing: true
+  diagnostics: true
+  sea_default_paths_per_row: 8388608   # for the work limits only
+
+film:                             # film width, lifetime and peak rules of the wake study
+  width_s0: 1.1558542839717736
+  kappa_k: 0.05523630039805482
+  kappa_e: 0.0
+  film_lifetime_s: 1671.0441043253882
+  bubble_lifetime_s: 150.0
+  peak_film_x: 0.5
+  foam_lifetime_cap_s: 10.4
+  foam_width_divisor: 2.355

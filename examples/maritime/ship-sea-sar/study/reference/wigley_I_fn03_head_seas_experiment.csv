@@ -1,0 +1,32 @@
+# Wigley I (Y = (1-Z^2)(1-X^2)(1+0.2X^2) + Z^2(1-Z^8)(1-X^2)^4), model L = 3 m, Fn = 0.3, head seas (mu = 180 deg), measured heave and pitch.
+# Original measurements: J. Gerritsma, "Motions, wave loads and added resistance in waves of two Wigley hull forms", Delft University of Technology, 1988
+#   (cited so by the secondary source; the Ship Hydromechanics Laboratory report number is not confirmed here). Not retrieved.
+# Digitized from the secondary source: Y. Shi, B. Ullah, Z. Wu, R. Wang, S. Yang, S. Wen, "Motion response prediction and hull-form optimization for a Wigley
+#   ship in regular waves", J. Mar. Sci. Eng. 14(12), 1132 (2026), doi:10.3390/jmse14121132, Figure 10 (a) heave, (b) pitch, "Experiment" (open triangles).
+# Method: the figure's embedded raster (3559 x 1387 px) viewed at 2000 px width; marker centers read by eye; axes calibrated on the 0.6/1.2/1.8/2.4 and
+#   0/1/2(/3) tick labels (heave 201 px per unit, pitch 302.5 px per unit, lambda/L 424 px per unit at that width).
+# Digitization error (one sigma, reading plus calibration, about +-6 display px): lambda/L +-0.02, heave +-0.04, pitch +-0.03. The reproduction error of the
+#   secondary plot against the original data is unknown and not included.
+# Fig. 10 normalization from Shi et al., Eq. (38): heave = z_a / zeta_a, pitch = theta_a L / (2 pi zeta_a).
+# The comparison uses this convention for the digitized points. The convention of the original tank data remains unverified.
+dof,lambda_over_L,value,sigma_lambda_over_L,sigma_value
+heave,0.749,0.095,0.02,0.04
+heave,0.897,0.259,0.02,0.04
+heave,1.003,0.607,0.02,0.04
+heave,1.102,1.209,0.02,0.04
+heave,1.161,1.826,0.02,0.04
+heave,1.237,2.289,0.02,0.04
+heave,1.411,2.095,0.02,0.04
+heave,1.515,1.542,0.02,0.04
+heave,1.621,1.244,0.02,0.04
+heave,1.775,1.189,0.02,0.04
+heave,2.034,1.159,0.02,0.04
+pitch,0.757,0.132,0.02,0.03
+pitch,0.900,0.281,0.02,0.03
+pitch,1.008,0.545,0.02,0.03
+pitch,1.107,0.817,0.02,0.03
+pitch,1.253,1.322,0.02,0.03
+pitch,1.405,1.917,0.02,0.03
+pitch,1.609,1.577,0.02,0.03
+pitch,1.783,1.190,0.02,0.03
+pitch,2.018,0.972,0.02,0.03

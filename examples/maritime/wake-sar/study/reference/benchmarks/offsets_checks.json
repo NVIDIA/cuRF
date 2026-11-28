@@ -1,0 +1,48 @@
+{
+  "kcs": {
+    "offsets_title": "KRISO 3,600TEU Containership(F1+A2): KCS",
+    "checks": {
+      "draft_m": 10.8,
+      "displacement_m3": 51959.1,
+      "lcb_from_ap_m": 111.59,
+      "max_section_area_m2": 342.46,
+      "waterline_breadth_max_m": 32.2,
+      "waterline_ends_from_profile_m": [
+        -2.465,
+        230.0
+      ],
+      "waterline_length_m": 232.465,
+      "method": "station areas 2*int_0^T y dz (2000 trapezoids, y linear in z, largest y where z repeats), trapezoid in x over the stations; waterline ends where the centerline profile crosses z = T",
+      "prohaska": {
+        "one_plus_k": 1.1328,
+        "sigma_1": 0.0105,
+        "slope_c": 0.0348,
+        "points_Fn": [
+          0.108,
+          0.152,
+          0.195
+        ]
+      }
+    },
+    "cut_file_vs_global_grid": {
+      "max_abs_diff_over_max_abs_cut": 0.0005798990439236879,
+      "rms_diff_over_rms_cut": 0.0003955606760393047
+    }
+  },
+  "kvlcc2": {
+    "offsets_title": "KRISO 300K VLCC(F1+A2): KVLCC2",
+    "checks": {
+      "draft_m": 20.8,
+      "displacement_m3": 312372.5,
+      "lcb_from_ap_m": 171.212,
+      "max_section_area_m2": 1203.91,
+      "waterline_breadth_max_m": 58.0,
+      "waterline_ends_from_profile_m": [
+        -5.5,
+        320.001
+      ],
+      "waterline_length_m": 325.501,
+      "method": "station areas 2*int_0^T y dz (2000 trapezoids, y linear in z, largest y where z repeats), trapezoid in x over the stations; waterline ends where the centerline profile crosses z = T"
+    }
+  }
+}

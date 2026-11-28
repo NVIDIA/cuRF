@@ -1,0 +1,10 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+#ifndef CURF_CONTRACT_H_
+#define CURF_CONTRACT_H_
+
+#define CURF_CONTRACT_DIGEST "@CURF_CONTRACT_DIGEST@"
+#define CURF_CONTRACT_SEMANTIC_REVISION @CURF_SEMANTIC_REVISION@
+
+#endif  // CURF_CONTRACT_H_

@@ -1,0 +1,39 @@
+{
+  "description": "Closed-form Kelvin-wake and thin-ship results the Kelvin study and its checks use. Values are exact consequences of the formulas; the sources confirm the transcription.",
+  "cusp_half_angle": {
+    "formula": "tan(alpha_c) = 1/(2 sqrt 2)",
+    "value_deg": 19.47122,
+    "printed": "19 deg 28 min",
+    "source": "Reed and Milgram (2002) Annu. Rev. Fluid Mech. 34:469-502, section 3, eq. (1) and text (retrieved)",
+    "error": "exact; the printed value is rounded to 1 arcmin"
+  },
+  "cusp_wave_direction": {
+    "formula": "tan(theta_c) = 1/sqrt 2",
+    "value_deg": 35.26439,
+    "printed": "35 deg 16 min",
+    "source": "Reed and Milgram (2002) section 3 (retrieved)"
+  },
+  "stationary_phase_relation": {
+    "formula": "tan(theta) = (1 +- sqrt(1 - 8 tan^2 alpha)) / (4 tan alpha); theta < theta_c transverse, theta > theta_c diverging",
+    "source": "Reed and Milgram (2002) eq. (1), after Newman (1977) (retrieved)"
+  },
+  "transverse_wavelength": {
+    "formula": "lambda_t = 2 pi U^2 / g (deep water, k0 = g/U^2)",
+    "source": "deep-water dispersion omega^2 = g k with phase speed U along the track"
+  },
+  "amplitude_decay": {
+    "interior": "|eta| ~ (g r / U^2)^(-1/2) away from the cusp line",
+    "cusp_line": "|eta| ~ (g r / U^2)^(-1/3) on the cusp line",
+    "source": "Reed and Milgram (2002) eqs. (2)-(3), after Havelock (1908) (retrieved)"
+  },
+  "michell_wave_resistance": {
+    "formula": "R = (4 rho g^2 / (pi U^2)) int_1^inf (I^2 + J^2) lambda^2 / sqrt(lambda^2 - 1) d lambda, with I + iJ = int int (dY/dx) exp(lambda^2 k0 z) exp(i lambda k0 x) dx dz over the centerplane (z <= 0 up-positive), k0 = g/U^2",
+    "as_printed": "R_Michell = 4 rho g^2/(pi U^2) int_1^inf (I(lambda)^2 + J(lambda)^2) lambda^2/sqrt(lambda^2 - 1) d lambda; I = int_{-L/2}^{L/2} int_0^T f_x exp(-lambda^2 g z/U^2) cos(lambda g x/U^2) dx dz; J the same with sin; z measured downward",
+    "source": "Pierre (2015), Benasque slides, eqs. (1)-(3) (retrieved); Michell (1898); Tuck (1989) (not retrieved). The extracted slide text drops the Greek letters; rho and pi are restored from the dimensions and from the checker's independent derivation.",
+    "wave_coefficient": "C_w = R / (0.5 rho U^2 S), S the wetted surface (Pierre 2015)"
+  },
+  "transient_frequency": {
+    "formula": "omega_tr = g / (4 U) in the ship frame (period 8 pi U / g)",
+    "source": "checker derivation: stationary point of omega(k) - k U cos(theta) in k and theta (group velocity equal to U at theta = 0); Havelock (1949) and Wehausen (1964) not retrieved"
+  }
+}

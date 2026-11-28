@@ -1,0 +1,8 @@
+source,Fn_Lpp,S_over_Lpp2,CT_e3,CF_e3,CR_e3_upper_bound_k0,CW_e3,CW_e3_k_minus_2sigma,CW_e3_k_plus_2sigma,RW_over_half_rho_U2_Lpp2_e3
+"T2015 Case 2.1 (NMRI, free sinkage and trim, rudder)",0.108,0.1803,3.796,3.3686,0.4274,-0.0200,0.0509,-0.0910,-0.00361
+"T2015 Case 2.1 (NMRI, free sinkage and trim, rudder)",0.152,0.1803,3.641,3.1687,0.4723,0.0515,0.1182,-0.0152,0.00928
+"T2015 Case 2.1 (NMRI, free sinkage and trim, rudder)",0.195,0.1803,3.475,3.0314,0.4436,0.0410,0.1049,-0.0228,0.00740
+"T2015 Case 2.1 (NMRI, free sinkage and trim, rudder)",0.227,0.1803,3.467,2.9509,0.5161,0.1241,0.1863,0.0620,0.02238
+"T2015 Case 2.1 (NMRI, free sinkage and trim, rudder)",0.260,0.1803,3.711,2.8831,0.8279,0.4450,0.5057,0.3843,0.08023
+"T2015 Case 2.1 (NMRI, free sinkage and trim, rudder)",0.282,0.1803,4.501,2.8460,1.6550,1.2771,1.3370,1.2171,0.23026
+"G2000 (KRISO, fixed, bare hull)",0.260,0.1781,3.560,2.8320,0.7280,0.3518,0.4115,0.2922,0.06266

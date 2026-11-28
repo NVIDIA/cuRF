@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Swell only: the sea state 3 preset and its wind (6.5 m/s) with a long, narrow swell, looking crosswind, VV.
+band: x
+incidence_deg: 35
+polarization: vv
+sea_state: 3
+look: crosswind
+sea_overrides: {hs_m: 2.0, tp_s: 10.0, gamma: 6.0, spreading_s_max: 75.0}

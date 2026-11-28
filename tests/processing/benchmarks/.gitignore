@@ -1,0 +1,3 @@
+# Local measurement output; benchmark sources and summaries are versioned.
+/results/
+/*.csv

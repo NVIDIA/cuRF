@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Case 9 (control of case 6): trunk-ground double bounce off (check C3).
+preset: hilly_forest
+band: c
+polarization: vv
+incidence_deg: 45
+resolution: 1m
+components: {trunk: false}

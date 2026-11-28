@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+curf_run_context: {schema: 1}
+run_id: 101
+device: 0
+scenario_id: 202
+scene_version: 3
+frame:
+  crs: ""
+  reference_anchor: [0, 0, 0]
+  recenter_origin: [0, 0, 0]
+clocks:
+  - {id: 1, origin_gps_ns: 1400000000000000000}
+phases:
+  - {id: 1, clock_id: 1, origin_gps_ns: 1400000000000000000, phase_cycles: 0}

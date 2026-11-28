@@ -1,0 +1,57 @@
+{
+  "description": "Published transom-stern regime thresholds and dead-water closure lengths with the constants the panel-method Kelvin sources adopt from them. Fn_T = U / sqrt(g T_T), T_T the static transom immersion (depth of the transom's lowest point below the rest waterline). Earlier items (Haase et al.; Robards 2008; the inconsistent Doctors et al. 2007 reprint) stay in ../../transom_flow.json.",
+  "retrieved": "2026-11-10",
+  "sources": {
+    "D06": {
+      "citation": "L. J. Doctors, 'Influence of the transom-hollow length on wave resistance', 21st International Workshop on Water Waves and Floating Bodies (IWWWFB21), Loughborough, 2006, abstract 10",
+      "url": "http://www.iwwwfb.org/Abstracts/iwwwfb21/iwwwfb21_10.pdf",
+      "sha256": "0b2bfe65f2363a2c51113ce69eb0678a1305c1df7af312eb4472b9817027f9d2",
+      "terms": "none stated (workshop abstract posted publicly); raw copy kept outside the repository",
+      "statements": [
+        "five geosim wall-sided transom-stern models, five drafts each, 1 <= B/T <= 4 (Doctors 2003; Doctors and Beck 2005)",
+        "regressions eta_dry = C1 Fn_T^C2 (B/T)^C3 R_NT^C4 with R_NT = sqrt(g T^3)/nu, and a similar one for the hollow length; the coefficients are given only in the figures (not transcribed)",
+        "'it was assumed that the hollow length could never be less than 6.680 times the transom draft', from the flow behind a backward-facing step; this minimum improved the resistance correlation, suggesting 'a dead-water region extending beyond the visible hollow'",
+        "the static-draft analysis ('Fit,S') correlated slightly better than the dynamic-draft analysis ('Fit,D')"
+      ],
+      "error": "6.680 is printed to four digits; its physical spread (backward-facing step reattachment, about 6-8 step heights) is not stated in the source"
+    },
+    "MTB04": {
+      "citation": "K. J. Maki, A. W. Troesch, R. F. Beck, 'Qualitative investigation of transom stern flow ventilation', 19th IWWWFB, Cortona, 2004, abstract 32",
+      "url": "http://www.iwwwfb.org/Abstracts/iwwwfb19/iwwwfb19_32.pdf",
+      "sha256": "66c45500cc0b0f79f37e07bc61a37dc0831db1bdebabb92d1e603b48a2a8cbb8",
+      "terms": "none stated; raw copy kept outside the repository",
+      "statements": [
+        "Saunders (1957): ventilation at Fn_T about 4.0-5.0",
+        "'more recent observations on naval combatants put the ventilation in the range of Fn_T ~ 3-3.5'",
+        "Doctors' model series: ventilation at Fn_T approximately 2.5",
+        "potential-flow crossing of the low-speed and ventilated 2-D solutions (Vanden-Broeck; Scorpio and Beck 1997) at Fn_T about 2.6"
+      ],
+      "error": "qualitative ranges as printed"
+    },
+    "D10": {
+      "citation": "D. A. Drazen, A. M. Fullerton, T. C. Fu, K. L. C. Beale, T. T. O'Shea, K. A. Brucker, D. G. Dommermuth, D. C. Wyatt, S. Bhushan, P. M. Carrica, F. Stern, 'A comparison of model-scale experimental measurements and computational predictions for a large transom-stern wave', 28th Symposium on Naval Hydrodynamics, Pasadena, 2010 (arXiv:1410.1872)",
+      "url": "https://arxiv.org/pdf/1410.1872",
+      "sha256": "fd2bf2be6473db994bf09145eba05e2be72a94f902e9b84941ba2cc24f2518ab",
+      "terms": "arXiv non-exclusive distribution license (no reuse grant); raw copy kept outside the repository, numbers transcribed",
+      "model": "NSWCCD model 5673, L_wl 9.144 m, beam 1.524 m, static transom submergence 0.305 m (2007 and 2008)",
+      "table_2": [
+        {"U_mps": 2.57, "Fn_L": 0.27, "Fn_T_dynamic_Tmax": 1.43, "condition": "wet"},
+        {"U_mps": 3.60, "Fn_L": 0.38, "Fn_T_dynamic_Tmax": 1.90, "condition": "wet (partially wet in the text)"},
+        {"U_mps": 3.60, "Fn_L": 0.38, "Fn_T_dynamic_Tmax": 1.91, "condition": "wet (2008)"},
+        {"U_mps": 4.12, "Fn_L": 0.43, "Fn_T_dynamic_Tmax": 2.10, "condition": "dry"},
+        {"U_mps": 4.12, "Fn_L": 0.43, "Fn_T_dynamic_Tmax": 2.12, "condition": "dry (2008)"},
+        {"U_mps": 4.63, "Fn_L": 0.49, "Fn_T_dynamic_Tmax": 2.34, "condition": "dry"}
+      ],
+      "derived_static_Fn_T": {"rule": "U / sqrt(9.81 * 0.305)", "2.57": 1.486, "3.60": 2.081, "4.12": 2.382, "4.63": 2.677},
+      "error": "transition bracketed between 3.60 and 4.12 m/s: static Fn_T 2.08-2.38, dynamic 1.91-2.10"
+    }
+  },
+  "adopted_constants": {
+    "Fn_T_wet_max": 1.0,
+    "Fn_T_dry_min": 2.5,
+    "blend_weight": "w = clamp((Fn_T - 1.0) / 1.5, 0, 1); against Haase et al. ventilation fractions 0.24, 0.55, 0.95 at Fn_T 1.56, 1.97, 2.38 it gives 0.37, 0.65, 0.92 (differences +0.13, +0.10, -0.03)",
+    "wet_closure_length": "l_w = max(6.680, (pi/2) Fn_T^2) T_T (D06 minimum; the linear closure length lambda_T/4 above Fn_T 2.062)",
+    "dry_condition": "free surface leaves the transom edge with eta = z_T (atmospheric pressure) and the hull's tangent slope",
+    "threshold_spread_reported": "published dry thresholds 2.4-3.5 (D10 static 2.08-2.38, Doctors and Haase 2.5 +- 0.15, Scorpio-Beck 2.6, naval observations 3-3.5); Saunders' 4-5 is the historical upper value"
+  }
+}

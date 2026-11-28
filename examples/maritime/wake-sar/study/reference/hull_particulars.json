@@ -1,0 +1,30 @@
+{
+  "description": "Hull forms and particulars used by the Kelvin study. The Wigley forms are closed-form definitions; the review hull's dimensions are measured from its OBJ file, not a publication. See README.md.",
+  "frame": "body: x bow, y port, z up; rest waterline z = 0; half-breadth Y(x, z) >= 0 for z <= 0",
+  "wigley_parabolic": {
+    "definition": "Y = (B/2) (1 - (2x/L)^2) (1 - (z/T)^2), -L/2 <= x <= L/2, -T <= z <= 0",
+    "ratios": {"B_over_L": 0.1, "T_over_L": 0.0625, "B_over_T": 1.6},
+    "source": "The standard 'Wigley parabolic hull' of the ITTC cooperative experiments (Kajitani et al. 1983, not retrieved). The form and L/B = 10 are confirmed by Pierre (2015), Benasque slides 'A determination of optimal ship forms based on Michell's wave resistance' (retrieved), which state 'Typical values for Wigley: L/B = 10'; its 'T/B = 1.5' is not used: B/T = 1.6 is the cooperative-experiment value (not retrieved) and is a checker decision, logged.",
+    "full_scale_for_study_m": {"L": 100.0, "B": 10.0, "T": 6.25}
+  },
+  "wigley_I": {
+    "definition": "Wigley I: Y = (1 - Z^2)(1 - X^2)(1 + 0.2 X^2) + Z^2 (1 - Z^8)(1 - X^2)^4 with X = x/(L/2), Y = y/(B/2), Z = z/T",
+    "source": "examples/maritime/ship-sea-sar/study/reference/wigley_I_particulars.json (Shi et al. 2026, Journee 1992)",
+    "full_scale_validation_ship_m": {"L": 60.0, "B": 6.0, "T": 3.75}
+  },
+  "review_hulls": {
+    "note": "The one review hull of the study: the container feeder of the maritime examples. The key is the hull name the study scripts use (w0_common.OBJ_PATHS, film_common.review_ships).",
+    "fdr": {"obj": "examples/maritime/assets/feeder/feeder.obj", "L_wl_m": 86.03, "B_wl_m": 13.20, "T_m": 5.00, "speeds_mps": [7.0, 9.0], "source": "measured from the OBJ's z = 0 section and keel (w0_common.waterline_length and obj_half_breadth, checks/transom_geometry.py, 2026-11-25): waterline x in [-43.03, 43.00], waterline half-breadth 6.60, z >= -5.00; the same values as examples/maritime/assets/feeder"}
+  },
+  "calibration_anchor": {
+    "note": "The anchor of the film-lifetime calibration (params_study.REFERENCE_CASE): a set of dimensions and a speed, not a mesh. The calibration (contrast -1 dB at age 3600 s, U10 3 m/s, X band, VV, 30 deg, upwind) uses only these three numbers of a hull and returns film_lifetime_s = 1671.04 s with the damping model V_a on the spectrum without the clean-sea model; on the clean-sea model the rule has no finite root and params_q158.py holds the value. The dimensions are those of the 147.2 m hull under earlier_review_hulls.",
+    "L_m": 147.2, "B_m": 18.6, "speed_mps": 8.0
+  },
+  "earlier_review_hulls": {
+    "note": "Record only. Dimensions of the four hulls the study ran on before the feeder. The tug's mesh is still distributed (examples/maritime/assets/boat); the other three meshes are not. No script reads these entries, and the results derived from them are not reproduced by the scripts as they now stand (README.md, 'Review hull'). L is the overall or waterline length as listed.",
+    "tug": {"obj": "examples/maritime/assets/boat/boat.obj", "L_wl_m": 24.36, "B_wl_m": 12.14, "T_m": 3.00, "speeds_mps": [4.0, 6.0], "source": "measured from the OBJ's z = 0 section and keel (2026-11-20): waterline x in [-14.30, 10.06], waterline half-breadth 6.07, z >= -3.00"},
+    "kirkella_stern_trawler": {"L_m": 81.2, "B_m": 16.0, "B_wl_m": 15.68, "T_m": 6.5, "speeds_mps": [4.0, 7.0], "source": "OBJ vertex bounds (checker, 2026-11-09): x in [-40.6, 40.6], |y| <= 8.0 (7.84 at |z| <= 0.05 m), z >= -6.5"},
+    "hmas_hobart_ddg39": {"L_m": 147.2, "B_m": 18.6, "T_m": 5.17, "speeds_mps": [8.0, 15.0], "source": "the asset's model_stats.json published_controls (overall length, moulded breadth, authored reference draft)"},
+    "cma_cgm_g_washington_full": {"L_pp_m": 350.0, "L_oa_m": 365.96, "B_m": 48.2, "T_m": 14.5, "speeds_mps": [8.0, 12.0], "source": "the asset's model_stats.json source_dimensions_m"}
+  }
+}

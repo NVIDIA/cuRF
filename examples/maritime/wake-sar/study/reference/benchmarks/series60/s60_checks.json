@@ -1,0 +1,157 @@
+{
+ "grid": {
+  "size_J_by_I": [
+   131,
+   40
+  ],
+  "volume_over_L3": 0.004240983533340724,
+  "volume_x_form_over_L3": 0.0042409835333407295,
+  "C_B_on_L_B_T_published": 0.5963883093760394,
+  "C_B_published": 0.6,
+  "wetted_area_over_L2": 0.17056512060912,
+  "wetted_area_published_Todd_over_L2": 0.170500341000682,
+  "L_wl_over_L": 1.0159649793128456,
+  "L_wl_published_over_Lpp": 1.016732283464567,
+  "B_wl_over_L": 0.13354449333610588,
+  "B_published_over_L": 0.13333333333333333,
+  "T_keel_over_L": 0.05384010077,
+  "T_published_over_L": 0.05333333333333334,
+  "waterplane_C_WP": 0.7060223203054276,
+  "C_WP_published": 0.706,
+  "lcb_from_midship_pct_L_fwd_positive": -1.471743544951687,
+  "x_wl_range_over_L": [
+   -5.791164529886134e-06,
+   1.0159591881483157
+  ]
+ },
+ "todd_vs_grid": [
+  {
+   "waterline": 0.25,
+   "n": 23,
+   "max_abs_diff_over_B_half": 0.009666349788461814,
+   "rms_diff_over_B_half": 0.004513375297008601,
+   "station_of_max": 7.0
+  },
+  {
+   "waterline": 0.5,
+   "n": 23,
+   "max_abs_diff_over_B_half": 0.007293982930938525,
+   "rms_diff_over_B_half": 0.002955219034875185,
+   "station_of_max": 13.0
+  },
+  {
+   "waterline": 0.75,
+   "n": 23,
+   "max_abs_diff_over_B_half": 0.005826390662027961,
+   "rms_diff_over_B_half": 0.002756464973894581,
+   "station_of_max": 19.0
+  },
+  {
+   "waterline": 1.0,
+   "n": 23,
+   "max_abs_diff_over_B_half": 0.008715518101316544,
+   "rms_diff_over_B_half": 0.0035582850510483357,
+   "station_of_max": 17.0
+  }
+ ],
+ "far_field_all_cut_y_over_L": [
+  0.07546,
+  0.09186,
+  0.10827,
+  0.12467,
+  0.14108,
+  0.1542,
+  0.17388,
+  0.19029,
+  0.20669,
+  0.2231,
+  0.2395,
+  0.25262,
+  0.27231,
+  0.28871,
+  0.30512,
+  0.32152,
+  0.33793,
+  0.35072
+ ],
+ "far_field_windows": {
+  "0.07546": {
+   "reflection_x_from_FP": 2.61499599381183,
+   "W_w_from_FP": [
+    1.0,
+    2.51499599381183
+   ],
+   "n_W_w": 268,
+   "rms_W_w": 0.0029465517184792253,
+   "pre_bow_rms": 0.00011830485293971771,
+   "pre_bow_mean": 0.00020046733902439023,
+   "noise_ratio": 0.04015027199345316
+  },
+  "0.15420": {
+   "reflection_x_from_FP": 2.392285359166603,
+   "W_w_from_FP": [
+    1.0,
+    2.292285359166603
+   ],
+   "n_W_w": 228,
+   "rms_W_w": 0.0030069598705295517,
+   "pre_bow_rms": 0.00012235083082637557,
+   "pre_bow_mean": 0.00023320384146341462,
+   "noise_ratio": 0.040689213057182747
+  },
+  "0.20669": {
+   "reflection_x_from_FP": 2.2438113198937386,
+   "W_w_from_FP": [
+    1.0,
+    2.1438113198937385
+   ],
+   "n_W_w": 202,
+   "rms_W_w": 0.003553287789789268,
+   "pre_bow_rms": 8.738519908873247e-05,
+   "pre_bow_mean": 9.22555780487805e-05,
+   "noise_ratio": 0.024592772738488193
+  },
+  "0.10827": {
+   "reflection_x_from_FP": 2.5221998253323075,
+   "W_w_from_FP": [
+    1.0,
+    2.4221998253323074
+   ],
+   "n_W_w": 251,
+   "rms_W_w": 0.002801098607940875,
+   "pre_bow_rms": 8.75505586450446e-05,
+   "pre_bow_mean": 0.00010801163658536585,
+   "noise_ratio": 0.03125579313660942
+  },
+  "0.25262": {
+   "reflection_x_from_FP": 2.113896853728034,
+   "W_w_from_FP": [
+    1.0,
+    2.013896853728034
+   ],
+   "n_W_w": 179,
+   "rms_W_w": 0.004804586051228431,
+   "pre_bow_rms": 8.776047316693846e-05,
+   "pre_bow_mean": 0.0002014517463414634,
+   "noise_ratio": 0.018265980093019663
+  }
+ },
+ "U_A_pooled_primary_noise_over_signal": 0.035422682804458504,
+ "nearfield_vs_farfield_overlap": {
+  "nearfield_y": 0.07499999999999998,
+  "farfield_y": 0.0754593,
+  "x_range": [
+   0.85,
+   1.2
+  ],
+  "n": 10,
+  "rms_diff": 7.273457559029212e-05,
+  "rms_nearfield": 0.004532756379215025,
+  "rel_rms_diff": 0.016046433892590577
+ },
+ "iihr_CF_vs_ITTC1957_max_abs_e3": 5.0016032881128325e-05,
+ "kj1981_internal": {
+  "max_abs_CT_CF_CR": 0.0,
+  "max_abs_CF_minus_ITTC": 0.0004
+ }
+}

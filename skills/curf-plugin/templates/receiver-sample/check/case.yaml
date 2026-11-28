@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# The check case: the parameter values the plug-in is verified with, one
+# "name: value" per line, in the units the parameters declare. The same values
+# go to the original code (original/harness.py), to the effect alone
+# (tests/model_dump.cpp) and to the plug-in in the base pipeline.
+#
+# Choose values at which the effect does something to the signal described in
+# check/signal.yaml (for a clip or a quantizer: a level the echo reaches).
+gain_i: 1.25
+gain_q: 0.8
+clip_sqrt_w: 0.0005
+seed: 7

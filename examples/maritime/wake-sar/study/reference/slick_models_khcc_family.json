@@ -1,0 +1,74 @@
+{
+ "description": "Published slick-damping model forms of the Kudryavtsev (KHCC) family and of Ermakov and co-workers, used by the slick-contrast study: the elastic-film damping ratio in its resonant form, and the suppression of breaking-crest roughness and breaking area by the film. Statements and equations as printed; checker derivations are marked as such. No value here is fitted to any model output.",
+ "retrieved": "2026-11-09",
+ "sources": {
+  "E18": {
+   "citation": "S. A. Ermakov, I. A. Sergievskaya, J. C. B. da Silva, I. A. Kapustin, O. V. Shomina, A. V. Kupaev, A. A. Molkov, 'Remote sensing of organic films on the water surface using dual co-polarized ship-based X-/C-/S-band radar and TerraSAR-X', Remote Sens. 10, 1097, 2018, doi:10.3390/rs10071097 (CC BY 4.0)",
+   "retrieval": "full text, https://mdpi-res.com/d_attachment/remotesensing/remotesensing-10-01097/article_deploy/remotesensing-10-01097.pdf",
+   "statements": [
+    "eq. (6), as printed: K_BC(crosswind) ~ gamma_s / gamma_0 = (1 - X + X Y) / (1 - 2 X + 2 X^2), X = E k^2 / (rho (2 nu)^(1/2) omega^(3/2)), Y = E k / (4 rho nu omega), E the film elasticity (real, positive), for 'low wind wave input ... e.g. for wind wave components propagating across the wind'",
+    "Fig. 9c: the eq. (6) curves for E = 20, 30, 40 mN/m fall from about 18-20 at k = 1 rad/cm to about 6 at 3.6 rad/cm (read by eye from the rendered page, +-2; no pixel calibration was available in this session)",
+    "eq. (1): sigma0_pp = sigma_BC_pp + sigma_NBC (Bragg plus non-polarized non-Bragg component); eq. (5) contrasts K = sigma_nonslick / sigma_slick",
+    "Table 2: non-Bragg contrasts K_NBC (2.1-20.7) comparable to Bragg contrasts K_Bragg (2.0-17.5); 'the non-Bragg component is significantly reduced in slicks'",
+    "Section 4: hypothesis that the film suppresses micro-breaking (parasitic capillary ripples, bulge and toe) of cm-dm waves, while strong breaking of m-scale waves destroys the film locally (laboratory 'cleaning' of breaking crests); wave-tank profiles (Fig. 10) show the micro-breaking structures removed by an OLE film at about 1 mg/m^2",
+    "Section 2.2: OLE film elasticity about 25-40 mN/m, surface tension about 30 mN/m (parametric-wave method at 10-25 Hz)"
+   ],
+   "use": "the elastic-film damping ratio in the resonant form; confirmation set (slick_contrast_ermakov2018.csv)",
+   "error": "equation as printed; figure readings by eye +-2 in the damping ratio"
+  },
+  "E16": {
+   "citation": "S. Ermakov, J. C. B. da Silva, I. Kapustin, A. Molkov, I. Sergievskaya, O. Shomina, 'Radar probing of surfactant films on the water surface using dual co-polarized SAR', Proc. SPIE 9999, 99990A, 2016, doi:10.1117/12.2241444",
+   "retrieval": "full text, https://repositorio-aberto.up.pt/bitstream/10216/88019/2/167703.pdf",
+   "statements": [
+    "the same 2014-2016 experiments as E18 (Fig. 8: Bragg contrasts against Bragg wavenumber; not stored, E18 Table 2 is stored instead)",
+    "'A widely used composite radar model, taking into account Bragg (resonance) and specular (Kirchhoff) scattering mechanisms underestimated radar contrasts at incidence angles less than 25-30 degrees and overestimated the contrasts at larger angles'",
+    "Fig. 3 (TerraSAR-X, 31.08.2014, 37 deg, 7 m/s, kV about 40 deg): clean NRCS VV about -17.5 dB, HH about -19.5 dB; the slick drops VV by 4-4.5 dB and HH by 3-3.5 dB (text). Read by eye from the rendered page, +-1 dB",
+    "at 60 deg (2016 three-band radar) the background non-polarized component is comparable to the VV Bragg component (text, Discussion)"
+   ],
+   "use": "slick-contrast diagnosis: clean NRCS and non-Bragg share (clean-model, sea-clutter comparison)",
+   "error": "NRCS readings +-1 dB by eye"
+  },
+  "E18_clean_nrcs": {
+   "statements": [
+    "E18 Fig. 6a (TerraSAR-X, 03.08.2015, 32.5 deg, 5 m/s, upwind): clean NRCS VV about -14.5 dB, HH about -16 dB after noise-floor subtraction; noise floor about -24 dB (Figs. 4a and 6a). Read by eye from the rendered page, +-1 dB"
+   ],
+   "use": "slick-contrast diagnosis (clean model)",
+   "error": "+-1 dB by eye"
+  },
+  "H16": {
+   "citation": "M. W. Hansen, V. Kudryavtsev, B. Chapron, C. Brekke, J. A. Johannessen, 'Wave breaking in slicks: impacts on C-band quad-polarized SAR measurements', IEEE J. Sel. Topics Appl. Earth Obs. Remote Sens. 9(11), 4929-4940, 2016, doi:10.1109/JSTARS.2016.2587840",
+   "retrieval": "author-produced accepted manuscript, https://archimer.ifremer.fr/doc/00363/47460/47484.pdf",
+   "statements": [
+    "film damping enters the short-wave energy balance by replacing the water viscosity nu_0 with an effective viscosity nu (ratio nu/nu_0 = the Marangoni damping ratio); Fig. 2a: nu/nu_0 peaks at about 7, 20 and 25 for E_f = 5, 15 and 30 mN/m (read by eye, +-3)",
+    "'the wave spectrum in the wavenumber range providing NP radar backscatter (k < k_R/10 ...) is insensitive to damping by any of the film types', yet NP is observed to be suppressed: 'another mechanism, different from the simple suppression of the spectral level, should be responsible'",
+    "hypothesis: the spectral level sets the number of breaking events; the film reduces the intensity of each breaking crest by damping the short harmonics that trigger the crest instability",
+    "eq. (17): s_wb^2 = b beta_b^(2/3) k_R / k_b (breaking-crest roughness mss); eq. (18): B_b(k_B) proportional to beta_b^(2/3) k_B / k_b; eq. (20): dq proportional to beta_b^(2/3) k_b^-1 dL (area of an individual breaking zone)",
+    "beta_b = c_i (k_b R)^(-1/2), c_i = 0.123 (Longuet-Higgins and Cleaver 1994); with 1/R = k_m / pi and m = k_m / k_b: beta_b = c_i (m / pi)^(1/2)",
+    "eq. (21): beta_b proportional to m^(1/2) (int_{k_b}^{m k_b} nu_0 d ln k) / (int_{k_b}^{m k_b} nu d ln k); 'In this paper we set m = 20 corresponding to k_b R = 0.15' (the alternative 1/beta_b = 1 gives k_b R = 0.015)",
+    "eq. (22): D(k_b) = beta_b / beta_b0",
+    "eq. (23): K_wb = int_{k<c_R k_R} k^-1 exp(-tan^2 theta / s_wb0^2) dq_0 / int_{k<c_R k_R} k^-1 exp(-D^(-2/3) tan^2 theta / s_wb0^2) dq_0 (the D^(2/3) of dq cancels the D^(-2/3) of the 1/s_wb^2 prefactor)",
+    "eq. (25): S_wb = S_wb0 / K_wb^sw, K_wb^sw = int_{k<k_m} omega dq_0 / int_{k<k_m} D^(2/3) omega dq_0: the breaking source of short waves is reduced by the same factor",
+    "Table I (clean sea): measured PR 0.59-0.73 at 29-35 deg against two-scale Bragg 0.35-0.51; the non-polarized share is about 20-40 % of VV and about 60 % of HH (stored in clean_sea_polarization_hansen2016.csv)",
+    "Fig. 7: the model (Radar Imaging Model with these changes) reproduces the observed PD, NP and VV contrasts of crude-oil and emulsion slicks at 4-8 m/s with E_f 15-30 mN/m, and of plant oil with 5-15 mN/m (C band, 35 deg)"
+   ],
+   "use": "the breaking-crest suppression factor D(k_b) and its effect on the breaking zones and on the breaking source of short waves",
+   "error": "equations as printed in the accepted manuscript; figure readings by eye"
+  },
+  "C18_fig1": {
+   "citation": "A. Campagne et al., arXiv:1803.07663, 2018 (also the damping-ratio source)",
+   "statements": [
+    "Fig. 1: y(f) from eq. (2) with Przadka et al.'s film parameters peaks at about 15-16 near 6 Hz (caption: 'about 4 Hz with a peak value close to 15'), above the inextensible value at that frequency (about 8.5, checker), which eq. (2) at theta = 0 cannot exceed",
+    "text: AH89 observed the resonance peak at 3-7 Hz with 'maximum overdamping' reaching 'easily a factor 10 or even higher'"
+   ],
+   "use": "evidence for the resonant form: the published eq. (2) curves show the resonance, which the theta = 0 reading of eq. (2) lacks"
+  },
+  "checker_identities": {
+   "statements": [
+    "resonant form (E18 eq. 6) at X = 1: y = Y = 2 y_inext exactly, with y_inext = Y / (2 X) = sqrt(2 omega / nu) / (8 k); its maximum over E at fixed k is 2.0006 y_inext at y_inext = 15 and 2.025 y_inext at y_inext = 2.5, near X = 0.89-0.99 (container numpy, w0-checker) - the classical Marangoni-resonance maximum of about twice the inextensible damping",
+    "resonant form: y - 1 = X (1 + Y - 2X) / (1 - 2X + 2X^2) >= 0, since Y = 2 y_inext X and y_inext >= 1 for k <= 2000 rad/m: no dip below the clean value",
+    "superseded form at theta = 0: y - 1 = X (Y - 1 - 2X) / (1 + 2X + 2X^2), so y < 1 at small X (the reported dip, minimum 0.94-0.99), and its maximum over E is below y_inext (0.999 y_inext): no resonance",
+    "both forms share the limits y(E -> 0) = 1 and y(E -> inf) = y_inext, which is why a transcription check of the inextensible limit alone could not tell them apart"
+   ]
+  }
+ }
+}

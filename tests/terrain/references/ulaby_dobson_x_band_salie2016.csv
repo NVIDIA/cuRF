@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Ulaby-Dobson handbook mean sigma0 at X band, HH and VV, digitized (reference R1).
+#
+# Source (digitized): S. Salie, "Site Specific Radar Coverage and Land Clutter Modelling",
+#   minor dissertation, M.Eng. (Radar and Electronic Defence), University of Cape Town, April 2016,
+#   Figure 3.5 (a) HH and (c) VV, printed page 54 (PDF page 77 of 158):
+#   "Backscatter coefficient in dBs for the various terrain types at 10 GHz using the Ulaby and
+#   Dobson land clutter model". Copy read: https://open.uct.ac.za/bitstreams/
+#   f0b3b521-9375-46a2-890c-90dcc62545c5/download (retrieved 2026-11-06).
+# Primary source behind the figure: F. T. Ulaby and M. C. Dobson, Handbook of Radar Scattering
+#   Statistics for Terrain, Artech House, 1989 ([UD89]). Salie (his eq. 3.6, ref. [17]) plots the
+#   handbook's mean regression sigma0_mean(dB) = P1 + P2 exp(-P3 theta) + P4 cos(P5 theta + P6),
+#   theta = incidence in radians, evaluated with the handbook's X-band coefficients. The
+#   coefficients themselves were NOT accessible (see ulaby_dobson_model_form.json).
+# Interpretation (flagged): the handbook statistics are of sigma0 in dB (its histograms are in
+#   0.5 dB bins), so sigma0_db below is a mean of dB values, not the dB of a linear mean.
+#
+# Digitization method: the PDF page was rendered with Ghostscript at 400 dpi; panels (a) and (c)
+#   were cropped. x axis: tick marks at grazing 10, 20, 60, 70, 90 deg give
+#   x_px = 130.5 + 22.70 (grazing_deg - 10) (residual < 1 px). y axis: least-squares line through
+#   the printed tick-label centers (HH: 9 labels, 24.81 px/dB; VV: 5 labels, 28.18 px/dB; residual
+#   <= 3 px). Each value is the center of the run of pixels with the curve's legend color in the
+#   image column of that grazing angle (colors: soil_rock red, trees blue, grasses green, shrubs
+#   orange, short_vegetation yellow, roads brown). incidence_deg = 90 - grazing_deg.
+# Digitization error (error_db, one-sided half-width): the embedded raster is about 100 dpi
+#   (4-pixel blocks at 400 dpi = 0.16 dB HH, 0.14 dB VV). 0.25 dB for a clean single curve (half
+#   the stroke width plus 0.1 dB axis calibration); 0.40 dB where two curves overlap or the run is
+#   broad; 0.50 dB where three curves overlap. The note column names the overlapping curve.
+# Coverage: incidence 20-60 deg in 5 deg steps. VV soil_rock is plotted only for grazing 40-80
+#   deg (incidence 10-50 deg), although Salie's Table 3.6 lists VV 20-80 deg grazing: incidence
+#   55 and 60 deg are absent. C band was not plotted by Salie: no C-band values here.
+#
+# Columns: handbook_class, polarization, incidence_deg, grazing_deg, sigma0_db, error_db, note
+handbook_class,polarization,incidence_deg,grazing_deg,sigma0_db,error_db,note
+soil_rock,HH,60,30,-14.85,0.25,
+soil_rock,HH,55,35,-13.84,0.25,
+soil_rock,HH,50,40,-12.76,0.40,overlaps grasses
+soil_rock,HH,45,45,-11.41,0.25,
+soil_rock,HH,40,50,-10.08,0.40,overlaps short_vegetation
+soil_rock,HH,35,55,-8.62,0.40,overlaps shrubs
+soil_rock,HH,30,60,-6.87,0.25,
+soil_rock,HH,25,65,-5.12,0.25,
+soil_rock,HH,20,70,-3.18,0.25,
+trees,HH,60,30,-13.18,0.25,
+trees,HH,55,35,-12.76,0.25,
+trees,HH,50,40,-12.33,0.25,
+trees,HH,45,45,-11.83,0.25,
+trees,HH,40,50,-11.33,0.40,overlaps grasses
+trees,HH,35,55,-10.90,0.25,
+trees,HH,30,60,-10.40,0.25,
+trees,HH,25,65,-9.99,0.25,
+trees,HH,20,70,-9.63,0.25,
+grasses,HH,60,30,-13.50,0.25,
+grasses,HH,55,35,-13.18,0.25,
+grasses,HH,50,40,-12.76,0.40,overlaps soil_rock
+grasses,HH,45,45,-12.33,0.25,
+grasses,HH,40,50,-11.49,0.40,overlaps trees
+grasses,HH,35,55,-10.48,0.25,
+grasses,HH,30,60,-9.23,0.25,
+grasses,HH,25,65,-7.62,0.25,
+grasses,HH,20,70,-5.96,0.50,overlaps shrubs and short_vegetation
+shrubs,HH,60,30,-11.57,0.25,
+shrubs,HH,55,35,-11.00,0.25,
+shrubs,HH,50,40,-10.40,0.25,
+shrubs,HH,45,45,-9.81,0.25,
+shrubs,HH,40,50,-9.15,0.25,
+shrubs,HH,35,55,-8.46,0.40,overlaps soil_rock
+shrubs,HH,30,60,-7.62,0.25,
+shrubs,HH,25,65,-6.71,0.40,overlaps short_vegetation
+shrubs,HH,20,70,-5.86,0.50,overlaps grasses and short_vegetation
+short_vegetation,HH,60,30,-12.09,0.25,
+short_vegetation,HH,55,35,-11.49,0.25,
+short_vegetation,HH,50,40,-11.00,0.25,
+short_vegetation,HH,45,45,-10.48,0.25,
+short_vegetation,HH,40,50,-9.81,0.40,overlaps soil_rock
+short_vegetation,HH,35,55,-9.07,0.25,
+short_vegetation,HH,30,60,-8.06,0.25,
+short_vegetation,HH,25,65,-6.97,0.40,overlaps shrubs
+short_vegetation,HH,20,70,-5.70,0.50,overlaps grasses and shrubs
+roads,HH,60,30,-26.76,0.25,
+roads,HH,55,35,-25.09,0.25,
+roads,HH,50,40,-23.50,0.25,
+roads,HH,45,45,-22.20,0.40,stroke broken at this column; read at grazing 45.2-45.4 and a broad run
+roads,HH,40,50,-21.14,0.25,
+roads,HH,35,55,-19.97,0.25,
+roads,HH,30,60,-18.78,0.25,
+roads,HH,25,65,-17.69,0.40,faint stroke
+roads,HH,20,70,-16.04,0.25,
+soil_rock,VV,50,40,-11.57,0.40,first plotted point of the curve
+soil_rock,VV,45,45,-10.84,0.40,overlaps short_vegetation
+soil_rock,VV,40,50,-10.24,0.40,overlaps short_vegetation
+soil_rock,VV,35,55,-9.66,0.40,overlaps short_vegetation
+soil_rock,VV,30,60,-9.14,0.25,
+soil_rock,VV,25,65,-8.47,0.25,
+soil_rock,VV,20,70,-7.58,0.40,overlaps grasses
+trees,VV,60,30,-13.93,0.25,
+trees,VV,55,35,-13.51,0.25,
+trees,VV,50,40,-12.90,0.25,
+trees,VV,45,45,-12.23,0.25,
+trees,VV,40,50,-11.73,0.25,
+trees,VV,35,55,-11.06,0.25,
+trees,VV,30,60,-10.45,0.25,
+trees,VV,25,65,-9.73,0.50,overlaps grasses (crossing)
+trees,VV,20,70,-9.28,0.25,
+grasses,VV,60,30,-14.39,0.25,
+grasses,VV,55,35,-14.39,0.25,
+grasses,VV,50,40,-14.39,0.25,
+grasses,VV,45,45,-14.00,0.25,
+grasses,VV,40,50,-13.44,0.25,
+grasses,VV,35,55,-12.62,0.40,faint stroke
+grasses,VV,30,60,-11.27,0.25,
+grasses,VV,25,65,-9.73,0.50,overlaps trees (crossing)
+grasses,VV,20,70,-7.58,0.40,overlaps soil_rock
+shrubs,VV,60,30,-11.43,0.25,
+shrubs,VV,55,35,-10.68,0.25,
+shrubs,VV,50,40,-10.03,0.25,
+shrubs,VV,45,45,-9.50,0.25,
+shrubs,VV,40,50,-8.91,0.25,
+shrubs,VV,35,55,-8.33,0.25,
+shrubs,VV,30,60,-7.58,0.25,
+shrubs,VV,25,65,-6.83,0.25,
+shrubs,VV,20,70,-5.81,0.25,
+short_vegetation,VV,60,30,-12.16,0.25,
+short_vegetation,VV,55,35,-11.57,0.25,
+short_vegetation,VV,50,40,-11.13,0.25,
+short_vegetation,VV,45,45,-10.84,0.40,overlaps soil_rock
+short_vegetation,VV,40,50,-10.24,0.40,overlaps soil_rock
+short_vegetation,VV,35,55,-9.66,0.40,overlaps soil_rock
+short_vegetation,VV,30,60,-8.77,0.25,
+short_vegetation,VV,25,65,-7.58,0.25,
+short_vegetation,VV,20,70,-6.18,0.25,
+roads,VV,60,30,-22.29,0.40,broad run
+roads,VV,55,35,-21.17,0.25,
+roads,VV,50,40,-20.14,0.25,
+roads,VV,45,45,-19.33,0.40,broad run
+roads,VV,40,50,-18.44,0.25,
+roads,VV,35,55,-17.78,0.25,
+roads,VV,30,60,-17.27,0.25,
+roads,VV,25,65,-16.31,0.25,
+roads,VV,20,70,-15.42,0.25,

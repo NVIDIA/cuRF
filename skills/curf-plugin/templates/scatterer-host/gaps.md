@@ -1,0 +1,1 @@
+- The model runs on the host CPU for every block.

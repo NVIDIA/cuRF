@@ -1,0 +1,47 @@
+{
+  "description": "Sea-water permittivity model to implement: Meissner and Wentz (2004) double Debye with the Meissner and Wentz (2012) Appendix A update of the salinity dependence of eps_s and nu_1. Transcribed from the authors' copies; see README.md.",
+  "sources": {
+    "MW2004": "T. Meissner and F. J. Wentz, 'The complex dielectric constant of pure and sea water from microwave satellite observations', IEEE Trans. Geosci. Remote Sens. 42(9), 1836-1849, 2004. Eqs. (6)-(8), (11)-(17); Tables 3 and 6. Copy: https://images.remss.com/papers/ssmi/the_complex_dielectric_constant_of_pure_and_sea_water_from_microwave_satellite_observations.pdf",
+    "MW2012": "T. Meissner and F. J. Wentz, 'The emissivity of the ocean surface between 6 and 90 GHz over a large range of wind speeds and Earth incidence angles', IEEE Trans. Geosci. Remote Sens. 50(8), 3004-3026, 2012. Appendix A, eqs. (29)-(30), Tables 6 and 7. Copy: https://data.remss.com/RTM/RSS_RTM_2012/RSS_RTM_2012/meissner_wentz_TGRS_2012.pdf (its Table 7 footnote: 'The sign of the coefficient d3 is incorrect in the published version'; the value below is the corrected one from that copy)"
+  },
+  "units": {
+    "frequency": "GHz (nu)",
+    "temperature": "deg C (T)",
+    "salinity": "psu = ppt (S)",
+    "conductivity": "S/m",
+    "relaxation_frequency": "GHz"
+  },
+  "convention": "eps = (eps_s - eps_1)/(1 + j nu/nu_1) + (eps_1 - eps_inf)/(1 + j nu/nu_2) + eps_inf - j sigma/(2 pi eps_0 nu); imaginary part negative (exp(+j omega t)), MW2004 eq. (6). With nu in GHz, 1/(2 pi eps_0) = 17.97510 GHz m/S (eps_0 = 8.8541878128e-12 F/m).",
+  "pure_water": {
+    "eps_s": "(3.70886e4 - 8.2168e1 T) / (4.21854e2 + T)   [MW2004 eq. (7), Stogryn et al. 1995]",
+    "eps_1": "a0 + a1 T + a2 T^2",
+    "nu_1": "(45 + T) / (a3 + a4 T + a5 T^2)",
+    "eps_inf": "a6 + a7 T",
+    "nu_2": "(45 + T) / (a8 + a9 T + a10 T^2)",
+    "a": [5.7230e0, 2.2379e-2, -7.1237e-4, 5.0478e0, -7.0315e-2, 6.0059e-4, 3.6143e0, 2.8841e-2, 1.3652e-1, 1.4825e-3, 2.4166e-4]
+  },
+  "sea_water_MW2004": {
+    "eps_s": "eps_s(T,0) exp(b0 S + b1 S^2 + b2 T S)",
+    "nu_1": "nu_1(T,0) (1 + S (b3 + b4 T + b5 T^2))",
+    "eps_1": "eps_1(T,0) exp(b6 S + b7 S^2 + b8 T S)",
+    "nu_2": "nu_2(T,0) (1 + S (b9 + b10 T))",
+    "eps_inf": "eps_inf(T,0) (1 + S (b11 + b12 T))",
+    "b": [-3.56417e-3, 4.74868e-6, 1.15574e-5, 2.39357e-3, -3.13530e-5, 2.52477e-7, -6.28908e-3, 1.76032e-4, -9.22144e-5, -1.99723e-2, 1.81176e-4, -2.04265e-3, 1.57883e-4]
+  },
+  "sea_water_MW2012_update": {
+    "applies": "Replaces the MW2004 expressions for eps_s(T,S) and nu_1(T,S) only. All other coefficients, pure water and the conductivity are unchanged (MW2012 Appendix A).",
+    "eps_s": "eps_s(T,0) exp(b0 S + b1 S^2 + b2 T S)",
+    "b0_b1_b2": [-3.33330e-3, 4.74868e-6, 0.0],
+    "nu_1": "nu_1(T,0) (1 + S (d0 + d1 T + d2 T^2 + d3 T^3 + d4 T^4))",
+    "d": [0.23232e-2, -0.79208e-4, 0.36764e-5, -0.35594e-6, 0.89795e-8]
+  },
+  "conductivity_stogryn_1995": {
+    "sigma": "sigma(T,35) R15(S) [R_T(S)/R15(S)]   [MW2004 eq. (11)]",
+    "sigma_T_35": "2.903602 + 8.607e-2 T + 4.738817e-4 T^2 - 2.991e-6 T^3 + 4.3047e-9 T^4   [eq. (12)]",
+    "R15": "S (37.5109 + 5.45216 S + 1.4409e-2 S^2) / (1004.75 + 182.283 S + S^2)   [eq. (13)]",
+    "RT_over_R15": "1 + alpha0(S) (T - 15) / (alpha1(S) + T)   [eq. (14)]",
+    "alpha0": "(6.9431 + 3.2841 S - 9.9486e-2 S^2) / (84.850 + 69.024 S + S^2)   [eq. (15)]",
+    "alpha1": "49.843 - 0.2276 S + 0.198e-2 S^2   [eq. (16)]"
+  },
+  "validity": "MW2004: sea water -2 to 29 deg C, 0-40 ppt, up to at least 90 GHz; pure water -20 to 40 deg C up to 500 GHz. MW2012 fit: 6-90 GHz."
+}

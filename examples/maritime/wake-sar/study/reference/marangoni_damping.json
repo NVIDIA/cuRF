@@ -1,0 +1,48 @@
+{
+  "description": "Marangoni (viscoelastic film) damping ratio and the film equation of state used by the film-damping study.",
+  "damping_ratio": {
+    "definition": "y = Delta_film / Delta_clean, the ratio of the wave damping coefficients with and without the film (the same ratio for temporal and spatial damping and for energy and amplitude rates)",
+    "formula": "y = [1 - X (cos th + sin th) + X Y - Y sin th] / [1 - 2 X (cos th + sin th) + 2 X^2]  (C18 eq. (2) evaluated at pi - th)",
+    "formula_elastic_th_0": "y = (1 - X + X Y) / (1 - 2 X + 2 X^2): Ermakov et al. (2018) Remote Sens. 10, 1097, eq. (6), the default purely elastic film",
+    "X": "|E| k^2 / sqrt(2 eta rho omega^3)",
+    "Y": "|E| k / (4 eta omega)",
+    "modulus": "E = |E| exp(-i th): complex dilational modulus; th = 0 for a purely elastic (insoluble) film. AH89's phase convention was not retrieved: th != 0 is report-only (the study evaluates C18 at pi - th and pi + th, both equal to the elastic form at th = 0)",
+    "symbols": "eta = rho nu dynamic viscosity; rho water density; omega^2 = g k + (sigma_s/rho) k^3",
+    "source": "Alpers and Huhnerfuss (1989) JGR 94(C5) 6251-6265, after Lucassen-Reynders and Lucassen (1969) (both not retrieved); transcribed from Campagne et al. (2018) arXiv:1803.07663 eqs. (2)-(3) (retrieved), whose extracted text drops the Greek letters; eta and rho are restored by the dimension check and by the inextensible limit below. Form fixed by Ermakov et al. (2018) eq. (6) as printed, consistent with its Fig. 9c curves, Hansen et al. (2016) Fig. 2a and C18's own Fig. 1 (slick_models_khcc_family.json)",
+    "limits": {
+      "E_to_0": "y -> 1",
+      "inextensible_E_to_inf_th_0": "y -> Y/(2X) = sqrt(2 omega / nu) / (8 k), the classical inextensible-film ratio (amplitude damping k sqrt(nu omega)/(2 sqrt 2) over clean 2 nu k^2)",
+      "transcription_check": "checker, NumPy (checks/marangoni_form_check.py): the elastic form reproduces the limits E -> 0 and E -> inf and the resonance identity y = 2 y_inext at X = 1 (see checks). The earlier check tested only the inextensible limit, which the superseded form also meets"
+    },
+    "checks": {
+      "E_to_0": "y = 1 exactly at E = 0",
+      "inextensible": "y -> Y/(2X) = y_inext as E -> inf",
+      "resonance_identity": "at X = 1: y = Y = 2 y_inext exactly (classical Marangoni-resonance maximum, about twice the inextensible damping); the maximum over E at fixed k is 2.00 y_inext to 3 digits for y_inext >= 15",
+      "no_dip": "y - 1 = X (1 + Y - 2X) / (1 - 2X + 2X^2) >= 0 for y_inext >= 1 (k <= 2000 rad/m)"
+    },
+    "clean_damping_multiplied": "the KHCC viscous term 4 nu k^2 / omega in beta_nu (sea_clutter physics/short_wave_spectrum.cuh, KHCC eq. 20)",
+    "superseded_form": {
+      "formula": "y = [1 + X (cos th - sin th) + X Y - Y sin th] / [1 + 2 X (cos th - sin th) + 2 X^2]",
+      "status": "superseded by the resonant form above for th = 0",
+      "reason": "the th = 0 reading of C18 eq. (2) has no Marangoni resonance (maximum over E below y_inext, a dip below 1 at small X); it shares only the E -> 0 and E -> inf limits with the elastic form, so a limit-only transcription check could not tell them apart"
+    }
+  },
+  "equation_of_state": {
+    "form": "Langmuir (Szyszkowski) surface equation of state: Pi = -R T Gamma_inf ln(1 - x), E = Gamma dPi/dGamma = R T Gamma_inf x / (1 - x), x = Gamma / Gamma_inf",
+    "dilute_limit": "Pi = R T Gamma = E (two-dimensional ideal gas)",
+    "Gamma_inf_default": {
+      "value_mol_m2": 8.3027e-06,
+      "basis": "close-packed area 0.20 nm^2 per molecule of a straight-chain C16-C18 amphiphile",
+      "source": "Langmuir (1917) J. Am. Chem. Soc. 39:1848; Adamson and Gast, Physical Chemistry of Surfaces (both not retrieved; textbook value). Replaced by a fit to Peltzer et al. (1992) pressure-elasticity data if that is retrieved"
+    },
+    "R_T": "R = 8.314462618 J/(mol K); T = 288.15 K (15 deg C, the default sea temperature)",
+    "R_T_Gamma_inf_mN_m": 19.89,
+    "cap": "x <= 0.99 (E <= 99 R T Gamma_inf = 1.97 N/m): a numerical guard against the x -> 1 singularity of the form. The study reports y(k; E_cap) against the inextensible limit (check D3, report only)"
+  },
+  "constants": {
+    "nu_m2_s": 1e-06,
+    "rho_kg_m3": 1025.0,
+    "surface_tension_over_rho_m3_s2": 7.4e-05,
+    "source": "sea_clutter constants (KHCC values unconfirmed there; standard values)"
+  }
+}

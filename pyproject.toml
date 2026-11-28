@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Lint and format settings for the Python test drivers and example scripts. The repository has
+# no Python package; this file only configures Ruff.
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "I", "N", "UP", "B", "C4", "SIM",
+    "D101",  # Missing docstring in public class
+    "D102",  # Missing docstring in public method
+    "D103",  # Missing docstring in public function
+    "D205",  # 1 blank line required between summary and description
+]
+ignore = [
+    "N806",  # Uppercase variable names (array shapes and physics symbols)
+    "D415",  # First line should end with period/question/exclamation
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pytest.ini_options]
+# CTest runs the drivers by directory. importlib mode keeps same-named helper modules in
+# different test directories apart.
+addopts = ["--import-mode=importlib"]

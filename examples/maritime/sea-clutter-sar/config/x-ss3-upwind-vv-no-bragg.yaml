@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Control: X band, 35 deg, sea state 3, upwind, VV with bragg switched off.
+band: x
+incidence_deg: 35
+polarization: vv
+sea_state: 3
+look: upwind
+components: {bragg: false}

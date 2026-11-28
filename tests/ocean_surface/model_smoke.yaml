@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Smoke pipeline for ocean_surface.model.smoke_*: the sea model (a small
+# automatic cascade, wind_speed_mps set, the low-rank second-order correction at rank 8) bound to
+# the plug-in's probe stage, which evaluates the elevation once per block at the block epoch and
+# logs a line to stderr. The plug-in comes from curf-run --plugin; nothing is written to disk.
+curf: {schema: 1}
+models:
+  ocean:
+    type: curf.ocean_surface.sea
+    params:
+      epoch_gps_ns: 1400000000000000000
+      seed: 7
+      sea_state: 4
+      direction_deg: 30.0
+      current_mps: [0.3, 0.0]
+      choppiness: 1.0
+      overrides: {wind_speed_mps: 9.0}
+      region: {center_m: [0.0, 0.0], extent_m: [600.0, 600.0], spacing_m: 1.0}
+      cascade: []
+      second_order: {enabled: true, rank: 8}
+stages:
+  probe:
+    type: curf.ocean_surface.probe
+    models: {sea: ocean}
+    params:
+      field: elevation
+      origin_m: [-32.0, -32.0]
+      spacing_m: [1.0, 1.0]
+      nx: 64
+      ny: 64
+      t_s: 0.5
+execution:
+  run_id: 4
+  device_budget_bytes: 2147483648
+  pinned_budget_bytes: 8388608
+  host_budget_bytes: 8388608
+  blocks:
+    - {block_index: 0, window_begin: 0, window_count: 1,
+       epoch_gps_ns: 1400000000000000000}
+    - {block_index: 1, window_begin: 1, window_count: 1,
+       epoch_gps_ns: 1400000001000000000}

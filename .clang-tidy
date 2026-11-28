@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# clang-tidy checks for the C++ SDK (curf-tidy-check). Disabled checks and why:
+#   bugprone-easily-swappable-parameters: flags most physics signatures (several doubles).
+#   modernize-use-trailing-return-type: not the project style.
+#   modernize-avoid-c-arrays: constexpr tables handed to the C plug-in ABI as pointer and count.
+#   readability-braces-around-statements: the Google style used here allows brace-less bodies.
+#   readability-magic-numbers: physics formulas carry their literal coefficients.
+#   readability-identifier-length: short names are the symbols of the formulas (k, x, id).
+#   readability-uppercase-literal-suffix: lowercase f and u suffixes are the CUDA convention.
+#   readability-isolate-declaration: paired accumulators are declared together on purpose.
+#   readability-avoid-nested-conditional-operator: used to initialize const locals.
+# readability-function-cognitive-complexity flags functions above 100 and ignores macros: each
+# field-check macro is one check-and-return wrapped in do { } while (false), and scoring the
+# expansion would count every flat check as a loop with a nested branch.
+# readability-simplify-boolean-expr keeps SimplifyDeMorgan off: range checks are written as
+# !(lo <= x && x <= hi) so that NaN fails them, and the De Morgan form would let NaN pass.
+Checks: >-
+  clang-diagnostic-*,
+  clang-analyzer-*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  modernize-*,
+  -modernize-use-trailing-return-type,
+  -modernize-avoid-c-arrays,
+  performance-*,
+  readability-*,
+  -readability-braces-around-statements,
+  -readability-magic-numbers,
+  -readability-identifier-length,
+  -readability-uppercase-literal-suffix,
+  -readability-isolate-declaration,
+  -readability-avoid-nested-conditional-operator
+# auto follows C++ Core Guidelines ES.11: modernize-use-auto and readability-qualified-auto are
+# errors, and the curf-auto-check target runs just these two in CI.
+WarningsAsErrors: 'modernize-use-auto,readability-qualified-auto'
+CheckOptions:
+  - key: readability-implicit-bool-conversion.AllowPointerConditions
+    value: true
+  - key: readability-implicit-bool-conversion.AllowIntegerConditions
+    value: true
+  - key: readability-simplify-boolean-expr.SimplifyDeMorgan
+    value: false
+  - key: readability-function-cognitive-complexity.Threshold
+    value: 100
+  - key: readability-function-cognitive-complexity.IgnoreMacros
+    value: true

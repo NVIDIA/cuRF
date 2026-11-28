@@ -1,0 +1,15 @@
+# Clean-sea (ambient, outside the slicks) C-band Radarsat-2 polarization properties: measured polarization ratio PR = sigma_HH / sigma_VV against the two-scale Bragg prediction p_B, and the cross-polarized to polarization-difference ratio CP/PD against its Bragg prediction. Context for the slick-contrast diagnosis (clean non-Bragg share); a sea-clutter (clean model) comparison, not a film quantity.
+# Source: M. W. Hansen, V. Kudryavtsev, B. Chapron, C. Brekke, J. A. Johannessen, 'Wave breaking in slicks: impacts on C-band quad-polarized SAR measurements', IEEE J. Sel. Topics Appl. Earth Obs. Remote Sens. 9(11), 4929-4940, 2016, doi:10.1109/JSTARS.2016.2587840. Table I, as printed (author-produced accepted manuscript).
+# Retrieval: https://archimer.ifremer.fr/doc/00363/47460/47484.pdf (retrieved 2026-11-09).
+# Radar: Radarsat-2, C band (5.405 GHz). theta: incidence; U: wind speed (m/s, as printed); dphi_deg: wind direction relative to the radar look direction, 0 deg = upwind (as printed).
+# The paper's Fig. 1c gives the derived non-polarized share of the clean NRCS: about 20-40 % of VV (depending on incidence) and about 60 % of HH (text, Section II and V). Not digitized.
+# Error: printed values (two decimals for PR, three for CP/PD); no uncertainty printed.
+# Columns: id, date_utc, incidence_deg, U_m_s, dphi_deg, PR_measured, PR_bragg, CP_over_PD_measured, CP_over_PD_bragg
+id,date_utc,incidence_deg,U_m_s,dphi_deg,PR_measured,PR_bragg,CP_over_PD_measured,CP_over_PD_bragg
+1,2008-12-05 17:15,30,5.1,320,0.73,0.47,0.022,0.009
+2,2010-05-15 11:56,30,6.4,199,0.71,0.48,0.020,0.010
+3,2011-06-08 05:59,47,6.3,225,0.23,0.16,0.028,0.010
+4,2011-06-08 17:28,35,4.5,15,0.59,0.35,0.018,0.009
+5,2012-06-15 06:20,31,4.3,89,0.66,0.44,0.021,0.009
+6,2012-06-15 17:49,49,8.0,325,0.31,0.14,0.031,0.011
+7,2013-06-11 17:20,29,6.8,126,0.70,0.51,0.021,0.010

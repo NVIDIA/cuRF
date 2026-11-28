@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+cmake_minimum_required(VERSION 3.30)
+foreach(required COMPOSER_CONSUMER COMPOSER_PLUGIN COMPOSER_EVIDENCE_ROOT)
+  if(NOT DEFINED ${required} OR NOT IS_ABSOLUTE "${${required}}")
+    message(FATAL_ERROR "${required} must be an absolute path")
+  endif()
+endforeach()
+string(TIMESTAMP stamp "%Y%m%dT%H%M%SZ" UTC)
+string(RANDOM LENGTH 12 ALPHABET 0123456789abcdef suffix)
+set(output "${COMPOSER_EVIDENCE_ROOT}/${stamp}-${suffix}")
+if(EXISTS "${output}")
+  message(FATAL_ERROR "focused evidence directory must be fresh")
+endif()
+file(MAKE_DIRECTORY "${output}")
+execute_process(COMMAND "${COMPOSER_CONSUMER}" "${COMPOSER_PLUGIN}" "${output}/counters.log"
+  RESULT_VARIABLE result OUTPUT_FILE "${output}/stdout.log" ERROR_FILE "${output}/stderr.log")
+if(NOT result EQUAL 0)
+  file(READ "${output}/stderr.log" error)
+  message(FATAL_ERROR "composer fixture failed (${result}): ${error}; evidence ${output}")
+endif()
+message(STATUS "composer fixture passed; evidence ${output}")

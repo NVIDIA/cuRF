@@ -1,0 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+// YOUR FILE: the plug-in's parameters, one per line. Write this file whole.
+//
+//   PARAM(kind, name, dimension, "description", default, minimum, maximum)
+//
+//   kind       real, integer or text. A text parameter is required and has no
+//              default or bounds: write "", 0, 0 in the last three places.
+//   name       the key in the pipeline file and in check/case.yaml;
+//              lower_snake_case with the unit as a suffix (range_m, speed_m_s, rcs_sqm).
+//   dimension  none, time, length, frequency, speed, acceleration, angle,
+//              power, power_gain or amplitude_gain. Values reach the model in
+//              SI units (s, m, Hz, m/s, m/s^2, rad, W, linear gain).
+//   minimum and maximum are inclusive.
+//
+// The model reads a value as parameters.<name>: a real is a double, an integer a
+// std::int64_t, a text a std::string (the struct is in src/parameters.hpp). "seed" and "max_scatterers" exist
+// already; do not list them.
+// No semicolons, no backslashes; a long line may simply continue on the next.
+
+PARAM(integer, count, none, "Scatterers on the line.", 8, 0, 4096)
+PARAM(real, first_range_m, length, "Distance of the first scatterer along +x, m.", 60.0, -1e7, 1e7)
+PARAM(real, spacing_m, length, "Distance between neighbors along +x, m.", 9.0, 0.0, 1e6)
+PARAM(real, speed_m_s, speed, "Speed of every scatterer along +x, m/s.", 3.0, -1e4, 1e4)
+PARAM(real, rcs_sqm, none, "Radar cross-section of each scatterer, m^2.", 2.0, 0.0, 1e12)
+PARAM(integer, follow_platform, none, "1: positions are offsets from the transmitter.", 0, 0, 1)
+PARAM(integer, reference_epoch_gps_ns, none, "GPS time, ns, when scatterer 0 is at first_range_m.", 0, 0, 9223372036854775807)

@@ -1,0 +1,15 @@
+{
+  "description": "Surface tension and dilational elasticity of artificial surfactant films used in slick experiments, as printed. Context for the elasticity grid and the film modulus E of the film-damping study; not a measured ship-wake film.",
+  "source": "Ermakov, da Silva, Kapustin and Sergievskaya, 'Field experiments on SAR detection of film slicks', SEASAR 2012 (ESA, Tromso, 18-22 June 2012), slide 4 'Physical characteristics of artificial surfactant films' (table, printed values). The slide's elasticity-versus-concentration panels (dodecyl alcohol, oleic acid at 25 Hz, Emkarox) are not digitized.",
+  "retrieval": "https://earth.esa.int/eogateway/documents/20142/37627/4-Field-experiments-SAR-detection-film-slicks.pdf (retrieved 2026-11-09)",
+  "units": {"surface_tension": "mN m^-1 (film-covered water)", "elasticity": "mN m^-1"},
+  "error": "as printed; no uncertainty given. Frequency of the elasticity is not stated in the table; the oleic-acid panel is labelled 25 Hz.",
+  "films": {
+    "Emk (Emkarox)": {"surface_tension": 39, "elasticity_low": 2, "elasticity_high": 5},
+    "VO (vegetable oil)": {"surface_tension": 40, "elasticity": 12},
+    "OLA (oleyl alcohol)": {"surface_tension": 36, "elasticity": 15},
+    "OLE (oleic acid)": {"surface_tension": 32, "elasticity": 22},
+    "DA (dodecyl alcohol)": {"surface_tension": 22, "elasticity": 70}
+  },
+  "related_statements": "Slide 16 (summary, as printed): 'SAR contrasts for films with strongly different elasticity values (OLE, E=22 mN/m and DA, E=70 mN/m) are close to each other'; 'SAR contrasts (inc. angles ~22-36 deg.) are smaller than scat-contrasts (inc. angles ~ 60 deg.)'."
+}

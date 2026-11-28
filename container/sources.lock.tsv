@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+# name	version	commit	sha256	url
+cmake	3.30.4	-	c959e6d15714f798424960cd296632634f3ef57c2712559a7945170f0bcad205	https://github.com/Kitware/CMake/releases/download/v3.30.4/cmake-3.30.4-linux-x86_64.tar.gz
+matx	1.1.0	3a130ec5a0ee7b3328a8d042f4c5a998b7a5e06a	7035c9acb20a42e9deecc62e32237fd7e2b1795fb3b8eec830adfde098eddc51	https://codeload.github.com/NVIDIA/MatX/tar.gz/3a130ec5a0ee7b3328a8d042f4c5a998b7a5e06a
+cccl	3.3.4	413d2efd811ebb2ca0333a281d04a2de838ecad6	cfae0635f00c33eeee9fabcda74f97798756eeebec86ae7183ea193e7efa485e	https://codeload.github.com/NVIDIA/cccl/tar.gz/refs/tags/v3.3.4
+optix	9.0.0	fff65c2a7c592f1ea5f1661ad7d2381cf965f9bd	069a5860040ea611e7eb6317f8e3bb0f0d54a5acac744568f7290d7cb8711c05	https://codeload.github.com/NVIDIA/optix-dev/tar.gz/refs/tags/v9.0.0
+cpm	0.42.0	d9364ce284d92f4e18a96a7ca27e2c5deecf6700	2020b4fc42dba44817983e06342e682ecfc3d2f484a581f11cc5731fbe4dce8a	https://github.com/cpm-cmake/CPM.cmake/releases/download/v0.42.0/CPM.cmake
+tinyxml2	11.0.0	-	5556deb5081fb246ee92afae73efd943c889cef0cafea92b0b82422d6a18f289	https://codeload.github.com/leethomason/tinyxml2/tar.gz/refs/tags/11.0.0

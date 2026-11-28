@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Case 8 (control of case 3): canopy carriers off; crowns still attenuate (check C1).
+preset: hilly_forest
+band: x
+polarization: vv
+incidence_deg: 45
+resolution: 1m
+components: {canopy: false}

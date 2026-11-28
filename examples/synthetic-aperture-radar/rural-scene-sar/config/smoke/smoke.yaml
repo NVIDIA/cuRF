@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Smoke test of the review chain (not a review case): a 512 m rolling-mixed terrain, a 320 m
+# clutter region at 1 m (352 pulses, seconds of GPU work). The region is the smallest that
+# leaves class masks after the motion erosion, so every check path runs. Run with its control
+# and rerun:
+#   run_review.sh t5-smoke smoke smoke-no-shadow smoke-rerun
+preset: rolling_mixed
+band: x
+polarization: vv
+incidence_deg: 45
+resolution: 1m
+overrides:
+  terrain: {origin_m: [-256.0, -256.0], extent_m: [512.0, 512.0]}
+  clutter: {region_m: 320.0}

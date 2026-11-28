@@ -1,0 +1,2 @@
+source,condition,Fn_Lpp,Re_Lpp,CT_e3,UD_CT_percent,CF0_ITTC1957_e3,form_factor_k,k_method,CP_e3_as_printed,S_over_Lpp2,sinkage_FP_over_L,sinkage_AP_over_L
+G2000 5415 integral table (INSEAN model 2340),"bare hull, unpropelled, free sinkage and trim",0.28,1.26e7,4.23,0.64,2.88,0.15,Prohaska (as printed),0.92,0.1486,-0.0028,-0.0009

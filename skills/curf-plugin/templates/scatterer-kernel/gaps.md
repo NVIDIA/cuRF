@@ -1,0 +1,2 @@
+- The number of scatterers must be known on the host before the kernel runs.
+- The kernel's device buffers are allocated outside the run's memory budget.

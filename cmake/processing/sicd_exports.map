@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+{
+  global:
+    curf_sicd_close;
+    curf_sicd_contract_digest;
+    curf_sicd_get_metadata;
+    curf_sicd_grid_from_image_grid;
+    curf_sicd_metadata_copy;
+    curf_sicd_metadata_create;
+    curf_sicd_metadata_create_slant_plane;
+    curf_sicd_metadata_crop;
+    curf_sicd_metadata_destroy;
+    curf_sicd_metadata_get_entries;
+    curf_sicd_metadata_get_info;
+    curf_sicd_metadata_to_image_grid;
+    curf_sicd_open;
+    curf_sicd_read_image_device;
+    curf_sicd_read_image_host;
+    curf_sicd_write_image_device;
+    curf_sicd_write_image_host;
+    curf_sicd_writer_close;
+    curf_sicd_writer_create;
+    curf_sicd_writer_finalize;
+    curf_sicd_writer_get_status;
+  local:
+    *;
+};

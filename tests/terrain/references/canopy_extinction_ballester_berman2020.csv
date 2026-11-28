@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Published forest-canopy extinction coefficients at C and X band (reference R5).
+#
+# Source: J. D. Ballester-Berman, "Reviewing the role of the extinction coefficient in radar
+#   remote sensing", arXiv:2012.02609v1, 4 Dec 2020 (doi 10.48550/arXiv.2012.02609), Tables 1 and 2,
+#   read at https://arxiv.org/html/2012.02609v1 (retrieved 2026-11-06). The original papers are the
+#   review's references, named in the first column with its reference number.
+# Definition (review eq. 1, RVoG backscatter): P = P_v/(2 sigma/cos theta0)(1 - exp(-2 sigma h_v /
+#   cos theta0)) + P_dbl h_v exp(-2 sigma h_v / cos theta0); sigma is "the one-way extinction
+#   coefficient". The tables give it in dB/m. In the terrain model's notation kappa = sigma: one-way
+#   power extinction, two-way factor exp(-2 kappa path). kappa[Np/m] = kappa[dB/m] / 4.343.
+# Method: cell text transcribed from the HTML tables (printed values, nothing digitized). Only
+#   rows whose band cell contains C or X are kept; UHF and L entries of mixed rows are dropped.
+# Error: as printed (one or two significant digits). The review flags several entries as
+#   assumed rather than measured; the "kind" column keeps that distinction.
+#
+# Columns: reference, forest_type, band, polarization, incidence_deg, kappa_db_per_m_low,
+#   kappa_db_per_m_high, kind, review_comment
+reference,forest_type,band,polarization,incidence_deg,kappa_db_per_m_low,kappa_db_per_m_high,kind,review_comment
+Pulliainen et al. 1994 [25],boreal,C and X,HH/VV,,0.08,0.08,semi-empirical model,"Extinction can be derived from regression coefficients reported; marginal differences at both frequencies"
+Fleischman et al. 1996 [26],boreal,C,HH,30,0.42,0.42,backscatter measurement,"Canopy height not reported in [26] or [27]; the review assumes 25 m"
+Fleischman et al. 1996 [26],boreal,C,VV,30,0.40,0.40,backscatter measurement,as above
+Fleischman et al. 1996 [26],boreal,C,HH,45,0.43,0.43,backscatter measurement,as above
+Fleischman et al. 1996 [26],boreal,C,VV,45,0.39,0.39,backscatter measurement,as above
+Fleischman et al. 1996 [26],boreal,C,HH,60,0.33,0.33,backscatter measurement,as above
+Fleischman et al. 1996 [26],boreal,C,VV,60,0.32,0.32,backscatter measurement,as above
+Treuhaft et al. 1996 [3],boreal,C,VV,,0.11,0.42,InSAR (from Kasischke 1989 C/X values),"frozen / thawed pairs 0.11/0.22, 0.12/0.24, 0.21/0.42"
+Askne et al. 1997 [30],boreal,C,VV,,0.53,0.57,assumed,"Assumed value considering previous work in [24], [25] and [26]"
+Treuhaft et al. 2000 [4],boreal,C,HH/VV,,0.3,0.3,assumed,"Estimation range is 0 to 0.4 dB/m but not considered for further analysis"
+Santoro et al. 2002 [31],boreal,C,VV,,2,2,assumed,"Assumed value suggested in [32], a research report not found"
+Askne et al. 2005 [34],boreal,C,VV,,2,2,assumed,"Assumed value based on previous experience [31]; not a critical value"
+Praks et al. 2007 [37],boreal,X,VV,,0.1,0.1,assumed,"Assumed at X-band"
+Praks et al. 2007 [38],boreal,X,HH,0,0.14,0.14,scatterometer (HUTSCAT),"Estimated from HUTSCAT scatterometer theta0 = 0 deg"
+Praks et al. 2007 [38],boreal,X,HV,0,0.09,0.09,scatterometer (HUTSCAT),as above
+Praks et al. 2007 [38],boreal,X,VV,0,0.13,0.13,scatterometer (HUTSCAT),as above
+Praks et al. 2007 [38],boreal,X,VV,,0.9,0.9,InSAR (E-SAR) median,"Small influence on height inversion"
+Garestier et al. 2008 [39],sparse pine,X,HH/HV,,0.4,2,PolInSAR inversion,"Tested range 0.4 to 2 dB/m; 1.6 dB/m the mean value"
+Hajnsek et al. 2009 [41],tropical,X,VV,,0.1,0.9,PolInSAR inversion,"Estimation range 0.1-0.9 dB/m with a 0.3 dB/m mean value"
+Praks et al. 2012 [43],boreal,X,VV,,0.4,0.8,InSAR,"0.4; estimates up to 0.8 dB/m"
+Torano-Caicoya et al. 2016 [47],boreal,X,HH/VV,,0,0.3,InSAR inversion,"Tested 0-0.3 dB/m; 0.1 dB/m the best fit"
+Chen et al. 2018 [46],dense mountainous temperate,X,HH,,0,0.3,InSAR inversion,"Mostly up to 0.3 dB/m; some >> 0.3 dB/m"
+Askne et al. 2017 [48],boreal,X,VV,,0.11,0.16,InSAR (IWCM) and backscatter,
+Lei et al. 2018 [49],tropical primary,X,HH,,0.05,0.05,InSAR inversion,"Large gaps in the canopy could explain low extinction"
+Lei et al. 2018 [49],tropical secondary,X,HH,,0.1,0.1,InSAR inversion,as above
+Cartus et al. 2019 [17],tropical,C and X,HH/HV/VV,,0.5,0.5,assumed,"Cell '0.125 / 0.5' against band 'L / C, X': 0.5 read as the C and X value; same for all channels; not assured realistic"

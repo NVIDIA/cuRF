@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+# Land-clutter example (b): an airborne X-band radar at 3 km, flying along +x
+# at 150 m/s and looking down to its left (+y) over Weibull farmland. An
+# eight-element receive array along the flight line shows the clutter ridge;
+# the medium PRF folds the far clutter (delays up to 82.5 us, beyond the 50 us
+# PRI), which history_pulses: 1 lets each window hear: an echo of delay d is
+# heard when d + 5 us (pulse) - 6 us (first sample) <= the look-back, just
+# under 2 PRIs = 100 us. The near-nadir altitude-line return is intentionally
+# not modeled (gamma sin psi only). Run it (and make the figures) with
+#   python examples/pulse-doppler-radar/ground-clutter/ground_clutter.py airborne \
+#     --sdk SDK_PREFIX --run RUN_NAME
+curf: {scenario: 1}
+mode: pd
+epoch_gps_ns: 1400000000000000000
+platform:
+  position_m: [0, 0, 3000]
+  velocity_m_s: [150, 0, 0]
+radar:
+  carrier_hz: 9.5e9
+  peak_power_w: 1000
+  pulses: 64
+  prf_hz: 20000
+  samples: 168
+  sample_rate_hz: 4.0e6
+  sample_delay_s: 6.0e-6
+  history_pulses: 1
+  waveform: {family: lfm, duration: 5.0e-6, bandwidth: 2.0e6}
+  # Broadside to +y (a 90 degree yaw keeps the H axis horizontal).
+  antenna:
+    type: analytic
+    family: sinc
+    power_gain: 1000
+    az_null_rad: 0.15
+    el_null_rad: 1.0
+    pattern_to_body: [0.7071067811865476, 0, 0, 0.7071067811865476]
+  # Half-wavelength receive elements along the velocity (x) axis.
+  array:
+    rx_offsets_body_m: [[0, 0, 0], [0.015778550421052633, 0, 0], [0.031557100842105266, 0, 0],
+      [0.0473356512631579, 0, 0], [0.06311420168421053, 0, 0], [0.07889275210526316, 0, 0],
+      [0.0946713025263158, 0, 0], [0.11044985294736843, 0, 0]]
+  receiver:
+    noise: {temperature_k: 290, noise_factor: 2, bandwidth_hz: 4.0e6}
+# Steer the receive beam along the antenna boresight (+y, broadside to the
+# array); azimuth 0 would point it along the array axis (+x, endfire).
+processing:
+  beam: {azimuth_rad: 1.5707963267948966}
+clutter:
+  max_patches: 40500  # just above the region's patch count
+  regions:
+    - shape: {annulus: {center_m: [0, 0], range_m: [0, 12000], azimuth_deg: [0, 180]}}
+      terrain: agricultural_low_relief
+      distribution: {family: weibull, shape: 1.2}
+      wind_mps: off
+      seed: 5
+output: {dir: examples/pulse-doppler-radar/ground-clutter/data/output/airborne, incident: true}
+execution: {device_budget_bytes: 2147483648}

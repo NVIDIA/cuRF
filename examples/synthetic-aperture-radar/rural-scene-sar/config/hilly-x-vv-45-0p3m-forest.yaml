@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Extra view (not a numbered review case): hilly forest, X VV, 45 deg, 0.3 m, on a 512 m window
+# centered on mixed broadleaf and conifer stands with open edges, to show crowns and tree shadows.
+preset: hilly_forest
+band: x
+polarization: vv
+incidence_deg: 45
+resolution: 0p3m
+overrides:
+  clutter:
+    region_m: 512.0
+    region_center_m: [128.0, 128.0]

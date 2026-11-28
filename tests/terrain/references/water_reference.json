@@ -1,0 +1,27 @@
+{
+  "_header": {
+    "spdx": "SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. SPDX-License-Identifier: Apache-2.0",
+    "what": "Water-class sigma0 reference. Reuses, without copying, the empirical sea models transcribed and checked for the sea-clutter tests.",
+    "reused_file": "tests/sea_clutter/published_references.hpp (namespace sea_clutter_test::published)",
+    "reused_functions": {
+      "cmod5n": "CMOD5.N, C-band VV, neutral wind; H. Hersbach, ECMWF Tech. Memo. 554 (2008), Table 1 p. 8",
+      "xmod2": "XMOD2, X-band VV; X.-M. Li and S. Lehner, IEEE TGRS 52(5) 2928-2939 (2014), doi 10.1109/TGRS.2013.2267780, accepted-manuscript Appendix and Table A",
+      "tsx_thompson_ratio": "X-band VV/HH polarization ratio, Thompson et al. (1998) form with alpha = 1.65, XMOD2 paper eq. (8), Table I",
+      "mouche_ratio": "C-band VV/HH polarization ratio, Mouche et al. (2005), NWPSAF-KN-VS-009"
+    },
+    "validity_in_reused_file": {
+      "kCmod5nValidity": "incidence 18-65 deg, wind 2-35 m/s (CMOD5.N states no lower wind limit; 2 m/s is the limit the sea-clutter tests use)",
+      "kXmod2Validity": "incidence 20-45 deg, wind 2-20 m/s",
+      "kMoucheValidity": "incidence 10-43 deg, wind 4-16 m/s",
+      "kTsxRatioValidity": "incidence 20-45 deg, wind 2-20 m/s"
+    },
+    "method": "No new numbers. The terrain host reference (tests/terrain/sigma0_reference.hpp) and the test terrain.physics_reference.water_reference call the functions; the tests sea_clutter.sigma0_reference.* check their transcription.",
+    "error": "Closed forms: no digitization error (e_ref = 0 dB)."
+  },
+  "reference_cases": {
+    "wind_U10_mps": [4.0, 6.0],
+    "azimuth": "azimuthal mean of linear sigma0 over the wind-to-look angle (inland water: wind direction unknown to the scene)",
+    "incidence_deg_grid": "20 to 60 step 5, restricted to each model's validity box",
+    "reason_for_winds": "4 m/s is the lowest wind inside every reused validity box (Mouche starts at 4 m/s); 6 m/s is a second light-breeze case inside every box. Calm water (U10 < 2 m/s) has no reference."
+  }
+}

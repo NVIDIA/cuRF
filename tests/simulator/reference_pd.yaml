@@ -1,0 +1,184 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Reference pipeline of the curf::Simulator tests: the pipeline that the typed configuration
+# of tests/simulator/support.hpp (simtest::Base) describes for its first dwell, written out
+# independently as a pipeline document and run through Session::configure_yaml.
+#
+# A single-channel phase-coded (13 chips) pulse-Doppler radar: 64 pulses at 10 kHz, 256 samples
+# at 20 MHz from 2 us after each pulse, carrier 9.5 GHz, 100 W, isotropic antennas of gain 1000,
+# receiver thermal noise (290 K, noise factor 1). The scene is a trajectory point scene with
+# capacity scene.max_targets = 4 and three targets (Base::target_list) on one shared grid of five
+# knots from -10 ms to +30 ms around the epoch, knot capacity scene.max_knots = 8; target 2 has
+# no velocities, so the scene derives them. The platform is curf.simulation.platform.sampled
+# on Base::platforms[0]'s knots, with the same knot capacity. Timeline, RCS and receive models
+# take the scenario defaults the Simulator applies (radar ID 7, collection ID 1, transmission IDs
+# from 1, RCS seed 42). The execution section is the one the Simulator gives a Session: the
+# memory planner chooses the blocks (no blocks_in_flight; pulses_per_block 0 and the device
+# budget as the plan's memory budget), host_memory_budget 1 GiB, and work limits no smaller
+# than the defaults. The tests change single values with CompositionOverride for each variant
+# (dwell epoch, collection ID and transmission_id_offset, trajectories, waveform, pulses,
+# blocks).
+curf:
+  schema: 1
+models:
+  scene:
+    type: curf.simulation.scene.points
+    params:
+      target_capacity: 4
+      trajectory:
+        epoch_gps_ns: 1400000000000000000
+        times_s: [-0.01, 0.0, 0.01, 0.02, 0.03]
+        knot_capacity: 8
+        targets:
+        - id: 1
+          rcs_sqm: 10.0
+          coefficient: [1.0, 0.0]
+          fluctuation_model: swerling_0
+          positions_m: [[599.7, 0.5, 10.0], [600.0, 0.0, 10.0], [600.3, 0.5, 10.0], [600.6, 2.0, 10.0],
+            [600.9, 4.5, 10.0]]
+          velocities_m_s: [[30.0, -100.0, 0.0], [30.0, 0.0, 0.0], [30.0, 100.0, 0.0], [30.0, 200.0,
+              0.0], [30.0, 300.0, 0.0]]
+        - id: 2
+          rcs_sqm: 5.0
+          coefficient: [1.0, 0.0]
+          fluctuation_model: swerling_1
+          positions_m: [[1200.5, 0.0, 20.0], [1200.0, 0.0, 20.0], [1199.5, 0.0, 20.0], [1199.0, 0.0,
+              20.0], [1198.5, 0.0, 20.0]]
+        - id: 3
+          rcs_sqm: 20.0
+          coefficient: [0.8, 0.6]
+          fluctuation_model: swerling_2
+          positions_m: [[1699.9, 300.2, 0.0], [1700.0, 300.0, 0.0], [1700.1, 299.8, 0.0], [1700.2, 299.6,
+              0.0], [1700.3, 299.4, 0.0]]
+          velocities_m_s: [[10.0, -20.0, 0.0], [10.0, -20.0, 0.0], [10.0, -20.0, 0.0], [10.0, -20.0,
+              0.0], [10.0, -20.0, 0.0]]
+  rcs:
+    type: curf.simulation.rcs.swerling
+    params:
+      seed: 42
+  platform:
+    type: curf.simulation.platform.sampled
+    params:
+      entity_id: 1
+      epoch_gps_ns: 1400000000000000000
+      times_s: [-0.01, 0.0, 0.01, 0.02, 0.03]
+      positions_m: [[-0.05, 0.0, 0.0], [0.0, 0.0, 0.0], [0.05, 0.0, 0.0], [0.1, 0.0, 0.0], [0.15, 0.0,
+          0.0]]
+      velocities_m_s: [&id001 [5.0, 0.0, 0.0], *id001, *id001, *id001, *id001]
+      attitudes: [&id002 [0.9999875000260416, 0.0, 0.0, 0.004999979166692708], *id002, *id002, *id002,
+        *id002]
+      knot_capacity: 8
+  timeline:
+    type: curf.simulation.timeline
+    params:
+      domain: fast_time
+      collection_id: 1
+      first_window: 0
+      epoch_gps_ns: 1400000000000000000
+      carrier_hz: 9500000000.0
+      peak_power_w: 100.0
+      sample_count: 256
+      axis0: 2.0e-06
+      axis_step: 5.0e-08
+      receiver_id: 7
+      transmitter_id: 7
+      tx_phase_ref_id: 1
+      rx_phase_ref_id: 1
+      timing:
+        mode: fixed_prf
+        pulse_count: 64
+        start_time_s: 0.0
+        prf_hz: 10000.0
+        first_transmission_id: 1
+  waveform:
+    type: curf.simulation.waveform.pulsed
+    params:
+      family: phase_code
+      chip_duration: 1.0e-07
+      support_origin: 0.0
+      chips: [[1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [-1.0, 0.0], [
+          1.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [1.0, 0.0]]
+  tx_antenna:
+    type: curf.simulation.antenna.isotropic
+    params:
+      power_gain: 1000.0
+  rx_antenna:
+    type: curf.simulation.antenna.isotropic
+    params:
+      power_gain: 1000.0
+  points:
+    type: curf.simulation.scattering.points
+    params: {}
+    models:
+      scene: scene
+      rcs: rcs
+  propagation:
+    type: curf.simulation.propagation.vacuum
+    params: {}
+  receiver_noise:
+    type: curf.simulation.receiver.thermal_noise
+    params:
+      system_loss: 1.0
+      noise:
+        mode: hardware
+        temperature_k: 290.0
+        noise_factor: 1.0
+stages:
+  schedule:
+    type: curf.simulation.stage.schedule
+    models:
+      timeline: timeline
+      platform: platform
+    params: {}
+  scatter:
+    type: curf.simulation.stage.scatter
+    models:
+      mechanism: [points]
+      tx_antenna: tx_antenna
+      rx_antenna: rx_antenna
+      propagation: propagation
+      timeline: timeline
+    params: {}
+  synthesize:
+    type: curf.simulation.stage.synthesize
+    models:
+      waveform: waveform
+      timeline: timeline
+    params:
+      motion: stop_and_hop
+  receive:
+    type: curf.simulation.stage.receive
+    models:
+      effects: [receiver_noise]
+    params: {}
+flows: [[schedule.pulse, scatter.pulse], [schedule.pulse, synthesize.pulse], [scatter.carrier, synthesize.carrier],
+  [schedule.pulse, receive.pulse], [synthesize.signal, receive.signal]]
+execution:
+  run_id: 1
+  devices: [0]
+  stream_capacity: 1
+  device_budget_bytes: 268435456
+  pinned_budget_bytes: 33554432
+  host_budget_bytes: 33554432
+  work_limits:
+    max_carriers: 4096
+    max_paths: 100000000
+    max_bytes: 33554432
+  rng: ['0x672fd13a5ac2114f', '0x08bb6c7399fc3bfd']
+  truth_enabled: false
+  blocks:
+  - block_index: 0
+    window_begin: 0
+    window_count: 64
+    epoch_gps_ns: 1400000000000000000
+    scenario_id: 1
+    receiver_id: 7
+    presence: 0
+    scene_version: 1
+    provenance_hash: 4660
+  cuda_graphs: false
+  host_memory_budget: 1073741824
+  memory_plan:
+    pulses_per_block: 0
+    memory_budget_bytes: 268435456

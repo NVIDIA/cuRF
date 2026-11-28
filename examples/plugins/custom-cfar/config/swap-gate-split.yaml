@@ -1,0 +1,156 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+# Pulse-Doppler test scene for the custom-cfar example: five deterministic targets
+# of equal received power and thermal noise on, with execution.memory_plan set. It has
+# no cluster stage.
+# Pass the output directories with --set; see README.md.
+curf: {schema: 1}
+models:
+  platform:
+    type: curf.simulation.platform.linear
+    params:
+      position_m: [0, 0, 0]
+  scene:
+    type: curf.simulation.scene.points
+    params:
+      epoch_gps_ns: 1400000000000000000
+      targets:
+      - id: 100
+        position_m: [30, 0, 0]
+        velocity_m_s: [-12, 0, 0]
+        rcs_sqm: 1
+        fluctuation_model: swerling_0
+      - id: 101
+        position_m: [55, 0, 0]
+        velocity_m_s: [-6, 0, 0]
+        rcs_sqm: 11.297068
+        fluctuation_model: swerling_0
+      - id: 102
+        position_m: [80, 0, 0]
+        velocity_m_s: [0, 0, 0]
+        rcs_sqm: 50.567901
+        fluctuation_model: swerling_0
+      - id: 103
+        position_m: [105, 0, 0]
+        velocity_m_s: [6, 0, 0]
+        rcs_sqm: 150.0625
+        fluctuation_model: swerling_0
+      - id: 104
+        position_m: [130, 0, 0]
+        velocity_m_s: [12, 0, 0]
+        rcs_sqm: 352.604938
+        fluctuation_model: swerling_0
+      target_capacity: 7
+  rcs:
+    type: curf.simulation.rcs.swerling
+    params: {seed: 42}
+  pd_timing:
+    type: curf.simulation.timeline
+    params:
+      domain: fast_time
+      collection_id: 1
+      first_window: 0
+      epoch_gps_ns: 1400000000000000000
+      pulse_times_s: [0.0, 5.0e-05, 0.0001, 0.00015000000000000001, 0.0002, 0.00025,
+        0.00030000000000000003, 0.00035, 0.0004, 0.00045000000000000004, 0.0005, 0.00055,
+        0.0006000000000000001, 0.0006500000000000001, 0.0007, 0.00075, 0.0008, 0.0008500000000000001,
+        0.0009000000000000001, 0.00095, 0.001, 0.0010500000000000002, 0.0011, 0.00115,
+        0.0012000000000000001, 0.00125, 0.0013000000000000002, 0.00135, 0.0014, 0.0014500000000000001,
+        0.0015, 0.0015500000000000002]
+      transmission_ids: &pd_transmission_ids [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+        14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
+      carrier_hz: 77000000000
+      peak_power_w: 1
+      tx_loss: 1
+      sample_count: 128
+      axis0: 0
+      axis_step: 1.0e-08
+      receiver_id: 7
+      transmitter_id: 7
+      tx_phase_ref_id: 1
+      rx_phase_ref_id: 1
+  pd_waveform:
+    type: curf.simulation.waveform.pulsed
+    params: {family: barker13, chip_duration: 1.0e-08, support_origin: 0}
+  pd_points:
+    type: curf.simulation.scattering.points
+    models: {scene: scene, rcs: rcs}
+  pd_tx_pattern:
+    type: curf.simulation.antenna.isotropic
+    params: {power_gain: 1000}
+  pd_rx_pattern:
+    type: curf.simulation.antenna.isotropic
+    params: {power_gain: 1000}
+  pd_propagation:
+    type: curf.simulation.propagation.vacuum
+    params: {}
+  pd_noise:
+    type: curf.simulation.receiver.thermal_noise
+    params: {noise: {mode: rms, complex_rms_sqrt_w: 9.3e-5}}
+stages:
+  pd_schedule:
+    type: curf.simulation.stage.schedule
+    models: {timeline: pd_timing, platform: platform}
+  pd_scatter:
+    type: curf.simulation.stage.scatter
+    models: {mechanism: [pd_points], tx_antenna: pd_tx_pattern, rx_antenna: pd_rx_pattern,
+      propagation: pd_propagation, timeline: pd_timing}
+  pd_synthesize:
+    type: curf.simulation.stage.synthesize
+    models: {waveform: pd_waveform, timeline: pd_timing}
+    params: {motion: intra_pulse_velocity}
+  pd_receive:
+    type: curf.simulation.stage.receive
+    models: {effects: [pd_noise]}
+  pd_output:
+    type: curf.signal_io.signal_writer
+    params: {output_dir: /REPLACE_WITH_FRESH_PD_OUTPUT_PATH/raw, max_frame_bytes: 65536}
+  compress:
+    type: curf.dsp_pc_rd.pulse_compression
+    models: {waveform: pd_waveform, timeline: pd_timing}
+    params: {}
+  doppler:
+    type: curf.dsp_pc_rd.range_doppler
+    models: {waveform: pd_waveform, timeline: pd_timing}
+    params: {}
+  cfar:
+    type: example.cfar.cell_averaging
+    params:
+      doppler_train: 2
+      doppler_guard: 1
+      range_train: 4
+      range_guard: 1
+      fa_prob: 0.0001
+  gate:
+    type: example.detection.gate
+    params: {range_bin_min: 18, range_bin_max: 57, doppler_bin_min: 14, doppler_bin_max: 28}
+  detections:
+    type: curf.signal_io.detection_writer
+    params: {output_dir: /REPLACE_WITH_FRESH_PD_OUTPUT_PATH/detections, max_frame_bytes: 1048576}
+flows:
+- [pd_schedule.pulse, pd_scatter.pulse]
+- [pd_schedule.pulse, pd_synthesize.pulse]
+- [pd_scatter.carrier, pd_synthesize.carrier]
+- [pd_schedule.pulse, pd_receive.pulse]
+- [pd_synthesize.signal, pd_receive.signal]
+- [pd_receive.signal, pd_output.signal]
+- [pd_receive.signal, compress.signal]
+- [compress.array_out, doppler.array_in]
+- [doppler.frame_out, cfar.array_in]
+- [cfar.frame_out, gate.frame]
+- [gate.frame_out, detections.frame]
+execution:
+  run_id: 101
+  devices: [0]
+  stream_capacity: 32
+  device_budget_bytes: 33554432
+  pinned_budget_bytes: 8388608
+  host_budget_bytes: 8388608
+  work_limits: {max_carriers: 1024, max_paths: 1024, max_bytes: 33554432}
+  rng: ['0x672fd13a5ac2114f', '0x08bb6c7399fc3bfd']
+  truth_enabled: false
+  blocks:
+  - {block_index: 0, window_begin: 0, window_count: 32, epoch_gps_ns: 1400000000000000000,
+    scenario_id: 202, receiver_id: 7, presence: 0, scene_version: 3, provenance_hash: 4660}
+  # Memory planning with 16 pulses per block: the 32-pulse CPI spans two blocks, so the detector gets no map on block 0.
+  memory_plan: {pulses_per_block: 16}

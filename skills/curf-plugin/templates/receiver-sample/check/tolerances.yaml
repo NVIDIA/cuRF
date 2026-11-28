@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# How closely the plug-in must match the original code.
+#
+# This file belongs to the user. An agent must not change it: if a check
+# fails, the port is wrong or the user decides to accept the difference.
+
+# Largest sample difference between the port and the original code, over the
+# largest |sample| of the original's output. The port works in 32-bit floats.
+sample_relative: 1.0e-5
+
+# The noise power the plug-in reports for its output against the noise power
+# measured in the echo-free part of its output: largest relative difference.
+noise_power_relative: 0.05

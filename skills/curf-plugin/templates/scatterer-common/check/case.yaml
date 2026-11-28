@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# The check case: the parameter values the plug-in is verified with, one
+# "name: value" per line, in the units the parameters declare. The same values
+# go to the original code (original/harness.py), to the model alone
+# (tests/model_dump.cpp) and to the plug-in in the base pipeline.
+#
+# Choose values that put a few to a few hundred scatterers within 5 km of the
+# origin, where the base pipeline's radar is.
+count: 6
+first_range_m: 60.0
+spacing_m: 9.0
+speed_m_s: 3.0
+rcs_sqm: 2.0
+follow_platform: 1
+reference_epoch_gps_ns: 1400000000000000000
+seed: 7
+max_scatterers: 16

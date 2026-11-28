@@ -1,0 +1,31 @@
+{
+  "description": "Published transom-stern flow regimes and the closure length used for the transom in the Kelvin source. Fn_T = U / sqrt(g T_T), T_T the transom draft at rest.",
+  "retrieved": "2026-11-09",
+  "regimes": {
+    "source": "Haase, Binns, Thomas, Bose, 'Wave-piercing catamaran transom stern ventilation process', accepted manuscript, UCL Discovery eprint 1520219 (https://discovery.ucl.ac.uk/id/eprint/1520219/1/Thomas_str111HaaseTransomVentilation_final.pdf), section 1 and Fig. 1 after Maki (2005, PhD thesis, U. Michigan)",
+    "A": "Fn_T < 1: stagnant recirculating flow behind the transom, separated by a shear layer (wet)",
+    "B": "1 <= Fn_T < Fn_T*: unsteady, partially ventilated",
+    "dry": "Fn_T* about 2.5: 'Studies by various researchers (Robards and Doctors, 2003; Maki et al., 2006) have shown that the transom reaches a dry state at Fr_T* about 2.5'; their own model test: dry at Fn_T* = 2.50; ventilation 0.24, 0.55, 0.95 at Fn_T 1.56, 1.97, 2.38",
+    "error": "Fn_T* depends on stern shape, Reynolds number, sinkage and trim (as printed); take 2.5 +- 0.15 (the spread of the printed 2.43, 2.50, 2.56)"
+  },
+  "doctors_2007_regression_as_reprinted": {
+    "source": "Haase et al. (above) eq. (5), reprinting L. J. Doctors, G. J. Macfarlane, R. Young, 'A study of transom-stern ventilation', Int. Shipbuilding Progress 54(2), 135-145, 2007 (not retrieved)",
+    "printed": "eta_dry = C1 Fr_T^C2 (B_T/T_T)^C3, C = (0.08057, 2.381, 0) for 2D and (0.07340, 2.8356, 0.1247) for 3D, 1 < B_T/T_T < 4; the same paper states the 2D form predicts dry at 2.43 and the 3D form at 2.56",
+    "status": "NOT USED: as reprinted, the 2D coefficients give eta_dry = 0.67 at 2.43, inconsistent with the stated 2.43; the primary paper is needed",
+    "error": "transcription inconsistent"
+  },
+  "hollow_practice": {
+    "source": "S. W. Robards, 'The hydrodynamics of high-speed transom-stern vessels', M.Eng. thesis, UNSW, 2008, abstract (front matter retrieved: https://bugs.launchpad.net/ubuntu/+source/evince/+bug/176886/+attachment/627587/+files/transom%20Robards01.pdf)",
+    "statements": [
+      "'A transom stern, due to its truncated form, introduces a hollow into the wake aft of the vessel. It is commonly observed that the transom hollow deepens and lengthens as the vessel's speed increases until the transom itself is fully ventilated or running dry.'",
+      "'A common approach in the numerical prediction of wave-resistance for transom-stern vessels is to discretize the hollow as a geometrically-smooth addition to the vessel.'",
+      "hollow-length and depth algorithms used with Michell's theory gave 'significant reductions in RMS error in the correlation between theory and experiment' (the algorithms themselves were not retrieved)"
+    ],
+    "error": "qualitative"
+  },
+  "closure_length_A8": {
+    "value": "l_T = (pi/2) U^2 / g = lambda_T / 4, i.e. l_T / T_T = (pi/2) Fn_T^2",
+    "source": "checker derivation, not a publication: the linearized 2D steady free surface leaving the transom's lower edge at depth T_T with zero slope (smooth departure) is eta(xi) = -T_T cos(k0 xi), k0 = g/U^2, which regains the undisturbed level at xi = lambda/4",
+    "error": "exact within 2D linear theory; its 3D and nonlinear accuracy is unknown (Robards and Doctors 2003 and Doctors 2006 hollow-length regressions not retrieved)"
+  }
+}

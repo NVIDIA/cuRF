@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The rural-scene SAR example (examples/synthetic-aperture-radar/rural-scene-sar) at test size:
+# case flat-x-vv-45 (flat farmland, X VV, 45 deg, 1 m) with a 64 m clutter region on a 128 m
+# surface, terrain only. The test simulator.terrain.example runs it through the example harness
+# and through curf::Simulator, byte for byte.
+#
+# Derived with the example's own scripts/sar_case.py, from the repository root, in Python:
+#
+#   import sys, yaml
+#   sys.path.insert(0, "examples/synthetic-aperture-radar/rural-scene-sar/scripts")
+#   import sar_case
+#   case, common = sar_case.settings_of(
+#       "examples/synthetic-aperture-radar/rural-scene-sar/config/flat-x-vv-45.yaml", region_m=64.0)
+#   common["terrain"]["origin_m"] = [-64.0, -64.0]
+#   common["terrain"]["extent_m"] = [128.0, 128.0]
+#   common["image"]["margin_m"] = 16.0   # the default 50 m leaves no image of a 64 m region
+#   geometry = sar_case.derive(case, common)
+#   terrain = sar_case.terrain_settings(case, common, geometry, "unused")
+#   del terrain["surface"]["layers_export"]
+#   document = sar_case.scenario(geometry, common, [], "/tmp/curf-simulator-terrain", terrain)
+#   del document["scene"]
+#   print(yaml.safe_dump(document, sort_keys=False, default_flow_style=None, width=100), end="")
+#
+# This file is that output below this header. The example's pipeline (sar_case.py main) also
+# drops the one point target of its point-target scenario, moves the terrain clutter into a
+# scatter stage of its own and gives the block writer no carrier input: for the raw IQ that is
+# this scenario without a scene. It sets polarized isotropic antennas and the matching nominal receive
+# reference, which the scenario derives from `radar.antenna`, and work limits and the matched
+# reference's setup limits, which do not change the IQ. The image section (margin 16 m) is
+# read only by image formation, which the harness leaves out.
+curf: {scenario: 1}
+mode: sar
+domain: fd
+epoch_gps_ns: 1300000000000000000
+platform:
+  entity_id: 7
+  position_m: [-73.95270748953547, -5999.999999999999, 6000.0]
+  velocity_m_s: [120.0, 0.0, 0.0]
+radar:
+  collection_id: 282195190
+  first_window: 1000000
+  transmission_ids: [7000000001, 7000000012, 7000000023, 7000000034, 7000000045, 7000000056, 7000000067,
+    7000000078, 7000000089, 7000000100, 7000000111, 7000000122, 7000000133, 7000000144, 7000000155, 7000000166,
+    7000000177, 7000000188, 7000000199, 7000000210, 7000000221, 7000000232, 7000000243, 7000000254, 7000000265,
+    7000000276, 7000000287, 7000000298, 7000000309, 7000000320, 7000000331, 7000000342, 7000000353, 7000000364,
+    7000000375, 7000000386, 7000000397, 7000000408, 7000000419, 7000000430, 7000000441, 7000000452, 7000000463,
+    7000000474, 7000000485, 7000000496, 7000000507, 7000000518, 7000000529, 7000000540, 7000000551, 7000000562,
+    7000000573, 7000000584, 7000000595, 7000000606, 7000000617, 7000000628, 7000000639, 7000000650, 7000000661,
+    7000000672, 7000000683, 7000000694, 7000000705, 7000000716, 7000000727, 7000000738, 7000000749, 7000000760,
+    7000000771, 7000000782, 7000000793, 7000000804, 7000000815, 7000000826, 7000000837, 7000000848, 7000000859,
+    7000000870]
+  carrier_hz: 9650000000.0
+  pulses: 80
+  prf_hz: 64.09501640857063
+  samples: 153
+  frequency_step_hz: 986159.4013157894
+  waveform: {family: lfm, duration: 1.0e-05, bandwidth: 164885851.9, phase_policy: reset}
+  antenna:
+    type: polarized
+    family: isotropic
+    power_gain: 1.0
+    polarization: {kind: V}
+processing:
+  image:
+    center_m: [0.0, 0.0, 0.0]
+    nx: 64
+    ny: 64
+    dx_m: 0.5
+    dy_m: 0.5
+    delay_support_s: [-4.980785003372436e-07, 3.103583192651855e-07]
+    frequency_window: {family: hamming}
+    pulse_window: {family: hamming}
+    normalization_id: phy00_physical_image
+    method: backprojection
+    backprojection: {range_oversample: 8}
+output: {dir: /tmp/curf-simulator-terrain}
+execution:
+  pulses_per_block: 16
+  rng: ['0xc5d8c32abc74eca3', '0xfbf577f43cf3541c']
+  provenance_hash: 9007199254740993
+  device_budget_bytes: 32000000000
+  pinned_budget_bytes: 1073741824
+  host_budget_bytes: 8589934592
+terrain:
+  surface:
+    seed: 5101
+    origin_m: [-64.0, -64.0]
+    extent_m: [128.0, 128.0]
+    spacing_m: 0.5
+    preset: flat_farmland
+    templates: {crown_scale: 1.8}
+  clutter:
+    seed: 5
+    region:
+      origin_m: [-32.0, -32.0]
+      extent_m: [64.0, 64.0]
+    canopy_layers: 6
+    wind_mps: 4.0
+    max_block_rows: 16

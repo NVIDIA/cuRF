@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# The signal the plug-in is checked with inside the base pipeline: one point
+# target's echo, with or without receiver noise, entering the effect.
+
+# Largest |sample| of the echo entering the effect, sqrt(W).
+peak_sqrt_w: 1.0e-3
+
+# RMS of the complex receiver noise entering the effect, sqrt(W). Use 0 for an
+# effect that sits before the noise in the receive chain; the plug-in is then
+# checked on a noise-free signal and the noise-power check is not made.
+noise_rms_sqrt_w: 1.0e-5

@@ -1,0 +1,8 @@
+{
+  "quantity": "electrical conductivity of standard seawater at practical salinity 35, 15 deg C (IPTS-68), 0 dbar",
+  "value_S_per_m": 4.2914,
+  "printed_as": "C(35,15,0) = 42.914 mS/cm",
+  "source": "UNESCO (1981), 'The Practical Salinity Scale 1978 and the International Equation of State of Seawater 1980', UNESCO Technical Papers in Marine Science 36; value from Culkin and Smith (1980), IEEE J. Oceanic Eng. OE-5(1), 22-23.",
+  "error": "half a unit of the last printed digit: 0.00005 S/m. Printed value, no digitization.",
+  "use": "Checks the transcription of the Stogryn conductivity (MW2004 eqs. 11-16) at T = 15, S = 35, where R15 = 1 and RT/R15 = 1 by construction. The temperature-scale difference (IPTS-68 vs ITS-90, 0.004 K at 15 deg C) changes sigma by at most 3.5e-4 S/m (d sigma/dT = 0.088 S/m/K) and is inside the check's tolerance of 5e-4 S/m."
+}

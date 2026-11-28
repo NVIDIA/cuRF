@@ -1,0 +1,36 @@
+{
+  "hull": "Wigley I (the 'modified Wigley', slender form) of Gerritsma (1988) and Journee (1992)",
+  "definition": "Y = (1 - Z^2)(1 - X^2)(1 + a2 X^2 + a4 X^4) + a Z^2 (1 - Z^8)(1 - X^2)^4, X = x/(L/2), Y = y/(B/2), Z = z/T, z <= 0 below the design waterline; a = 1, a2 = 0.2, a4 = 0",
+  "definition_source": "Shi et al. (2026), J. Mar. Sci. Eng. 14(12) 1132, eqs. (24)-(25) and text ('a = 1, a2 = 0.2, a4 = 0 ... slender ship (Cb = 0.56)'); the same form as Journee (1992), 'Experiments and calculations on four Wigley hullforms', TU Delft Ship Hydromechanics Laboratory report 909 (not retrieved)",
+  "model_scale_published": {
+    "source": "Shi et al. (2026) Table 2 (the tested model of Gerritsma 1988)",
+    "L_m": 3.0,
+    "B_m": 0.3,
+    "T_m": 0.1875,
+    "displacement_m3": 0.0946,
+    "KG_m": 0.17,
+    "Cb": 0.56,
+    "k_yy_m": 0.75,
+    "Fn": 0.3,
+    "heading": "head seas (180 deg)"
+  },
+  "closed_form_hydrostatics": {
+    "note": "Exact integrals of the definition (Gauss-Legendre 200 x 200, converged far below the digits shown). Ratios are scale-free.",
+    "Cb": 0.560731,
+    "Cb_exact": "(1/2)[(2/3)(2 - 1.6/3 - 0.4/5) + (8/33)(256/315)] = 0.5607311",
+    "Cwp": 0.693333,
+    "Cwp_exact": "(1/2)(2 - 1.6/3 - 0.4/5) = 0.6933333",
+    "KB_over_T": 0.570100,
+    "BM_L_over_L_squared_over_T": "I_L/(V) with I_L = (B L^3/8) * 0.2895238; BM_L = 3.09800 m at model scale",
+    "model_scale": {"volume_m3": 0.094623, "KB_m": 0.106894, "BM_L_m": 3.09800, "BM_T_m": 0.034906, "GM_L_m": 3.03489, "GM_T_m": -0.028200},
+    "roll_note": "GM_T < 0 with KG = 0.17 m: the tank model was restrained in roll. Head seas give zero roll forcing in the wave-follower (transverse wavenumber 0), so roll is not part of the comparison."
+  },
+  "full_scale_validation_ship": {
+    "scale": 20,
+    "L_m": 60.0, "B_m": 6.0, "T_m": 3.75,
+    "volume_m3": 756.987, "KB_m": 2.137876, "BM_L_m": 61.95992, "BM_T_m": 0.698123,
+    "KG_m": 2.0,
+    "KG_note": "chosen so that GM_T = 0.836 m > 0 (the model-scale KG scaled to 3.4 m gives GM_T < 0); GM_L = KB + BM_L - KG = 62.098 m",
+    "k_xx_m": 2.1, "k_yy_m": 15.0
+  }
+}

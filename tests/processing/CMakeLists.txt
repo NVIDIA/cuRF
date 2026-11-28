@@ -1,0 +1,671 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Benchmarks remain available independently of the test suite.
+if(CURF_BUILD_BENCHMARKS)
+    add_subdirectory(benchmarks)
+endif()
+if(NOT CURF_BUILD_PROCESSING_TESTS)
+    return()
+endif()
+
+add_subdirectory(consumers "${cuRF_BINARY_DIR}/processing-sdk-consumers")
+
+# Preserve existing developer executable paths while tests own their build definitions.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${cuRF_BINARY_DIR}")
+find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+add_test(NAME curf.dependency_contract
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check_dependency_contract.py"
+        --cmake "${CMAKE_COMMAND}" --module-dir "${PROJECT_SOURCE_DIR}/cmake"
+        --work-root "${PROJECT_BINARY_DIR}/dependency-contract"
+        --cxx "${CMAKE_CXX_COMPILER}" --cuda-root "${CUDAToolkit_BIN_DIR}/.."
+        --matx-package "${MatX_DIR}" --cccl-package "${CCCL_DIR}"
+        --generator "${CMAKE_GENERATOR}" "--prefix-path=${CMAKE_PREFIX_PATH}")
+set_tests_properties(curf.dependency_contract PROPERTIES TIMEOUT 180)
+foreach(_order IN ITEMS canonical_first matx_first)
+    add_executable(curf_backend_${_order} dependency_probe/probe.cu)
+    set_target_properties(curf_backend_${_order} PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
+    target_link_libraries(curf_backend_${_order} PRIVATE curf_backend)
+    target_compile_options(curf_backend_${_order} PRIVATE --default-stream=per-thread)
+    target_include_directories(curf_backend_${_order} PRIVATE "${cuRF_SOURCE_DIR}/third_party/dlpack/include")
+    if(_order STREQUAL canonical_first)
+        target_compile_definitions(curf_backend_${_order} PRIVATE CURF_CANONICAL_FIRST=1)
+    endif()
+    add_test(NAME curf.backend_${_order} COMMAND curf_backend_${_order})
+endforeach()
+# Exercise MatX export ownership and both include orders without changing core consumers.
+foreach(_order IN ITEMS canonical_first matx_first)
+    add_executable(curf_example_${_order} test_example_matx.cu)
+    target_compile_features(curf_example_${_order} PRIVATE cuda_std_20)
+    set_target_properties(curf_example_${_order} PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
+    target_compile_options(curf_example_${_order} PRIVATE
+        -Xcompiler=-Wall,-Wextra,-Werror,-Wno-unknown-pragmas)
+    target_include_directories(curf_example_${_order} PRIVATE "${cuRF_SOURCE_DIR}/examples")
+    target_link_libraries(curf_example_${_order} PRIVATE cuRF::curf matx::matx Threads::Threads)
+    if(_order STREQUAL canonical_first)
+        target_compile_definitions(curf_example_${_order} PRIVATE CURF_CANONICAL_FIRST=1)
+    endif()
+    add_test(NAME curf.example_${_order} COMMAND curf_example_${_order})
+endforeach()
+
+set(_scalar_fixtures "${cuRF_BINARY_DIR}/scalar-control-fixtures.txt")
+add_custom_command(OUTPUT "${_scalar_fixtures}"
+    COMMAND "${Python3_EXECUTABLE}" "${cuRF_SOURCE_DIR}/tests/processing/scalar_control_oracle.py"
+        --output "${_scalar_fixtures}"
+    DEPENDS scalar_control_oracle.py VERBATIM)
+add_custom_target(curf_scalar_fixtures DEPENDS "${_scalar_fixtures}")
+add_executable(curf_scalar_controls test_scalar_controls.cpp)
+add_dependencies(curf_scalar_controls curf_scalar_fixtures)
+target_include_directories(curf_scalar_controls PRIVATE "${cuRF_SOURCE_DIR}/src")
+target_compile_features(curf_scalar_controls PRIVATE cxx_std_20)
+target_compile_options(curf_scalar_controls PRIVATE
+    -Wall -Wextra -Werror -pedantic-errors -frounding-math)
+set_target_properties(curf_scalar_controls PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME curf.scalar_controls COMMAND curf_scalar_controls "${_scalar_fixtures}")
+set(_layout_fixtures "${cuRF_BINARY_DIR}/layout-span-fixtures.txt")
+set(_compact_fixtures "${cuRF_BINARY_DIR}/compact-stride-fixtures.txt")
+set(_payload_fixtures "${cuRF_BINARY_DIR}/payload-address-fixtures.txt")
+add_custom_command(OUTPUT "${_layout_fixtures}" "${_compact_fixtures}" "${_payload_fixtures}"
+    COMMAND "${Python3_EXECUTABLE}" "${cuRF_SOURCE_DIR}/tests/processing/layout_span_oracle.py"
+        --output "${_layout_fixtures}" --compact-output "${_compact_fixtures}"
+        --payload-output "${_payload_fixtures}"
+    DEPENDS layout_span_oracle.py VERBATIM)
+add_custom_target(curf_layout_fixtures
+    DEPENDS "${_layout_fixtures}" "${_compact_fixtures}" "${_payload_fixtures}")
+add_executable(curf_layout_span test_layout_span.cpp)
+add_dependencies(curf_layout_span curf_layout_fixtures)
+target_include_directories(curf_layout_span PRIVATE "${cuRF_SOURCE_DIR}/src")
+target_compile_features(curf_layout_span PRIVATE cxx_std_20)
+target_compile_options(curf_layout_span PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_layout_span PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(curf_layout_span PRIVATE CUDA::cudart)
+add_test(NAME curf.layout_span
+    COMMAND curf_layout_span "${_layout_fixtures}" "${_compact_fixtures}" "${_payload_fixtures}")
+add_executable(curf_retirement_shutdown
+    test_retirement_shutdown.cpp "${cuRF_SOURCE_DIR}/src/common/processing/retirement.cpp")
+target_include_directories(curf_retirement_shutdown PRIVATE "${cuRF_SOURCE_DIR}/src")
+target_compile_features(curf_retirement_shutdown PRIVATE cxx_std_20)
+target_compile_options(curf_retirement_shutdown PRIVATE
+    -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_retirement_shutdown PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(curf_retirement_shutdown PRIVATE Threads::Threads)
+add_test(NAME curf.retirement_shutdown COMMAND curf_retirement_shutdown)
+set_tests_properties(curf.retirement_shutdown PROPERTIES TIMEOUT 10)
+set(_calendar_fixtures "${cuRF_BINARY_DIR}/gregorian-calendar-fixtures.txt")
+add_custom_command(OUTPUT "${_calendar_fixtures}"
+    COMMAND "${Python3_EXECUTABLE}" "${cuRF_SOURCE_DIR}/tests/processing/gregorian_calendar_oracle.py"
+        --output "${_calendar_fixtures}"
+    DEPENDS gregorian_calendar_oracle.py VERBATIM)
+add_custom_target(curf_calendar_fixtures DEPENDS "${_calendar_fixtures}")
+add_executable(curf_calendar_tests test_gregorian_calendar.cpp)
+add_dependencies(curf_calendar_tests curf_calendar_fixtures)
+target_include_directories(curf_calendar_tests PRIVATE "${cuRF_SOURCE_DIR}/src")
+target_compile_features(curf_calendar_tests PRIVATE cxx_std_20)
+target_compile_options(curf_calendar_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_calendar_tests PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(curf_calendar_tests PRIVATE CUDA::cudart)
+add_test(NAME curf.gregorian_calendar COMMAND curf_calendar_tests "${_calendar_fixtures}")
+add_executable(curf_epoch_c_tests test_epoch.c)
+set_target_properties(curf_epoch_c_tests PROPERTIES
+    C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_epoch_c_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_epoch_c_tests PRIVATE cuRF::curf)
+add_test(NAME curf.epoch_c COMMAND curf_epoch_c_tests)
+add_executable(curf_epoch_cpp_tests test_epoch_cpp.cpp)
+add_dependencies(curf_epoch_cpp_tests curf_calendar_fixtures)
+target_compile_features(curf_epoch_cpp_tests PRIVATE cxx_std_20)
+target_compile_options(curf_epoch_cpp_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_epoch_cpp_tests PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(curf_epoch_cpp_tests PRIVATE cuRF::curf)
+add_test(NAME curf.epoch_cpp COMMAND curf_epoch_cpp_tests "${_calendar_fixtures}")
+add_executable(curf_anchor_c_tests test_anchor.c)
+set_target_properties(curf_anchor_c_tests PROPERTIES
+    C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_anchor_c_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_include_directories(curf_anchor_c_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_link_libraries(curf_anchor_c_tests PRIVATE cuRF::curf)
+add_test(NAME curf.anchor_c COMMAND curf_anchor_c_tests)
+add_executable(curf_anchor_cpp_tests test_anchor_cpp.cpp)
+target_compile_features(curf_anchor_cpp_tests PRIVATE cxx_std_20)
+target_compile_options(curf_anchor_cpp_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_anchor_cpp_tests PROPERTIES CXX_EXTENSIONS OFF)
+target_include_directories(curf_anchor_cpp_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_link_libraries(curf_anchor_cpp_tests PRIVATE cuRF::curf)
+add_test(NAME curf.anchor_cpp COMMAND curf_anchor_cpp_tests)
+add_library(curf_test_gate OBJECT stream_gate.cu)
+target_include_directories(curf_test_gate PRIVATE "${cuRF_SOURCE_DIR}")
+target_link_libraries(curf_test_gate PRIVATE CUDA::cudart)
+target_compile_features(curf_test_gate PRIVATE cuda_std_20)
+set_target_properties(curf_test_gate PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
+add_executable(curf_capture_tests test_capture.cpp $<TARGET_OBJECTS:curf_test_gate>)
+target_include_directories(curf_capture_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_capture_tests PRIVATE cxx_std_20)
+target_compile_options(curf_capture_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_capture_tests PRIVATE cuRF::curf CUDA::cudart CUDA::cuda_driver)
+add_test(NAME curf.capture COMMAND curf_capture_tests)
+set_tests_properties(curf.capture PROPERTIES TIMEOUT 180)
+add_executable(curf_capture_c test_capture.c)
+set_target_properties(curf_capture_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_capture_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_capture_c PRIVATE cuRF::curf CUDA::cudart m)
+add_test(NAME curf.capture_c COMMAND curf_capture_c)
+add_test(NAME curf.capture_c_tx_rx COMMAND curf_capture_c explicit_tx_rx)
+add_executable(curf_phase_mapping_tests test_phase_mapping.cpp)
+target_include_directories(curf_phase_mapping_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_phase_mapping_tests PRIVATE cxx_std_20)
+target_compile_options(curf_phase_mapping_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_phase_mapping_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.phase_mapping COMMAND curf_phase_mapping_tests)
+add_executable(curf_phase_mapping_c test_phase_mapping.c)
+set_target_properties(curf_phase_mapping_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_phase_mapping_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_phase_mapping_c PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.phase_mapping_c COMMAND curf_phase_mapping_c)
+add_executable(curf_lattice_tests test_lattice.cpp)
+target_include_directories(curf_lattice_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_lattice_tests PRIVATE cxx_std_20)
+target_compile_options(curf_lattice_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_lattice_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.lattice COMMAND curf_lattice_tests)
+add_executable(curf_lattice_c test_lattice.c)
+set_target_properties(curf_lattice_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_lattice_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_lattice_c PRIVATE cuRF::curf CUDA::cudart m)
+add_test(NAME curf.lattice_c COMMAND curf_lattice_c)
+add_executable(curf_autofocus_c test_autofocus.c)
+set_target_properties(curf_autofocus_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_autofocus_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_autofocus_c PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.autofocus_c COMMAND curf_autofocus_c)
+add_executable(curf_autofocus_tests test_autofocus.cpp)
+target_include_directories(curf_autofocus_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_autofocus_tests PRIVATE cxx_std_20)
+target_compile_options(curf_autofocus_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_autofocus_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.autofocus COMMAND curf_autofocus_tests)
+add_executable(curf_conditioning_c test_conditioning.c)
+set_target_properties(curf_conditioning_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_conditioning_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_conditioning_c PRIVATE cuRF::curf CUDA::cudart m)
+add_test(NAME curf.conditioning_c COMMAND curf_conditioning_c)
+add_executable(curf_conditioning_tests test_conditioning.cpp)
+target_include_directories(curf_conditioning_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_conditioning_tests PRIVATE cxx_std_20)
+target_compile_options(curf_conditioning_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_conditioning_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.conditioning COMMAND curf_conditioning_tests)
+add_executable(curf_placement_tests test_placement.cpp)
+target_compile_features(curf_placement_tests PRIVATE cxx_std_20)
+target_compile_options(curf_placement_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_placement_tests PRIVATE cuRF::curf)
+add_test(NAME curf.placement COMMAND curf_placement_tests)
+add_executable(curf_accumulator_c test_accumulator.c)
+set_target_properties(curf_accumulator_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_accumulator_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_accumulator_c PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.accumulator_c COMMAND curf_accumulator_c)
+add_executable(curf_accumulator_tests test_accumulator.cpp $<TARGET_OBJECTS:curf_test_gate>)
+target_include_directories(curf_accumulator_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_accumulator_tests PRIVATE cxx_std_20)
+target_compile_options(curf_accumulator_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_accumulator_tests PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(curf_accumulator_tests PRIVATE cuRF::curf CUDA::cudart CUDA::cuda_driver)
+add_test(NAME curf.accumulator COMMAND curf_accumulator_tests)
+set_tests_properties(curf.accumulator PROPERTIES TIMEOUT 180)
+add_executable(curf_backprojection_accuracy test_backprojection_accuracy.cpp)
+target_include_directories(curf_backprojection_accuracy PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_backprojection_accuracy PRIVATE cxx_std_20)
+target_compile_options(curf_backprojection_accuracy PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_backprojection_accuracy PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.backprojection_accuracy COMMAND curf_backprojection_accuracy)
+add_executable(curf_resource_recovery test_resource_recovery.cpp)
+target_include_directories(curf_resource_recovery PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_resource_recovery PRIVATE cxx_std_20)
+target_compile_options(curf_resource_recovery PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_resource_recovery PRIVATE
+    cuRF::curf CUDA::cudart CUDA::cufft ${CMAKE_DL_LIBS})
+add_test(NAME curf.resource_recovery COMMAND curf_resource_recovery)
+add_executable(curf_accumulator_retirement test_accumulator_retirement.cpp)
+target_include_directories(curf_accumulator_retirement PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_accumulator_retirement PRIVATE cxx_std_20)
+target_compile_options(curf_accumulator_retirement PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_accumulator_retirement PRIVATE cuRF::curf CUDA::cudart ${CMAKE_DL_LIBS})
+add_test(NAME curf.accumulator_retirement COMMAND curf_accumulator_retirement)
+set_tests_properties(curf.accumulator_retirement PROPERTIES TIMEOUT 30)
+add_executable(curf_sar_tests test_sar.cpp)
+target_include_directories(curf_sar_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_sar_tests PRIVATE cxx_std_20)
+target_compile_options(curf_sar_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_sar_tests PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(curf_sar_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.sar_numerics COMMAND curf_sar_tests)
+add_executable(curf_backprojection_tests test_backprojection_backends.cpp
+    backprojection_c_driver.c)
+target_include_directories(curf_backprojection_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_backprojection_tests PRIVATE cxx_std_20)
+target_compile_options(curf_backprojection_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_backprojection_tests PROPERTIES C_STANDARD 11
+    C_STANDARD_REQUIRED ON C_EXTENSIONS OFF CXX_EXTENSIONS OFF)
+target_link_libraries(curf_backprojection_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.backprojection_backends COMMAND curf_backprojection_tests)
+add_executable(curf_sar_qualification test_sar_qualification.cpp)
+target_include_directories(curf_sar_qualification PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_sar_qualification PRIVATE cxx_std_20)
+target_compile_options(curf_sar_qualification PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_sar_qualification PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(curf_sar_qualification PRIVATE cuRF::curf CUDA::cudart CUDA::cuda_driver)
+add_test(NAME curf.sar_qualification COMMAND curf_sar_qualification)
+option(CURF_BUILD_STRESS_TESTING "Register approximately 52 GB maximum-batch GPU test" OFF)
+if(CURF_BUILD_STRESS_TESTING)
+    add_test(NAME curf.maximum_fft_batch COMMAND curf_sar_qualification --max-batch)
+    set_tests_properties(curf.maximum_fft_batch PROPERTIES LABELS stress RUN_SERIAL TRUE TIMEOUT 180)
+endif()
+add_executable(curf_module_lifetime test_module_lifetime.cpp)
+target_include_directories(curf_module_lifetime PRIVATE "${cuRF_SOURCE_DIR}/include"
+    "${cuRF_BINARY_DIR}/include" "${cuRF_SOURCE_DIR}/third_party/dlpack/include")
+target_compile_features(curf_module_lifetime PRIVATE cxx_std_20)
+target_compile_options(curf_module_lifetime PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_module_lifetime PRIVATE CUDA::cudart ${CMAKE_DL_LIBS})
+add_test(NAME curf.module_lifetime COMMAND curf_module_lifetime "$<TARGET_FILE:curf>")
+include(cmake/Sanitizers.cmake)
+
+add_executable(curf_sar_setup_c test_sar_setup.c)
+set_target_properties(curf_sar_setup_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_sar_setup_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_sar_setup_c PRIVATE cuRF::curf)
+add_test(NAME curf.sar_setup_c COMMAND curf_sar_setup_c)
+
+add_executable(curf_sar_setup_tests test_sar_setup.cpp)
+target_include_directories(curf_sar_setup_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_sar_setup_tests PRIVATE cxx_std_20)
+target_compile_options(curf_sar_setup_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_sar_setup_tests PRIVATE cuRF::curf CUDA::cuda_driver)
+add_test(NAME curf.sar_setup COMMAND curf_sar_setup_tests)
+
+add_executable(curf_surface_tests test_surface.cpp)
+target_include_directories(curf_surface_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_surface_tests PRIVATE cxx_std_20)
+target_compile_options(curf_surface_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_surface_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.surface COMMAND curf_surface_tests)
+
+add_executable(curf_coordinates_tests test_coordinates.c test_coordinates.cpp)
+target_compile_features(curf_coordinates_tests PRIVATE cxx_std_20)
+set_target_properties(curf_coordinates_tests PROPERTIES C_STANDARD 11
+    C_STANDARD_REQUIRED ON C_EXTENSIONS OFF CXX_EXTENSIONS OFF)
+target_compile_options(curf_coordinates_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_coordinates_tests PRIVATE cuRF::curf)
+add_test(NAME curf.coordinates COMMAND curf_coordinates_tests)
+add_executable(curf_diagnostics test_diagnostics.cpp)
+target_include_directories(curf_diagnostics PRIVATE
+    "${cuRF_SOURCE_DIR}/src")
+target_compile_features(curf_diagnostics PRIVATE cxx_std_20)
+target_compile_options(curf_diagnostics PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_diagnostics PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(curf_diagnostics PRIVATE cuRF::curf Threads::Threads)
+add_test(NAME curf.diagnostics COMMAND curf_diagnostics)
+add_executable(curf_error_boundary test_error_boundary.c test_error_boundary.cpp)
+target_include_directories(curf_error_boundary PRIVATE
+    "${cuRF_SOURCE_DIR}" "${cuRF_SOURCE_DIR}/src")
+target_compile_features(curf_error_boundary PRIVATE cxx_std_20)
+target_compile_options(curf_error_boundary PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_error_boundary PROPERTIES
+    C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF CXX_EXTENSIONS OFF)
+target_link_libraries(curf_error_boundary PRIVATE cuRF::curf)
+add_test(NAME curf.error_boundary COMMAND curf_error_boundary)
+set(_requirements_fixtures "${cuRF_BINARY_DIR}/requirements-fixtures.txt")
+add_custom_command(OUTPUT "${_requirements_fixtures}"
+    COMMAND "${Python3_EXECUTABLE}" "${cuRF_SOURCE_DIR}/tests/processing/requirements_oracle.py"
+        --output "${_requirements_fixtures}"
+    DEPENDS requirements_oracle.py VERBATIM)
+add_custom_target(curf_requirements_fixtures DEPENDS "${_requirements_fixtures}")
+add_executable(curf_requirements_tests test_requirements.c test_requirements.cpp)
+add_dependencies(curf_requirements_tests curf_requirements_fixtures)
+target_include_directories(curf_requirements_tests PRIVATE
+    "${cuRF_SOURCE_DIR}" "${cuRF_SOURCE_DIR}/src")
+target_compile_features(curf_requirements_tests PRIVATE cxx_std_20)
+target_compile_options(curf_requirements_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_requirements_tests PROPERTIES
+    C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF CXX_EXTENSIONS OFF)
+target_link_libraries(curf_requirements_tests PRIVATE cuRF::curf)
+add_test(NAME curf.requirements
+    COMMAND curf_requirements_tests "${_requirements_fixtures}")
+add_executable(curf_tensor_tests test_tensor.c)
+set_target_properties(curf_tensor_tests PROPERTIES
+    C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_tensor_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_tensor_tests PRIVATE cuRF::curf)
+add_test(NAME curf.tensor_exports COMMAND curf_tensor_tests)
+add_executable(curf_tensor_cpp_tests test_tensor_cpp.cpp)
+target_compile_features(curf_tensor_cpp_tests PRIVATE cxx_std_20)
+target_compile_options(curf_tensor_cpp_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+set_target_properties(curf_tensor_cpp_tests PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(curf_tensor_cpp_tests PRIVATE cuRF::curf)
+add_test(NAME curf.tensor_cpp COMMAND curf_tensor_cpp_tests)
+include(cmake/InstalledSDK.cmake)
+
+if(CURF_BUILD_CPHD)
+    include(cmake/CPHD.cmake)
+endif()
+
+# Keep the pre-refactor working directory for tests that write relative diagnostic files.
+get_property(_curf_tests DIRECTORY PROPERTY TESTS)
+set_tests_properties(${_curf_tests} PROPERTIES WORKING_DIRECTORY "${cuRF_BINARY_DIR}")
+
+# Optional native integration is qualified separately from MatX-free core consumers.
+add_executable(curf_matx_interop_tests test_matx_interop.cu)
+target_link_libraries(curf_matx_interop_tests PRIVATE cuRF::matx)
+set_target_properties(curf_matx_interop_tests PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
+add_test(NAME curf.matx_interop COMMAND curf_matx_interop_tests)
+
+# Compose native lease-backed views with the checked argument boundary.
+add_executable(curf_native_interop_tests test_native_interop.cu)
+target_link_libraries(curf_native_interop_tests PRIVATE cuRF::core cuRF::matx)
+set_target_properties(curf_native_interop_tests PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
+add_test(NAME curf.native_interop COMMAND curf_native_interop_tests)
+set_tests_properties(curf.native_interop PROPERTIES TIMEOUT 60)
+
+if(CURF_BUILD_CPHD)
+    add_executable(curf_matx_io_interop_tests test_matx_interop.cu)
+    target_compile_definitions(curf_matx_io_interop_tests PRIVATE CURF_TEST_MATX_IO=1)
+    target_link_libraries(curf_matx_io_interop_tests PRIVATE cuRF::matx cuRF::cphd)
+    set_target_properties(curf_matx_io_interop_tests PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
+    add_test(NAME curf.matx_io_interop
+        COMMAND curf_matx_io_interop_tests "${_cphd_fixtures}")
+    set_tests_properties(curf.matx_io_interop PROPERTIES FIXTURES_REQUIRED cphd_files)
+endif()
+
+add_executable(curf_matx_mismatch test_matx_mismatch.cu)
+target_link_libraries(curf_matx_mismatch PRIVATE cuRF::matx)
+set_target_properties(curf_matx_mismatch PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
+add_test(NAME curf.matx_mismatch COMMAND curf_matx_mismatch)
+
+add_executable(curf_tensor_argument test_tensor_argument.cpp)
+target_compile_features(curf_tensor_argument PRIVATE cxx_std_20)
+target_compile_options(curf_tensor_argument PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_tensor_argument PRIVATE cuRF::curf)
+add_test(NAME curf.tensor_argument COMMAND curf_tensor_argument)
+
+# Instrument the complete native-argument profile once per available component configuration.
+set(_curf_matx_test curf_matx_interop_tests)
+set(_curf_matx_arguments)
+if(CURF_BUILD_CPHD)
+    set(_curf_matx_test curf_matx_io_interop_tests)
+    set(_curf_matx_arguments "${_cphd_fixtures}")
+endif()
+foreach(_tool IN ITEMS memcheck racecheck initcheck synccheck)
+    add_test(NAME curf.matx_arguments_${_tool}
+        COMMAND "${CURF_COMPUTE_SANITIZER}" --tool ${_tool} --error-exitcode 86
+            "$<TARGET_FILE:${_curf_matx_test}>" ${_curf_matx_arguments})
+    set_tests_properties(curf.matx_arguments_${_tool} PROPERTIES LABELS sanitizer TIMEOUT 120)
+    if(CURF_BUILD_CPHD)
+        set_tests_properties(curf.matx_arguments_${_tool} PROPERTIES FIXTURES_REQUIRED cphd_files)
+    endif()
+endforeach()
+
+add_executable(curf_transform_tests consumers/coordinates/transform.cpp consumers/coordinates/transform.c)
+target_compile_features(curf_transform_tests PRIVATE cxx_std_20)
+set_target_properties(curf_transform_tests PROPERTIES C_STANDARD 11
+    C_STANDARD_REQUIRED ON C_EXTENSIONS OFF CXX_EXTENSIONS OFF)
+target_compile_options(curf_transform_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_transform_tests PRIVATE cuRF::curf)
+add_test(NAME curf.transform COMMAND curf_transform_tests
+    "${CMAKE_CURRENT_SOURCE_DIR}/transform_reference.txt")
+
+add_executable(curf_transform_device_tests test_transform_device.cpp)
+target_include_directories(curf_transform_device_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_transform_device_tests PRIVATE cxx_std_20)
+target_compile_options(curf_transform_device_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_transform_device_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.transform_device COMMAND curf_transform_device_tests)
+
+foreach(_tool IN ITEMS memcheck racecheck initcheck synccheck)
+    add_test(NAME curf.transform_${_tool}
+        COMMAND "${CURF_COMPUTE_SANITIZER}" --tool ${_tool} --error-exitcode 86
+            $<TARGET_FILE:curf_transform_device_tests>)
+    set_tests_properties(curf.transform_${_tool} PROPERTIES LABELS sanitizer TIMEOUT 120)
+endforeach()
+
+# The processing libraries load without an NVIDIA driver: libcuda.so.1 is not among their required
+# libraries (readelf -d), so the host tests that load them run on a machine with no GPU.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_READELF)
+  set(_driverless_libraries "$<TARGET_FILE:curf_processing>" "$<TARGET_FILE:curf_sar>")
+  if(CURF_BUILD_CPHD)
+    list(APPEND _driverless_libraries "$<TARGET_FILE:curf_cphd>")
+  endif()
+  if(CURF_BUILD_SICD)
+    list(APPEND _driverless_libraries "$<TARGET_FILE:curf_sicd>")
+  endif()
+  add_test(NAME curf.no_driver_dependency
+    COMMAND "${CMAKE_COMMAND}" "-DREADELF=${CMAKE_READELF}"
+      "-DLIBRARIES=${_driverless_libraries}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/check_no_driver.cmake")
+  set_tests_properties(curf.no_driver_dependency PROPERTIES TIMEOUT 30)
+endif()
+
+# Shared GPUs are serialized just like the native test suites. Host-only checks
+# are enumerated after inspecting the test bodies; others default to GPU.
+get_property(_processing_tests DIRECTORY PROPERTY TESTS)
+set(_processing_host
+  curf.dependency_contract curf.scalar_controls curf.layout_span curf.retirement_shutdown
+  curf.no_driver_dependency curf.gregorian_calendar curf.epoch_c curf.epoch_cpp
+  curf.anchor_c curf.anchor_cpp curf.tensor_exports curf.tensor_cpp
+  curf.requirements curf.tensor_argument
+  curf.cphd_fixtures curf.cphd_scene_fixtures curf.cphd_authoring_host)
+foreach(test IN LISTS _processing_tests)
+  set_property(TEST ${test} APPEND PROPERTY LABELS processing)
+  if(test IN_LIST _processing_host)
+    set_property(TEST ${test} APPEND PROPERTY LABELS host)
+  else()
+    set_property(TEST ${test} APPEND PROPERTY LABELS gpu)
+    set_property(TEST ${test} APPEND PROPERTY RESOURCE_LOCK curf_gpu)
+  endif()
+endforeach()
+
+add_executable(curf_spectral_tests test_spectral.cpp)
+target_include_directories(curf_spectral_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_spectral_tests PRIVATE cxx_std_20)
+target_compile_options(curf_spectral_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_spectral_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.spectral COMMAND curf_spectral_tests)
+set_tests_properties(curf.spectral PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_spectral_c test_spectral.c)
+set_target_properties(curf_spectral_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_spectral_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_spectral_c PRIVATE cuRF::curf CUDA::cudart m)
+add_test(NAME curf.spectral_c COMMAND curf_spectral_c)
+set_tests_properties(curf.spectral_c PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_fmcw_generation test_fmcw_generation.cpp)
+target_include_directories(curf_fmcw_generation PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_fmcw_generation PRIVATE cxx_std_20)
+target_compile_options(curf_fmcw_generation PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_fmcw_generation PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.fmcw_generation COMMAND curf_fmcw_generation)
+set_tests_properties(curf.fmcw_generation PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_power_tests test_power.cpp)
+target_include_directories(curf_power_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_power_tests PRIVATE cxx_std_20)
+target_compile_options(curf_power_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_power_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.power COMMAND curf_power_tests)
+set_tests_properties(curf.power PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_clutter_tests test_clutter.cpp)
+target_include_directories(curf_clutter_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_clutter_tests PRIVATE cxx_std_20)
+target_compile_options(curf_clutter_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_clutter_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.clutter COMMAND curf_clutter_tests)
+set_tests_properties(curf.clutter PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_notch_tests test_notch.cpp)
+target_include_directories(curf_notch_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_notch_tests PRIVATE cxx_std_20)
+target_compile_options(curf_notch_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_notch_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.notch COMMAND curf_notch_tests)
+set_tests_properties(curf.notch PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_steering_tests test_steering.cpp)
+target_include_directories(curf_steering_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_steering_tests PRIVATE cxx_std_20)
+target_compile_options(curf_steering_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_steering_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.steering COMMAND curf_steering_tests)
+set_tests_properties(curf.steering PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_subspace_tests test_subspace.cpp)
+target_include_directories(curf_subspace_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_subspace_tests PRIVATE cxx_std_20)
+target_compile_options(curf_subspace_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_subspace_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.subspace COMMAND curf_subspace_tests)
+set_tests_properties(curf.subspace PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_covariance_tests test_covariance.cpp)
+target_include_directories(curf_covariance_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_covariance_tests PRIVATE cxx_std_20)
+target_compile_options(curf_covariance_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_covariance_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.covariance COMMAND curf_covariance_tests)
+set_tests_properties(curf.covariance PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_covariance_context_tests test_covariance_context.c)
+target_compile_features(curf_covariance_context_tests PRIVATE c_std_11)
+target_compile_options(curf_covariance_context_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_covariance_context_tests PRIVATE cuRF::curf CUDA::cuda_driver)
+add_test(NAME curf.covariance_context COMMAND curf_covariance_context_tests)
+set_tests_properties(curf.covariance_context PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_eigensystem_tests test_eigensystem.cpp)
+target_include_directories(curf_eigensystem_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_eigensystem_tests PRIVATE cxx_std_20)
+target_compile_options(curf_eigensystem_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_eigensystem_tests PRIVATE cuRF::curf CUDA::cudart Threads::Threads)
+add_test(NAME curf.eigensystem COMMAND curf_eigensystem_tests)
+set_tests_properties(curf.eigensystem PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import numpy" RESULT_VARIABLE _eft_numpy
+  OUTPUT_QUIET ERROR_QUIET)
+if(_eft_numpy EQUAL 0)
+  set(_eft_fixture "${CMAKE_CURRENT_BINARY_DIR}/eft_holdout.bin")
+  add_test(NAME curf.eft_calibration_fixture
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/eft_calibration.py" --holdout "${_eft_fixture}")
+  set_tests_properties(curf.eft_calibration_fixture PROPERTIES LABELS "processing;host"
+    FIXTURES_SETUP curf_eft_calibration ENVIRONMENT "OPENBLAS_NUM_THREADS=1" TIMEOUT 120)
+  add_test(NAME curf.eft_calibration COMMAND curf_eigensystem_tests --calibration "${_eft_fixture}")
+  set_tests_properties(curf.eft_calibration PROPERTIES LABELS "processing;gpu"
+    FIXTURES_REQUIRED curf_eft_calibration RESOURCE_LOCK curf_gpu TIMEOUT 120)
+endif()
+
+add_executable(curf_eigensystem_recovery test_eigensystem_recovery.cpp)
+target_include_directories(curf_eigensystem_recovery PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_eigensystem_recovery PRIVATE cxx_std_20)
+target_compile_options(curf_eigensystem_recovery PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_eigensystem_recovery PRIVATE
+    cuRF::processing CUDA::cudart CUDA::cusolver ${CMAKE_DL_LIBS})
+add_test(NAME curf.eigensystem_recovery COMMAND curf_eigensystem_recovery)
+set_tests_properties(curf.eigensystem_recovery PROPERTIES
+    LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_executable(curf_beamforming_tests test_beamforming.cpp)
+target_include_directories(curf_beamforming_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_beamforming_tests PRIVATE cxx_std_20)
+target_compile_options(curf_beamforming_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_beamforming_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.beamforming COMMAND curf_beamforming_tests)
+set_tests_properties(curf.beamforming PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+add_test(NAME curf.beamforming_requirements COMMAND curf_beamforming_tests --host)
+set_tests_properties(curf.beamforming_requirements PROPERTIES LABELS "processing;host")
+
+add_executable(curf_mimo_tests test_mimo.cpp)
+target_include_directories(curf_mimo_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_mimo_tests PRIVATE cxx_std_20)
+target_compile_options(curf_mimo_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_mimo_tests PRIVATE cuRF::curf CUDA::cudart)
+add_test(NAME curf.mimo COMMAND curf_mimo_tests)
+set_tests_properties(curf.mimo PROPERTIES LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+# Keep CUDA-call interposition separate from the Compute Sanitizer binary.
+add_executable(curf_mimo_preflight test_mimo_preflight.cpp)
+target_include_directories(curf_mimo_preflight PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_mimo_preflight PRIVATE cxx_std_20)
+target_compile_options(curf_mimo_preflight PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_mimo_preflight PRIVATE cuRF::processing CUDA::cudart ${CMAKE_DL_LIBS})
+add_test(NAME curf.mimo_preflight COMMAND curf_mimo_preflight)
+set_tests_properties(curf.mimo_preflight PROPERTIES LABELS "processing;gpu"
+    RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+add_test(NAME curf.weighted_pulse_compression_oracle
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/weighted_pulse_compression_oracle.py")
+set_tests_properties(curf.weighted_pulse_compression_oracle PROPERTIES
+    LABELS "host;processing" ENVIRONMENT "OPENBLAS_NUM_THREADS=1" TIMEOUT 60)
+
+add_executable(curf_pulse_compression_tests test_pulse_compression.cpp)
+target_include_directories(curf_pulse_compression_tests PRIVATE "${cuRF_SOURCE_DIR}")
+target_compile_features(curf_pulse_compression_tests PRIVATE cxx_std_20)
+target_compile_options(curf_pulse_compression_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_pulse_compression_tests PRIVATE cuRF::curf CUDA::cudart CUDA::cuda_driver)
+add_test(NAME curf.pulse_compression COMMAND curf_pulse_compression_tests)
+set_tests_properties(curf.pulse_compression PROPERTIES
+  LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+
+# Keep new processing paths in the same four-tool qualification tier as existing processing.
+foreach(_tool IN ITEMS memcheck racecheck initcheck synccheck)
+    foreach(_suite IN ITEMS spectral fmcw_generation power clutter notch mimo steering covariance eigensystem beamforming subspace pulse_compression)
+        set(_f1_target curf_${_suite}_tests)
+        if(_suite STREQUAL fmcw_generation)
+            set(_f1_target curf_fmcw_generation)
+        endif()
+        add_test(NAME curf.${_suite}_${_tool}
+            COMMAND "${CURF_COMPUTE_SANITIZER}" --tool ${_tool} --error-exitcode 86
+                $<TARGET_FILE:${_f1_target}>)
+        set_tests_properties(curf.${_suite}_${_tool} PROPERTIES
+            LABELS "processing;sanitizer;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+    endforeach()
+endforeach()
+
+if(TARGET cuRF::sicd)
+    include(cmake/SICD.cmake)
+endif()
+
+add_executable(curf_detection_tests test_detection.cpp)
+target_compile_features(curf_detection_tests PRIVATE cxx_std_20)
+set_target_properties(curf_detection_tests PROPERTIES CXX_EXTENSIONS OFF)
+target_compile_options(curf_detection_tests PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_detection_tests PRIVATE cuRF::signal)
+add_test(NAME curf.detection_host COMMAND curf_detection_tests --host)
+set_tests_properties(curf.detection_host PROPERTIES LABELS "processing;host")
+add_test(NAME curf.detection COMMAND curf_detection_tests)
+set_tests_properties(curf.detection PROPERTIES
+  LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+foreach(_tool IN ITEMS memcheck racecheck initcheck synccheck)
+  add_test(NAME curf.detection_${_tool}
+    COMMAND "${CURF_COMPUTE_SANITIZER}" --tool ${_tool} --error-exitcode 86
+      $<TARGET_FILE:curf_detection_tests>)
+  set_tests_properties(curf.detection_${_tool} PROPERTIES
+    LABELS "processing;sanitizer;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
+endforeach()
+
+add_executable(curf_cfar_statistics test_cfar_statistics.cpp)
+target_compile_features(curf_cfar_statistics PRIVATE cxx_std_20)
+set_target_properties(curf_cfar_statistics PROPERTIES CXX_EXTENSIONS OFF)
+target_compile_options(curf_cfar_statistics PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_cfar_statistics PRIVATE cuRF::signal)
+add_test(NAME curf.cfar_statistics COMMAND curf_cfar_statistics)
+set_tests_properties(curf.cfar_statistics PROPERTIES
+  LABELS "processing;gpu;statistics" RESOURCE_LOCK curf_gpu TIMEOUT 900)
+
+add_executable(curf_detection_c test_detection_c.c)
+set_target_properties(curf_detection_c PROPERTIES
+  C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(curf_detection_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+target_link_libraries(curf_detection_c PRIVATE cuRF::processing)
+add_test(NAME curf.detection_c COMMAND curf_detection_c --host)
+set_tests_properties(curf.detection_c PROPERTIES LABELS "processing;host")
+
+add_test(NAME curf.detection_c_gpu COMMAND curf_detection_c)
+set_tests_properties(curf.detection_c_gpu PROPERTIES LABELS "processing;gpu"
+  RESOURCE_LOCK curf_gpu TIMEOUT 180)

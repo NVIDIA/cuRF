@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Display color for Wavefront viewers. cuRF treats the hull as a perfect electrical
+# conductor unless the scene gives a material catalog.
+newmtl hull
+Kd 0.935 0.611 0.242
