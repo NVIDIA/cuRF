@@ -1,7 +1,7 @@
 {
  "generator": "tests/wake/make_kelvin_reference.py",
  "generator_sha256": "c059b8d2648308b380c2f677ba5c567571998591030d22cbf9af567cd9f96449",
- "study_modules": "examples/maritime/wake-sar/study",
+ "study_modules": "examples/simulation/scenarios/maritime/wake-sar/study",
  "study_modules_sha256": {
   "kelvin_green.py": "15cdaa50f00a53755efa05117dad1c24c3417de14294135e2d2fa8dcf980c653",
   "kelvin_spectral.py": "9d5389e1bf45b1808d01cf5270caba2e4926a0a33b149f1812a4141fe25b393d",

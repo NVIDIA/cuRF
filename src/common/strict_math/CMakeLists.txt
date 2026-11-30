@@ -16,7 +16,7 @@ endforeach()
 add_library(curf_strict_math INTERFACE)
 add_library(cuRF::strict_math ALIAS curf_strict_math)
 set_target_properties(curf_strict_math PROPERTIES EXPORT_NAME strict_math)
-target_link_libraries(curf_strict_math INTERFACE cuRF::core)
+target_link_libraries(curf_strict_math INTERFACE cuRF::common)
 target_compile_options(curf_strict_math INTERFACE
   "$<$<COMPILE_LANG_AND_ID:CXX,GNU,Clang>:-ffp-contract=off>"
   "$<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--fmad=false>"

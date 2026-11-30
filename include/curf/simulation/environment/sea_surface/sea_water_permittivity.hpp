@@ -4,7 +4,7 @@
  * @file
  * @brief Sea-water relative permittivity: the Meissner-Wentz (2004) double Debye model with
  *        the 2012 Appendix A update of eps_s and nu_1, in FP64
- *        (docs/physics/ship-motion-and-ship-sea.md).
+ *        (docs/explanation/simulation/physics/ship-motion-and-ship-sea.md).
  *        Host only: sea clutter and complex_scene evaluate it once at prepare.
  */
 #pragma once

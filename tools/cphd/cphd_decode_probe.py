@@ -35,7 +35,7 @@ def main():
     expected = re.search(
         r'#define CURF_CONTRACT_DIGEST "([0-9a-f]{64})"', args.contract.read_text()
     )[1].encode()
-    processing = ct.CDLL(str(args.library.resolve().parent / "libcurf_processing.so"))
+    processing = ct.CDLL(str(args.library.resolve().parent / "libcurf_core.so"))
     for owner, bootstrap in (
         (processing, "curf_contract_digest"),
         (library, "curf_io_contract_digest"),

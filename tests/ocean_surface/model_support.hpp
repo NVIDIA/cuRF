@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Helpers for the curf.ocean_surface.sea model tests (docs/plugins/ocean_surface.md):
-// the built plug-in loaded into a registry, model parameters written as YAML from SeaInputs and
-// normalized against the registered schema, tensor views, the model's grid(), reserve_samples()
-// and sample() calls with host copies of their outputs, the same fields from SeaSurface, and a
-// capture of stderr. Expected values never come from the model; it is only measured.
+// Helpers for the curf.ocean_surface.sea model tests
+// (docs/reference/simulation/plugins/ocean_surface.md): the built plug-in loaded into a registry,
+// model parameters written as YAML from SeaInputs and normalized against the registered schema,
+// tensor views, the model's grid(), reserve_samples() and sample() calls with host copies of their
+// outputs, the same fields from SeaSurface, and a capture of stderr. Expected values never come
+// from the model; it is only measured.
 
 #pragma once
 

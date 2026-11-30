@@ -12,11 +12,14 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from docs_inventory import release_pages
+from docs_markdown import chunks, inline_links, publication_errors
+
 
 def prose(text: str) -> str:
     """Remove fenced examples before checking authored links and heading anchors."""
     text = re.sub(r"(?s)<!--.*?-->", "", text)
-    return re.sub(r"(?ms)^```[^\n]*\n.*?^```[^\n]*$", "", text)
+    return "".join(part if authored else "\n" for authored, part in chunks(text))
 
 
 def anchors(text: str) -> set[str]:
@@ -37,9 +40,8 @@ def anchors(text: str) -> set[str]:
 def link_errors(path: Path) -> list[str]:
     """Check local file and Markdown-anchor targets without fetching optional evidence."""
     errors = []
-    pattern = r"!?\[[^\]\n]*\]\((?:<([^>]+)>|([^\s)]+))(?:\s+\"[^\"]*\")?\)"
-    for match in re.finditer(pattern, prose(path.read_text())):
-        target = html.unescape(match[1] or match[2])
+    for match in inline_links(prose(path.read_text())):
+        target = html.unescape(match[2].removeprefix("<").removesuffix(">"))
         parts = urlsplit(target)
         if parts.scheme or parts.netloc:
             continue
@@ -58,7 +60,7 @@ def inventory_errors(root: Path) -> list[str]:
     errors = []
     expected = []
     for name in ("exports.map", "io_exports.map", "sicd_exports.map"):
-        path = root / "cmake/processing" / name
+        path = root / "cmake/core" / name
         if not path.is_file():
             errors.append(f"Missing source export map: {path}")
             continue
@@ -80,6 +82,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--links-only", action="store_true")
+    parser.add_argument("--published", action="store_true", help="also check release-facing text")
     args = parser.parse_args()
     root = args.root.resolve()
     paths = [root / "README.md"]
@@ -92,6 +95,29 @@ def main() -> int:
     if any(not path.is_file() for path in paths) or not (root / "docs/README.md").is_file():
         parser.error("Expected an SDK source or installed documentation root")
     errors = [error for path in paths for error in link_errors(path)]
+    if args.published:
+        if args.links_only:
+            published = sorted(root.rglob("*.md"))
+            for path in published:
+                relative = path.relative_to(root).as_posix()
+                if relative == "docs/style-guide.md" or relative.startswith(
+                    ("docs/internal/", "docs/validation/")
+                ):
+                    errors.append(f"{path}: maintainer documentation in installed SDK")
+        else:
+            source_pages = release_pages(root) | {
+                "README.md",
+                "docs/README.md",
+                "examples/README.md",
+            }
+            published = [
+                path for path in paths if path.relative_to(root).as_posix() in source_pages
+            ]
+        errors.extend(
+            f"{path}:{line}: internal reference {value}"
+            for path in published
+            for line, value in publication_errors(path.read_text())
+        )
     if not args.links_only:
         errors += inventory_errors(root)
     for error in errors:

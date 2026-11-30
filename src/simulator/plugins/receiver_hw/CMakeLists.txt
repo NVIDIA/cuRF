@@ -8,7 +8,7 @@
 curf_add_plugin(curf_receiver_hw_plugin VERSION "${CURF_SDK_VERSION}"
   PLUGIN_NAME curf.receiver_hw
   SOURCES "${PROJECT_SOURCE_DIR}/src/simulator/plugins/receiver_hw/plugin_entry.cpp"
-  LINK_LIBRARIES cuRF::core cuRF::contracts cuRF::runtime)
+  LINK_LIBRARIES cuRF::common cuRF::contracts cuRF::runtime)
 target_include_directories(curf_receiver_hw_plugin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(curf_receiver_hw_plugin PRIVATE
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Wno-missing-field-initializers>")
@@ -27,7 +27,7 @@ add_library(cuRF::receiver_hw_core ALIAS curf_receiver_hw_core)
 target_include_directories(curf_receiver_hw_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
   "${PROJECT_SOURCE_DIR}/src/signal/detail")
 target_link_libraries(curf_receiver_hw_core
-  PUBLIC cuRF::core cuRF::contracts cuRF::runtime cuRF::radio cuRF::strict_math
+  PUBLIC cuRF::common cuRF::contracts cuRF::runtime cuRF::radio cuRF::strict_math
          CUDA::cudart CUDA::cufft
   PRIVATE cuRF::internal)
 target_compile_options(curf_receiver_hw_core

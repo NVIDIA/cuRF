@@ -20,6 +20,6 @@ waveform and transform the pulses of a CPI into a range-Doppler map with `PulseC
 
 ## Documentation
 
-- [Plug-in page](../../../../docs/plugins/dsp_pc_rd.md)
-- [Waveforms and processing](../../../../docs/physics/waveforms-and-processing.md)
-- [Contracts](../../../../docs/contracts.md)
+- [Plug-in page](../../../../docs/reference/simulation/plugins/dsp_pc_rd.md)
+- [Waveforms and processing](../../../../docs/explanation/simulation/physics/waveforms-and-processing.md)
+- [Contracts](../../../../docs/reference/simulation/contracts.md)

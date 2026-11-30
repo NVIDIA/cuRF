@@ -7,7 +7,7 @@
 curf_add_plugin(curf_land_clutter_plugin VERSION "${CURF_SDK_VERSION}"
   PLUGIN_NAME curf.land_clutter
   SOURCES plugin_entry.cpp
-  LINK_LIBRARIES cuRF::core cuRF::contracts cuRF::runtime)
+  LINK_LIBRARIES cuRF::common cuRF::contracts cuRF::runtime)
 target_include_directories(curf_land_clutter_plugin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(curf_land_clutter_plugin PRIVATE
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic>")
@@ -27,7 +27,7 @@ add_library(curf_land_clutter_core STATIC
 add_library(cuRF::land_clutter_core ALIAS curf_land_clutter_core)
 target_include_directories(curf_land_clutter_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(curf_land_clutter_core
-  PUBLIC cuRF::land_physics cuRF::core cuRF::contracts cuRF::runtime
+  PUBLIC cuRF::land_physics cuRF::common cuRF::contracts cuRF::runtime
     cuRF::strict_math CUDA::cudart)
 target_compile_options(curf_land_clutter_core
   PRIVATE

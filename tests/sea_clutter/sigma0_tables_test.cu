@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// GPU checks of curf::sea_clutter::Sigma0Tables (docs/physics/sea-clutter.md,
-// "Tables and lookup"):
+// GPU checks of curf::sea_clutter::Sigma0Tables
+// (docs/explanation/simulation/physics/sea-clutter.md, "Tables and lookup"):
 //   match_reference   lookups at off-grid points against the FP64 reference: the physics
 //                     components per polarization, the calibrated sigma0 per polarization (the
 //                     factors P and breaking applied to the physics), the breaking level K and

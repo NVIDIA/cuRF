@@ -3,7 +3,7 @@
 #
 # Test-only plug-in of the diagonal-carrier checks: test.sea_clutter.fixed_carriers emits
 # fixed source-form carriers. It builds only against an installed cuRF SDK, out of tree, like
-# examples/plugins/radar-effects; the physics_pipeline ctest
+# examples/simulation/plugins/radar-effects; the physics_pipeline ctest
 # physics.pipeline.sea_clutter_carriers_plugin builds and installs it.
 cmake_minimum_required(VERSION 3.30)
 project(cuRFSeaClutterTestCarriers LANGUAGES CXX CUDA)

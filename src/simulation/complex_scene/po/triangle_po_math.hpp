@@ -233,10 +233,11 @@ namespace curf::complex_scene {
     }
 
     // The monostatic co-polarized factor in the radar H/V basis
-    // (docs/physics/complex-scene-scattering.md). In the facet basis the scattering matrix is
-    // diag(a, b), with a = reflection_factor(hh) and b = reflection_factor(vv); rotated into
-    // the radar basis, S_HH = a cos^2 psi + b sin^2 psi and S_VV = a sin^2 psi + b cos^2 psi.
-    // The cross term (a - b) cos psi sin psi is not modeled (co-polarized carriers).
+    // (docs/explanation/simulation/physics/complex-scene-scattering.md). In the facet basis the
+    // scattering matrix is diag(a, b), with a = reflection_factor(hh) and b =
+    // reflection_factor(vv); rotated into the radar basis, S_HH = a cos^2 psi + b sin^2 psi and
+    // S_VV = a sin^2 psi + b cos^2 psi. The cross term (a - b) cos psi sin psi is not modeled
+    // (co-polarized carriers).
     CURF_COMPLEX_SCENE_HD inline c128 radar_basis_reflection(const PoSurface& surface,
                                                              Polarization polarization,
                                                              double cosine,

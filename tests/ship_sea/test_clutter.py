@@ -35,7 +35,7 @@ Checks (names are the ctest groups ship_sea.clutter.<group>):
 - diagnostics: off writes nothing; on reports the analytic masked and shadowed counts and
   changes nothing.
 
-Runs land under examples/maritime/ship-sea-sar/data/output/physics/clutter-*, configs and OBJ files
+Runs land under the ship–sea SAR example's data/output/physics/clutter-*, configs and OBJ files
 under .../data/output/clutter/.
 """
 
@@ -64,7 +64,7 @@ import sea_cases as sea_tests  # noqa: E402
 import sea_reference as sea_ref  # noqa: E402
 
 ROOT = curf_pipeline.ROOT
-OUTPUT = Path("examples/maritime/ship-sea-sar/data/output")
+OUTPUT = Path("examples/simulation/scenarios/maritime/ship-sea-sar/data/output")
 CONFIG_DIRECTORY = OUTPUT / "clutter" / "configs"
 MESH_DIRECTORY = OUTPUT / "clutter" / "meshes"
 

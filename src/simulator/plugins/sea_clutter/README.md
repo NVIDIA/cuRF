@@ -5,23 +5,15 @@ SPDX-License-Identifier: Apache-2.0
 
 # sea_clutter
 
-This directory contains the sea-clutter scattering mechanism `curf.sea_clutter.ocean`. It
-samples a bound sea on a grid of patches and returns Bragg, specular and breaking-wave carriers
-for each transmission. It builds the plug-in `curf_sea_clutter_plugin`
-(`<install-prefix>/lib/curf/plugins/libcurf_sea_clutter_plugin.so`, plug-in name
-`curf.sea_clutter`) and the static libraries `curf_sea_clutter_physics` and
-`curf_sea_clutter_mechanism`.
+This directory builds `curf_sea_clutter_plugin` and its runtime mechanism. Callable sea-clutter physics builds under `src/simulation/sea_clutter/`.
 
 ## Layout
 
-- `plugin_entry.cpp`: plug-in registration.
-- `mechanism/`: the mechanism, its schema and the patch kernels.
-- `physics/`: sigma0 tables and the empirical and Bragg models.
-- `hulls/`: ship-hull masks and kernels.
+Local `plugin_entry.cpp` and `mechanism/` contain the runtime adapters. Numerical kernels, empirical and Bragg tables, and hull masks live in [callable sea-clutter physics](../../../simulation/sea_clutter).
 
 ## Documentation
 
-- [Plug-in page](../../../../docs/plugins/sea_clutter.md)
-- [Sea clutter](../../../../docs/physics/sea-clutter.md)
-- [Ocean surface](../../../../docs/physics/ocean-surface.md)
-- [Wake](../../../../docs/physics/wake.md)
+- [Plug-in page](../../../../docs/reference/simulation/plugins/sea_clutter.md)
+- [Sea clutter](../../../../docs/explanation/simulation/physics/sea-clutter.md)
+- [Ocean surface](../../../../docs/explanation/simulation/physics/ocean-surface.md)
+- [Wake](../../../../docs/explanation/simulation/physics/wake.md)

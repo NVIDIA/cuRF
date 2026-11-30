@@ -13,11 +13,10 @@ is not installed.
 
 ## Layout
 
-- `include/curf/land_physics/`: headers of the shared tables and laws.
+- [`include/curf/simulation/land/`](../../../include/curf/simulation/land) at repository root: headers of the shared tables and laws.
 - `src/`: `bands.cpp`, `terrain_presets.cpp`, `reflectivity.cpp`, `internal_motion.cpp`.
 
 ## Documentation
 
-- [Library page](../../../docs/plugins/land_physics.md)
-- [Land clutter](../../../docs/physics/land-clutter.md)
-- [Terrain](../../../docs/physics/terrain.md)
+- [Land clutter](../../../docs/explanation/simulation/physics/land-clutter.md)
+- [Terrain](../../../docs/explanation/simulation/physics/terrain.md)

@@ -9,7 +9,8 @@
  * counts the patches (the declared capacity); at prepare it builds the device patches in
  * storage from the executor's setup pool (so they count against the device budget and the
  * memory plan); per block it writes one scalar carrier per patch and source TX row on the
- * GPU. See docs/physics/land-clutter.md and docs/plugins/land_clutter.md.
+ * GPU. See docs/explanation/simulation/physics/land-clutter.md and
+ * docs/reference/simulation/plugins/land_clutter.md.
  */
 #pragma once
 

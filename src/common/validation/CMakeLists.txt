@@ -14,7 +14,7 @@ target_compile_definitions(curf_validation PRIVATE CURF_VALIDATION_BUILD)
 target_include_directories(curf_validation PUBLIC
   "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
-target_link_libraries(curf_validation PUBLIC cuRF::core)
+target_link_libraries(curf_validation PUBLIC cuRF::common)
 target_compile_options(curf_validation PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS curf_validation EXPORT cuRFTargets
   LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"

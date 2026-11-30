@@ -16,10 +16,10 @@ set_tests_properties(physics.pipeline.install PROPERTIES FIXTURES_SETUP physics_
 cmake_path(GET CMAKE_BINARY_DIR FILENAME _curf_build_name)
 string(REPLACE ";" ":" _curf_dependency_path "${CMAKE_PREFIX_PATH}")
 set(_radar_effects_work
-  "${_curf_repository_root}/examples/plugins/radar-effects/data/output/ctest-${_curf_build_name}")
+  "${_curf_repository_root}/examples/simulation/plugins/radar-effects/data/output/ctest-${_curf_build_name}")
 add_test(NAME physics.pipeline.radar_effects_plugin
   COMMAND "${CMAKE_COMMAND}" "-DSDK=${CMAKE_INSTALL_PREFIX}"
-    "-DSOURCE=${_curf_repository_root}/examples/plugins/radar-effects"
+    "-DSOURCE=${_curf_repository_root}/examples/simulation/plugins/radar-effects"
     "-DWORK=${_radar_effects_work}" "-DPREFIX_PATH=${_curf_dependency_path}"
     "-DPLUGIN_FILE=libradar_effects_plugin.so"
     "-DCXX=${CMAKE_CXX_COMPILER}" "-DCUDA_HOST=${CMAKE_CXX_COMPILER}"
@@ -52,11 +52,11 @@ set_tests_properties(physics.pipeline.receiver physics.pipeline.antenna_loss
   FIXTURES_REQUIRED "physics_sdk;radar_effects_plugin")
 
 # Native FMCW DDM capture and replay through the standalone processing API.
-if(TARGET cuRF::processing)
-  set(_ddm_example "${_curf_repository_root}/examples/fmcw-radar/ddm-mimo")
+if(TARGET cuRF::core)
+  set(_ddm_example "${_curf_repository_root}/examples/simulation-to-processing/ddm-mimo")
   add_executable(curf_ddm_replay "${_ddm_example}/replay.cpp")
   target_compile_features(curf_ddm_replay PRIVATE cxx_std_20)
-  target_link_libraries(curf_ddm_replay PRIVATE cuRF::processing CUDA::cudart)
+  target_link_libraries(curf_ddm_replay PRIVATE cuRF::core CUDA::cudart)
   add_test(NAME physics.pipeline.fmcw_ddm
     COMMAND ${Python3_EXECUTABLE} "${_ddm_example}/demo.py"
       --sdk "${CMAKE_INSTALL_PREFIX}" --replay "$<TARGET_FILE:curf_ddm_replay>" --triangle)

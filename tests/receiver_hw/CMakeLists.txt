@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# Receiver hardware effects (src/simulator/plugins/receiver_hw; docs/physics/receiver-hardware.md)
+# Receiver hardware effects (src/simulator/plugins/receiver_hw; docs/explanation/simulation/physics/receiver-hardware.md)
 # against FP64 host references. Each receiver_hw.<check> is one GPU check of
 # curf_receiver_hw_test. physics.pipeline.receiver_hw runs scenarios through the installed SDK
 # (examples/common/pipeline/curf_pipeline.py).

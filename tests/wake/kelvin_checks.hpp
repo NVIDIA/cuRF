@@ -66,7 +66,7 @@ namespace wake_kelvin_checks {
     return ship;
   }
 
-  // The tug (examples/maritime/assets/boat), the hull of the real-hull checks.
+  // The tug (examples/simulation/assets/boat), the hull of the real-hull checks.
   inline constexpr double kTugLength_m = 24.36;  // on the waterline
   inline std::string asset_path() { return asset_dir + "/boat.obj"; }
 

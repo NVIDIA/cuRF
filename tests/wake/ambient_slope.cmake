@@ -39,7 +39,7 @@ endforeach()
 # wake plug-in against the bare sea twin.
 add_executable(curf_wake_ambient_slope_clutter_test ambient_slope_clutter_test.cu)
 target_link_libraries(curf_wake_ambient_slope_clutter_test PRIVATE
-  curf_sea_clutter_mechanism curf_sea_clutter_physics cuRF::runtime cuRF::core cuRF::internal)
+  curf_sea_clutter_mechanism curf_sea_clutter_physics cuRF::runtime cuRF::common cuRF::internal)
 target_include_directories(curf_wake_ambient_slope_clutter_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../sea_clutter")
 set_target_properties(curf_wake_ambient_slope_clutter_test PROPERTIES

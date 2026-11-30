@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// wake.film checks of the fade horizons and the foam (docs/physics/wake.md):
+// wake.film checks of the fade horizons and the foam (docs/explanation/simulation/physics/wake.md):
 // - fade_horizon: T_D against the wake study's values and the film horizon;
 // - foam: the foam-lifetime rule, foam length, the capped foam lifetime, a stopped ship and two
 //   passes;

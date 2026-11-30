@@ -8,7 +8,7 @@
 #   dlopen), any
 #   plug-in library and any other cuRF shared library: the content is linked in statically;
 # - present: the SDK libraries the Simulator is documented to need (libcurf_simulation,
-#   _runtime, _radio, _contracts, _taper, _core, and _config, which cuRF::simulator links
+#   _runtime, _radio, _contracts, _taper, _common, and _config, which cuRF::simulator links
 #   publicly and the linked wake model calls to validate its params), the CUDA runtime and
 #   cuFFT.
 # The toolchain's own libraries (C, C++, math, the dynamic loader) are not checked.
@@ -27,7 +27,7 @@ foreach(entry IN LISTS entries)
   list(APPEND needed "${name}")
 endforeach()
 set(sdk libcurf_simulation libcurf_runtime libcurf_radio libcurf_contracts
-  libcurf_taper libcurf_core libcurf_config)
+  libcurf_taper libcurf_common libcurf_config)
 foreach(name IN LISTS needed)
   if(name MATCHES "^libcuda$" OR name MATCHES "^libnvoptix")
     message(FATAL_ERROR "${LIBRARY} needs ${name}, which it must reach without a NEEDED entry")

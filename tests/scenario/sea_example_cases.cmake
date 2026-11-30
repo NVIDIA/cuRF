@@ -8,7 +8,7 @@
 # against the working directory, the repository root (nothing writes there: the tests only
 # expand the scenarios and drop the writers).
 # Inputs: PYTHON, RUNNER (curf-run), ROOT (repository root), WORK (output directory).
-set(example "${ROOT}/examples/maritime/sea-clutter-sar")
+set(example "${ROOT}/examples/simulation/scenarios/maritime/sea-clutter-sar")
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 foreach(name IN ITEMS x-ss3-upwind-vv-32m x-ss3-upwind-vv)

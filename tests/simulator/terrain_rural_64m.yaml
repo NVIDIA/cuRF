@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
-# The rural-scene SAR example (examples/synthetic-aperture-radar/rural-scene-sar) at test size:
+# The rural-scene SAR example (examples/simulation/scenarios/sar/rural-scene) at test size:
 # case flat-x-vv-45 (flat farmland, X VV, 45 deg, 1 m) with a 64 m clutter region on a 128 m
 # surface, terrain only. The test simulator.terrain.example runs it through the example harness
 # and through curf::Simulator, byte for byte.
@@ -9,10 +9,10 @@
 # Derived with the example's own scripts/sar_case.py, from the repository root, in Python:
 #
 #   import sys, yaml
-#   sys.path.insert(0, "examples/synthetic-aperture-radar/rural-scene-sar/scripts")
+#   sys.path.insert(0, "examples/simulation/scenarios/sar/rural-scene/scripts")
 #   import sar_case
 #   case, common = sar_case.settings_of(
-#       "examples/synthetic-aperture-radar/rural-scene-sar/config/flat-x-vv-45.yaml", region_m=64.0)
+#       "examples/simulation/scenarios/sar/rural-scene/config/flat-x-vv-45.yaml", region_m=64.0)
 #   common["terrain"]["origin_m"] = [-64.0, -64.0]
 #   common["terrain"]["extent_m"] = [128.0, 128.0]
 #   common["image"]["margin_m"] = 16.0   # the default 50 m leaves no image of a 64 m region

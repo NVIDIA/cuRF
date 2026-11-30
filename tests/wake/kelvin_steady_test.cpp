@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// wake.kelvin checks of the steady Kelvin field (docs/physics/wake.md): the Kelvin
-// geometry, the cusp angle of a point-like hull, the upstream field, the wave resistance and the
-// discretization, the band-limit diagnostic f_drop, and the steady cuts against the generated
+// wake.kelvin checks of the steady Kelvin field (docs/explanation/simulation/physics/wake.md): the
+// Kelvin geometry, the cusp angle of a point-like hull, the upstream field, the wave resistance and
+// the discretization, the band-limit diagnostic f_drop, and the steady cuts against the generated
 // reference data with the unsteady field converging to the steady one.
 
 #include <algorithm>

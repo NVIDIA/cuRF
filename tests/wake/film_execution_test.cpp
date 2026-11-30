@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// wake.film checks of evaluation (docs/physics/wake.md):
+// wake.film checks of evaluation (docs/explanation/simulation/physics/wake.md):
 // - determinism, capture: bitwise across calls, chunks, orders and repeats; no host step under
 //   graph capture;
 // - edges: zeros, switches, band limit, pass-through, run span, NaN rows, ranges, grid(),

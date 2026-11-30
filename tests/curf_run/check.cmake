@@ -17,10 +17,10 @@ endforeach()
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
-set(sar_td "examples/synthetic-aperture-radar/spotlight-sar/config/sar-td-scenario.yaml")
-set(pd "examples/pulse-doppler-radar/simulate-data/config/pd.yaml")
-set(pd_array "examples/pulse-doppler-radar/simulate-data/config/pd-array.yaml")
-set(pd_scenario "examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml")
+set(sar_td "examples/simulation/scenarios/sar/spotlight/config/sar-td-scenario.yaml")
+set(pd "examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml")
+set(pd_array "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-array.yaml")
+set(pd_scenario "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml")
 
 # Runs the command from ROOT and requires `expected_code`.
 function(run_checked expected_code)
@@ -72,7 +72,7 @@ elseif(CASE STREQUAL "memory_plan_unknown_key")
   require_text("${last_stderr}" "$.execution.memory_plan.halo_transmissions")
 elseif(CASE STREQUAL "unplanned_persistent")
   # A model that needs planned persistent memory names itself and the missing key.
-  file(READ "${ROOT}/examples/fmcw-radar/plugin-point-target/pipeline-rdm.yaml" config)
+  file(READ "${ROOT}/examples/simulation/scenarios/fmcw/point-target/pipeline-rdm.yaml" config)
   string(REGEX REPLACE "\n  memory_plan:\n(    [^\n]*\n)*" "\n" config "${config}")
   string(REPLACE "/REPLACE_WITH_FRESH_OUTPUT_PATH" "${WORK}/out" config "${config}")
   file(WRITE "${WORK}/unplanned.yaml" "${config}")
@@ -202,7 +202,7 @@ elseif(CASE STREQUAL "validate_configure")
   endif()
 elseif(CASE STREQUAL "validate_custom_cfar")
   # The example CFAR stage refuses a false-alarm probability outside (0, 1).
-  set(example "examples/plugins/custom-cfar/config")
+  set(example "examples/simulation/plugins/custom-cfar/config")
   cmake_path(NORMAL_PATH EXAMPLE_PLUGINS)
   run_checked(2 "${runner}" "${example}/swap.yaml" --validate ${plugins}
     --plugin "${EXAMPLE_PLUGINS}/libcustom_cfar_plugin.so" --set stages.cfar.params.fa_prob=1.5)

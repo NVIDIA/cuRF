@@ -11,7 +11,7 @@ add_library(curf_ocean_surface_model STATIC ${_ocean_surface_plugin_sources})
 add_library(cuRF::ocean_surface_model ALIAS curf_ocean_surface_model)
 target_include_directories(curf_ocean_surface_model PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(curf_ocean_surface_model
-  PUBLIC cuRF::core cuRF::contracts cuRF::runtime cuRF::ocean_surface_core CUDA::cudart)
+  PUBLIC cuRF::common cuRF::contracts cuRF::runtime cuRF::ocean_surface_core CUDA::cudart)
 # Arithmetic flags copied from src/common/strict_math/CMakeLists.txt: no contraction or FTZ, so
 # the GPU and host evaluations round alike.
 # Designated schema initializers leave the other ParamSchema members zero.
@@ -26,7 +26,7 @@ set_target_properties(curf_ocean_surface_model PROPERTIES
 curf_add_plugin(curf_ocean_surface_plugin VERSION "${CURF_SDK_VERSION}"
   PLUGIN_NAME curf.ocean_surface
   SOURCES "${PROJECT_SOURCE_DIR}/src/simulator/plugins/ocean_surface/plugin_entry.cpp"
-  LINK_LIBRARIES cuRF::core cuRF::contracts cuRF::runtime)
+  LINK_LIBRARIES cuRF::common cuRF::contracts cuRF::runtime)
 target_include_directories(curf_ocean_surface_plugin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(curf_ocean_surface_plugin PRIVATE
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Wno-missing-field-initializers>"

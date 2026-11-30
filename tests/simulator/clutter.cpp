@@ -9,9 +9,9 @@
  *
  * Each check is one CTest (simulator.clutter.<check>), selected by its name on the command line:
  * - clutter.example_surveillance, clutter.example_airborne, clutter.example_fmcw:
- *   examples/pulse-doppler-radar/ground-clutter/{surveillance-pd, airborne-pd}.yaml and
- *   examples/fmcw-radar/ground-clutter/fmcw-ground-clutter.yaml expanded and reduced to their
- *   simulation stages (example.hpp) against the Simulator configured for the same case: the
+ *   examples/simulation/scenarios/land-clutter/pulse-doppler/{surveillance-pd, airborne-pd}.yaml
+ * and examples/simulation/scenarios/land-clutter/fmcw/fmcw-ground-clutter.yaml expanded and reduced
+ * to their simulation stages (example.hpp) against the Simulator configured for the same case: the
  *   platform on one knot per transmit time (fills included) and the FMCW example's targets on
  *   one knot per ramp start, each at the scenario's linear position with its velocity, and the
  *   examples' device budget. The Simulator's scatter stage binds [points, clutter] where the
@@ -73,10 +73,11 @@ namespace {
   using Pair = std::array<double, 2>;
 
   constexpr const char* kSurveillance =
-      "examples/pulse-doppler-radar/ground-clutter/surveillance-pd.yaml";
-  constexpr const char* kAirborne = "examples/pulse-doppler-radar/ground-clutter/airborne-pd.yaml";
+      "examples/simulation/scenarios/land-clutter/pulse-doppler/surveillance-pd.yaml";
+  constexpr const char* kAirborne =
+      "examples/simulation/scenarios/land-clutter/pulse-doppler/airborne-pd.yaml";
   constexpr const char* kFmcwExample =
-      "examples/fmcw-radar/ground-clutter/fmcw-ground-clutter.yaml";
+      "examples/simulation/scenarios/land-clutter/fmcw/fmcw-ground-clutter.yaml";
   constexpr std::int64_t kBudget = 2147483648;  // the examples' device budget
 
   // A platform on a straight line: one knot at each time `first_s + k / rate` after
@@ -168,7 +169,7 @@ namespace {
   // ------------------------------------------------------------------------------------------
   // The examples as typed configurations.
 
-  // examples/pulse-doppler-radar/ground-clutter/surveillance-pd.yaml.
+  // examples/simulation/scenarios/land-clutter/pulse-doppler/surveillance-pd.yaml.
   struct Surveillance {
     Line platform{Epoch{kEpoch}, {0.0, 0.0, 20.0}, {0.0, 0.0, 0.0}, 0.0, 500.0, 128};
     std::vector<sim::Platform> platforms;
@@ -211,8 +212,8 @@ namespace {
     }
   };
 
-  // examples/pulse-doppler-radar/ground-clutter/airborne-pd.yaml: the platform on knots at
-  // k / PRF for k = -2 to 63 (the two fill pulses first).
+  // examples/simulation/scenarios/land-clutter/pulse-doppler/airborne-pd.yaml: the platform on
+  // knots at k / PRF for k = -2 to 63 (the two fill pulses first).
   struct Airborne {
     Line platform{Epoch{kEpoch},
                   {0.0, 0.0, 3000.0},
@@ -284,8 +285,8 @@ namespace {
     }
   };
 
-  // examples/fmcw-radar/ground-clutter/fmcw-ground-clutter.yaml: the platform and the targets on
-  // one knot per ramp start.
+  // examples/simulation/scenarios/land-clutter/fmcw/fmcw-ground-clutter.yaml: the platform and the
+  // targets on one knot per ramp start.
   const TargetRow kFmcwTargets[] = {
       {1, {15.0, 0.0, 0.5}, {5.0, 0.0, 0.0}, 10.0, sim::Fluctuation::swerling_0},
       {2, {25.0, 4.0, 0.5}, {1.5, 0.0, 0.0}, 1.0, sim::Fluctuation::swerling_0},

@@ -14,11 +14,10 @@ bins, a range-Doppler map and a single combined-power map for detection, with `F
 
 ## Layout
 
-- `src/`: the stages (`stage_fmcw.cpp`) and their kernels (`stage_kernels.cu`).
-- `plugin_entry.cpp`: the plug-in entry point.
+Local `plugin_entry.cpp` and `src/stage_fmcw.cpp` register and run the stages. Shared numerical kernels live in [src/signal/fmcw](../../../signal/fmcw).
 
 ## Documentation
 
-- [Plug-in page](../../../../docs/plugins/dsp_fmcw_fft.md)
-- [Waveforms and processing](../../../../docs/physics/waveforms-and-processing.md)
-- [Contracts](../../../../docs/contracts.md)
+- [Plug-in page](../../../../docs/reference/simulation/plugins/dsp_fmcw_fft.md)
+- [Waveforms and processing](../../../../docs/explanation/simulation/physics/waveforms-and-processing.md)
+- [Contracts](../../../../docs/reference/simulation/contracts.md)

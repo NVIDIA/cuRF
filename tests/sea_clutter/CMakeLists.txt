@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# Tests of the sea-clutter plug-in (docs/physics/sea-clutter.md).
+# Tests of the sea-clutter plug-in (docs/explanation/simulation/physics/sea-clutter.md).
 # The closed-form projections of diagonal carriers (host). The pipeline check itself is
 # physics.pipeline.diagonal_carriers, with the test-only mechanism in carrier_plugin/ built out of
 # tree against the installed SDK by the physics_pipeline tests.

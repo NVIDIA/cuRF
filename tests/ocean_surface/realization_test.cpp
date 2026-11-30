@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Host checks of initial_spectrum (docs/physics/ocean-surface.md): band membership and the
-// zero bins, determinism, bit-identical shared bins across N, draws keyed only by
-// (seed, tile_index, i, j) and consistent with the documented Philox words, and the statistics
+// Host checks of initial_spectrum (docs/explanation/simulation/physics/ocean-surface.md): band
+// membership and the zero bins, determinism, bit-identical shared bins across N, draws keyed only
+// by (seed, tile_index, i, j) and consistent with the documented Philox words, and the statistics
 // of the draws: E|h0|^2 = Phi dk^2 / 2 in every |k| shell and direction, Gaussian xi1 and xi2.
 // The first argument names the check; ctest registers each as ocean_surface.realization.<check>.
 

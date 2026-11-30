@@ -28,7 +28,7 @@ Checks (names are the ctest groups ship_sea.terrain.<group>):
 - placement: soil at 37.5 m with the wall posed by curf.terrain.placement.
 The diagnostics are asserted on every terrain run.
 
-Runs land under examples/maritime/ship-sea-sar/data/output/physics/terrain-*, configs under
+Runs land under the ship–sea SAR example's data/output/physics/terrain-*, configs under
 .../data/output/terrain/configs and the crafted layers under .../data/output/terrain/layers.
 """
 

@@ -5,7 +5,7 @@
  * @brief ocean_dump: evaluates the sea on a raster at a list of times and writes each field
  * as raw little-endian float32 files plus one meta.json with the resolved parameters, the
  * cascade plan, per-frame statistics and timings. The rendering scripts in
- * examples/maritime/ocean-surface-cpp/scripts read these dumps.
+ * examples/simulation/tools/ocean-surface/scripts read these dumps.
  */
 
 #include <cuda_runtime_api.h>

@@ -20,7 +20,7 @@ add_library(cuRF::sea_clutter_mechanism ALIAS curf_sea_clutter_mechanism)
 target_include_directories(curf_sea_clutter_mechanism PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 # The trace library is public: hull_masks.hpp, which the plug-in includes, names its header.
 target_link_libraries(curf_sea_clutter_mechanism
-  PUBLIC curf_sea_clutter_physics cuRF::core cuRF::contracts cuRF::runtime CUDA::cudart
+  PUBLIC curf_sea_clutter_physics cuRF::common cuRF::contracts cuRF::runtime CUDA::cudart
          cuRF::complex_scene_trace)
 target_compile_options(curf_sea_clutter_mechanism PRIVATE
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Wno-missing-field-initializers>")
@@ -35,7 +35,7 @@ set_target_properties(curf_sea_clutter_mechanism PROPERTIES
 curf_add_plugin(curf_sea_clutter_plugin VERSION "${CURF_SDK_VERSION}"
   PLUGIN_NAME curf.sea_clutter
   SOURCES "${PROJECT_SOURCE_DIR}/src/simulator/plugins/sea_clutter/plugin_entry.cpp"
-  LINK_LIBRARIES cuRF::core cuRF::contracts cuRF::runtime)
+  LINK_LIBRARIES cuRF::common cuRF::contracts cuRF::runtime)
 target_include_directories(curf_sea_clutter_plugin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(curf_sea_clutter_plugin PRIVATE
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Wno-missing-field-initializers>")

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Checks of curf.wake.vessels: the film, bubble and foam fields on the GPU
-// (docs/physics/wake.md), made by the built plug-in's registered factory over
-// curf.ocean_surface.sea, Kelvin off. The checks are grouped by behavior under test:
+// (docs/explanation/simulation/physics/wake.md), made by the built plug-in's registered factory
+// over curf.ocean_surface.sea, Kelvin off. The checks are grouped by behavior under test:
 // configuration and refusals (film_configuration_test.cpp), closed forms
 // (film_closed_forms_test.cpp), transport and superposition (film_transport_test.cpp), fade
 // horizons and foam (film_horizons_test.cpp), and determinism, capture and edge cases

@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Checks of the global Kelvin amplitude calibration of curf.wake.vessels through the built
-// plug-ins (docs/physics/wake.md): the field's exact linearity in the per-vessel
-// kelvin_amplitude_scale and its default, the override's schema, the mesh block coefficient and
-// the full-hull warning. The base sea is CalmSea (kelvin_support.hpp), so the wake's output minus
-// the calm values is the Kelvin field alone. Expected values come from closed forms (prism and
-// Wigley mesh volumes), from IEEE arithmetic (power-of-two scaling is exact) and from the
-// documented calibration (0.407 and the full-hull warning rule); never from the wake plug-in.
-// Usage:
+// plug-ins (docs/explanation/simulation/physics/wake.md): the field's exact linearity in the
+// per-vessel kelvin_amplitude_scale and its default, the override's schema, the mesh block
+// coefficient and the full-hull warning. The base sea is CalmSea (kelvin_support.hpp), so the
+// wake's output minus the calm values is the Kelvin field alone. Expected values come from closed
+// forms (prism and Wigley mesh volumes), from IEEE arithmetic (power-of-two scaling is exact) and
+// from the documented calibration (0.407 and the full-hull warning rule); never from the wake
+// plug-in. Usage:
 //   curf_wake_calibration_test <check> <ocean_surface plug-in> <wake plug-in> <asset dir>
 // Exit codes: 0 pass, 1 fail, 2 usage.
 

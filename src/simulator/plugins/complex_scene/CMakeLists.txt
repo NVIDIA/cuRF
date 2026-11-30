@@ -23,7 +23,7 @@ add_library(cuRF::complex_scene_models ALIAS curf_complex_scene_models)
 target_include_directories(curf_complex_scene_models PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
   "${PROJECT_SOURCE_DIR}/src/simulation/complex_scene")
 target_link_libraries(curf_complex_scene_models
-  PUBLIC cuRF::core cuRF::contracts cuRF::runtime cuRF::complex_scene_core
+  PUBLIC cuRF::common cuRF::contracts cuRF::runtime cuRF::complex_scene_core
          cuRF::internal)
 # Arithmetic flags copied from src/common/strict_math/CMakeLists.txt: carriers must
 # round exactly as the point scatter path does, so no contraction or FTZ.
@@ -39,7 +39,7 @@ set_target_properties(curf_complex_scene_models PROPERTIES
 curf_add_plugin(curf_complex_scene_plugin VERSION "${CURF_SDK_VERSION}"
   PLUGIN_NAME curf.complex_scene
   SOURCES plugin_entry.cpp
-  LINK_LIBRARIES cuRF::core cuRF::contracts cuRF::runtime)
+  LINK_LIBRARIES cuRF::common cuRF::contracts cuRF::runtime)
 target_include_directories(curf_complex_scene_plugin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(curf_complex_scene_plugin PRIVATE
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Wno-missing-field-initializers>"

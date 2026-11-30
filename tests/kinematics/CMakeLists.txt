@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Motion-law checks: the header-only laws behind the kinematics models, against
 # closed forms, finite differences and the body-axis sign conventions. The laws are
-# described in docs/physics/ship-motion-and-ship-sea.md. Host only.
+# described in docs/explanation/simulation/physics/ship-motion-and-ship-sea.md. Host only.
 
 add_executable(curf_kinematics_motion_laws_test motion_laws_test.cpp)
 target_include_directories(curf_kinematics_motion_laws_test PRIVATE

@@ -1,4 +1,11 @@
+<!--
+SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Manual CPHD qualification
+
+See [CPHD format profile](../../docs/reference/core/cphd.md).
 
 Run these tools against an explicitly supplied local product. They never download data and are
 not library APIs or installed SDK dependencies. Use a Python environment with the qualification-only
@@ -9,7 +16,7 @@ MatX headers and XML development headers.
 
 From the repository root, supply matching built or installed I/O/processing libraries and the
 generated contract header. Keep the input immutable throughout the run. The processing library
-libcurf_processing.so must be beside libcurf_cphd.so. Both fingerprints are checked before ctypes layouts
+libcurf_core.so must be beside libcurf_cphd.so. Both fingerprints are checked before ctypes layouts
 are used.
 
 ```bash

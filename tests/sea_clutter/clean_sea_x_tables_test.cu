@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// GPU checks of X-band breaking calibrated at C band (docs/physics/sea-clutter.md,
-// "Calibration to the empirical mean"):
+// GPU checks of X-band breaking calibrated at C band
+// (docs/explanation/simulation/physics/sea-clutter.md, "Calibration to the empirical mean"):
 //   x_nodes           the X tables against the FP64 reference (Calibration::carried_node):
 //                     K = C's K (reference and the device's own C build), node factors and flags,
 //                     one factor pair per node for HH and VV (the Bragg ratio), the carried

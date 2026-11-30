@@ -3,62 +3,55 @@ SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All 
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# cuRF C++ SDK
+# cuRF
 
-cuRF 0.1.0 is a C++20/CUDA radar simulation and processing SDK. The SDK ABI major
-is 1, and the plug-in manifest ABI major is 2. A scenario or pipeline file is composed into a chain of stages
-and models, loaded from plug-ins, and run on the GPU by the `curf-run` command. Pulse-Doppler
-(PD), FMCW and SAR scenarios run through the same stages. The build requires CMake 3.30 or newer,
-GCC 13, CUDA Toolkit 13, MatX 1.1.0 and CCCL 3.3.4.
+cuRF is a CUDA library and simulator for radar signal processing and data generation.
 
-## Layout
+- **Core SDK** provides GPU-accelerated radar operations on application-owned data,
+  including pulse compression, range–Doppler processing, beamforming, detection, and SAR
+  imaging. Use the checked C11/DLPack API or its C++20 wrappers.
+- **Simulation** provides callable physics for radar scenes, waveforms, and returns. Run a scenario with
+  `curf-run`, embed the C++20 simulator, or extend the runtime with plug-ins. The
+  simulator calls Core SDK operations internally where it uses the same algorithms.
 
-- `include/curf/`: installed headers for coordinates, signal, I/O, simulation, and optional simulator interfaces; shared infrastructure remains under `core/` and `sdk/`.
-- `src/common/`: storage, streams, status, RNG, SDK metadata and validation infrastructure.
-- `src/coordinates/`: phase/time calculations and coordinate relationships.
-- `src/signal/`: DSP, tapers, FMCW packing/combining, and SAR image/transform math.
-- `src/io/`: record serialization and directory/raw/product writers.
-- `src/simulation/`: scenes, motion, waveform/antenna/propagation calculations, synthesis, receiver effects, land/sea/terrain/wake and mesh physics.
-- `src/simulator/{config,scenario,runtime,plugins}/`: optional configuration, scenario expansion, execution, registration and stage/model adapters.
-- `tools/curf_run/`: the thin `curf-run` command, built directly.
-- `cmake/`: toolchain checks, package exports and `curf_add_plugin`.
-- `tests/`: unit and integration checks ([testing guide](tests/README.md)).
-- `examples/`: scenarios, pipelines and external plug-ins ([examples guide](docs/examples.md)).
-- `container/`: development image and helper ([container guide](container/README.md)).
-- `skills/`: skills for coding agents that work with the simulator, installed under `share/curf/skills/` ([skills index](skills/README.md)).
-- `docs/`: [callable architecture](docs/architecture/native-domains.md), API, simulator and physics documentation.
+## Build and start
 
-Callable libraries build with `-DCURF_BUILD_SIMULATOR=OFF -DCURF_BUILD_TESTS=OFF`.
-The bounded C11/DLPack SAR and CPHD additions are described in [callable SAR](docs/processing/sar.md).
-The [processing guide](docs/processing/README.md) maps the checked APIs and their
-numerical contracts. The [bounded SAR source profile](docs/processing/source-release.md)
-describes the build inputs, supported workloads, and qualification limits.
+Build on Linux with CUDA Toolkit 13.x, GCC 13, CMake 3.30 or newer, and a supported
+NVIDIA GPU. The [development container](docs/how-to/install/use-the-container.md)
+provides the pinned source dependencies. Every source build requires MatX 1.1.0
+(64-bit indices and `MATX_DISABLE_CUB_CACHE=ON`), CCCL 3.3.4, and spdlog,
+including with Simulation disabled. CMake consumers of an installed
+`cuRF::core`-only SDK need the CUDA Toolkit.
 
-## Documentation
+Build Simulation with `CURF_BUILD_SIMULATOR=ON` (the default). Set the option to `OFF`
+for a build without the simulator runtime, CLI, and plug-ins. The callable simulation
+libraries still build in that configuration. Use a separate build directory for each
+configuration. The [build and install guide](docs/how-to/install/build-and-install.md)
+covers both, including dependencies and GPU architecture selection.
 
-- [Documentation index](docs/README.md)
-- [Getting started](docs/getting-started.md): build, install and run one scenario.
-- [Architecture](docs/architecture.md)
-- [Conventions](docs/conventions.md)
-- [Scenario and pipeline reference](docs/scenario-reference.md)
-- [Command-line reference](docs/cli-reference.md)
-- [Plug-in packaging](docs/extending/plugin-packaging.md)
+- **Process data** with [your first GPU buffer](docs/how-to/core/pass-your-own-data.md).
+- **Simulate a collection** with [your first scenario](docs/tutorials/simulation/first-scenario.md).
 
-## Build and test
+Browse the [documentation](docs/index.md) for tutorials, how-to guides, reference,
+and explanations, or see the [component architecture](docs/explanation/components.md)
+for the repository layout and build boundaries.
 
-In the development container (see [container/README.md](container/README.md)):
+## Repository guides
 
-```bash
-cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_PREFIX_PATH=/opt/curf/deps -DCMAKE_INSTALL_PREFIX="$PWD/build/install" \
-  -DCURF_CUDA_ARCHITECTURES=90
-cmake --build build/dev
-cmake --install build/dev
-ctest --test-dir build/dev -R '^core\.' --output-on-failure
-```
+- [Examples](examples/README.md)
+- [Development container](container/README.md)
+- [Testing](tests/README.md)
+- [Contributing](CONTRIBUTING.md)
 
-Set `CURF_CUDA_ARCHITECTURES` to the GPU you run on. [Getting started](docs/getting-started.md)
-covers a build outside the container and the first scenario run.
+## Related projects
+
+Interested in 5G/6G/RAN/Telecommunications simulation? Check out [Aerial Omniverse Digital Twin](https://github.com/NVIDIA/aerial-omniverse-digital-twin).
+
+Looking for GPU-accelerated 5G RAN software? Check out [Aerial CUDA-Accelerated RAN](https://github.com/NVIDIA/aerial-cuda-accelerated-ran).
+
+Need open-source, GPU-accelerated link-level simulation of wireless systems? Check out [Sionna](https://github.com/NVlabs/sionna).
+
+Building real-time GPU signal processing for 5G/6G RAN? Check out [Aerial Framework](https://github.com/NVIDIA/aerial-framework).
 
 ## License
 
@@ -78,4 +71,4 @@ Additional license disclosures:
 - The SARkit CPHD test fixture is distributed under the MIT License; see
   [the SARkit fixture license](tests/processing/fixtures/cphd/LICENSE.txt).
 - The ship-wake reference imagery retains CC BY 4.0 attribution and modification
-  records in [its source inventory](examples/maritime/wake-sar/reference_imagery/sources.json).
+  records in [its source inventory](examples/simulation/scenarios/maritime/wake-sar/study/reference_imagery/sources.json).

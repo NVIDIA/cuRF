@@ -1052,9 +1052,9 @@ namespace curf::scene::detail {
         kPolarizationHTag = enum_schema(kPolarizationKinds, 1, "Horizontal unit Jones vector."),
         kPolarizationVTag = enum_schema(kPolarizationKinds + 1, 1, "Vertical unit Jones vector."),
         kPolarizationRhcTag =
-            enum_schema(kPolarizationKinds + 2, 1, "Right circular: [H+jV]/sqrt(2)."),
+            enum_schema(kPolarizationKinds + 2, 1, "Right circular (IEEE): [H-jV]/sqrt(2)."),
         kPolarizationLhcTag =
-            enum_schema(kPolarizationKinds + 3, 1, "Left circular: [H-jV]/sqrt(2)."),
+            enum_schema(kPolarizationKinds + 3, 1, "Left circular (IEEE): [H+jV]/sqrt(2)."),
         kPolarizationSlantTag =
             enum_schema(kPolarizationKinds + 4, 1, "Linear slant: cos(angle) H + sin(angle) V."),
         kPolarizationExplicitTag =

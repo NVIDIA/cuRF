@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // GPU checks of IEnvironmentModel::spectral_moments on curf.ocean_surface.sea
-// (docs/physics/ocean-surface.md, "Spectral moments"):
+// (docs/explanation/simulation/physics/ocean-surface.md, "Spectral moments"):
 //   matches_quadrature   the six band moments of the sea's expected spectrum against an
 //                        independent 1-D quadrature written here, for bands inside and beyond the
 //                        raster's k_max, an empty band and H_s^2/16;

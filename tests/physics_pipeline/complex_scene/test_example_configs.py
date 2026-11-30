@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""The complex-scene-cpp example configs and assets are exactly what their generators write.
+"""The complex-scene example configs and assets are exactly what their generators write.
 
-The configs in examples/synthetic-aperture-radar/complex-scene-cpp/config and the diffuse
+The configs in examples/simulation/scenarios/sar/complex-scene/config and the diffuse
 example's assets are generated here, never edited by hand. Regenerate them with
   python -c 'import conftest, test_example_configs as t; t.write_example_configs()'
 from tests/physics_pipeline (the boat asset must be present).
@@ -51,7 +51,7 @@ def config_text(header: str, config: dict) -> str:
 
 
 def example_config_text(name: str) -> str:
-    """The text of one complex-scene-cpp example config, by file name."""
+    """The text of one complex-scene example config, by file name."""
     if name in POINTS_EXAMPLES:
         source = POINTS_EXAMPLES[name]
         canonical = load_config(source)
@@ -85,7 +85,7 @@ def example_config_text(name: str) -> str:
 
 
 def write_example_configs() -> None:
-    """Regenerate every complex-scene-cpp example config."""
+    """Regenerate every complex-scene example config."""
     for name in (*POINTS_EXAMPLES, *COMPOSITE_EXAMPLES, *DIFFUSE_EXAMPLES):
         (ROOT / EXAMPLE_CONFIG_DIRECTORY / name).write_text(example_config_text(name))
     for name, text in diffuse_yard_assets().items():

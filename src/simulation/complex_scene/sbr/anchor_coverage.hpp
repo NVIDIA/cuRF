@@ -3,7 +3,7 @@
 /**
  * @file
  * @brief SBR discovery anchors chosen by coverage of look directions, on the GPU
- *        (docs/physics/complex-scene-scattering.md).
+ *        (docs/explanation/simulation/physics/complex-scene-scattering.md).
  */
 #pragma once
 

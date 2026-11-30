@@ -31,7 +31,7 @@ Checks (names are the ctest groups ship_sea.seakeeping.<group>):
 - refusals: bad parameters; rotation_center: a mesh whose body.rotation_center_m
   differs from the hull's center of gravity is refused, the matching mesh runs.
 
-Runs and generated configs land under examples/maritime/ship-sea-sar/data/output/.
+Runs and generated configs land under the ship–sea SAR example's data/output/.
 """
 
 import copy
@@ -52,12 +52,14 @@ import test_ship_motion as sm
 import yaml
 
 ROOT = curf_pipeline.ROOT
-OUTPUT = Path("examples/maritime/ship-sea-sar/data/output")
+OUTPUT = Path("examples/simulation/scenarios/maritime/ship-sea-sar/data/output")
 CONFIG_DIRECTORY = OUTPUT / "seakeeping" / "configs"
 RAO_DIRECTORY = OUTPUT / "seakeeping" / "rao"
-REFERENCE = ROOT / "examples/maritime/ship-sea-sar/study/reference/seakeeping"
+REFERENCE = ROOT / "examples/simulation/scenarios/maritime/ship-sea-sar/study/reference/seakeeping"
 EXPERIMENT = (
-    ROOT / "examples/maritime/ship-sea-sar/study/reference/wigley_I_fn03_head_seas_experiment.csv"
+    ROOT
+    / "examples/simulation/scenarios/maritime/ship-sea-sar/study/reference"
+    / "wigley_I_fn03_head_seas_experiment.csv"
 )
 
 SEAKEEPING = "curf.simulation.platform.seakeeping"

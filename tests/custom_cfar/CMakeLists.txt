@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# The custom-cfar example plug-in (examples/plugins/custom-cfar): a third-party
+# The custom-cfar example plug-in (examples/simulation/plugins/custom-cfar): a third-party
 # CFAR stage swapped in for the shipped one and a gate stage added after it.
 # It is built out of tree against this build's installed SDK, then its pipeline
 # runs are checked against the scene geometry.
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(_curf_repository_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 cmake_path(NORMAL_PATH _curf_repository_root)
-set(_custom_cfar_source "${_curf_repository_root}/examples/plugins/custom-cfar")
+set(_custom_cfar_source "${_curf_repository_root}/examples/simulation/plugins/custom-cfar")
 
 cmake_path(GET CMAKE_BINARY_DIR FILENAME _curf_build_name)
 string(REPLACE ";" ":" _curf_dependency_path "${CMAKE_PREFIX_PATH}")

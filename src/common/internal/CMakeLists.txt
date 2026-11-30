@@ -9,7 +9,7 @@ target_include_directories(curf_internal PUBLIC "${PROJECT_SOURCE_DIR}/src/commo
   "${PROJECT_SOURCE_DIR}/src/coordinates/detail" "${PROJECT_SOURCE_DIR}/src/signal/detail"
   "${PROJECT_SOURCE_DIR}/src/io/detail" "${PROJECT_SOURCE_DIR}/src/simulation/detail"
   "${PROJECT_SOURCE_DIR}/third_party/dlpack/include")
-target_link_libraries(curf_internal PUBLIC cuRF::core CUDA::cudart curf_compact_fft)
+target_link_libraries(curf_internal PUBLIC cuRF::common CUDA::cudart curf_compact_fft)
 target_compile_options(curf_internal
   PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic>")
 # No FMA contraction or fast math in the FFT, so its rounding is the same on every host.

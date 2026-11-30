@@ -28,7 +28,7 @@ Checks (names are the ctest groups ship_sea.sea.<group>):
 - fft: the FFT sea in the slot: sigma_h of its expected spectrum, a smoke run.
 scene_sbr without a sea is checked by ship_sea.scene_sbr.*.
 
-Runs and generated configs land under examples/maritime/ship-sea-sar/data/output/ (physics/ and
+Runs and generated configs land under the ship–sea SAR example's data/output/ (physics/ and
 sea/). The Monte Carlo deletes each run's carrier files after reading them (disk).
 """
 

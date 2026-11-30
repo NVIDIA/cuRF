@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * @file
- * @brief Kernels of curf.terrain.clutter (docs/physics/terrain.md). Layers are read with
- * the surface model's sampling rules in FP64 positions; the horizon test is `march`. Every draw is
- * a keyed Philox draw of (seed, component, patch, layer, draw), so a carrier never depends on
- * its tile, block, row or launch.
+ * @brief Kernels of curf.terrain.clutter (docs/explanation/simulation/physics/terrain.md). Layers
+ * are read with the surface model's sampling rules in FP64 positions; the horizon test is `march`.
+ * Every draw is a keyed Philox draw of (seed, component, patch, layer, draw), so a carrier never
+ * depends on its tile, block, row or launch.
  */
 #include <thrust/iterator/counting_iterator.h>
 #include <thrust/iterator/discard_iterator.h>
@@ -37,8 +37,9 @@ namespace curf::terrain::clutter {
     // bitwise (their extrapolations differ only by rounding) and the carrier kernel reuses their
     // horizon test.
     constexpr double kKnotGrid_per_m = 1048576.0;
-    // Billingsley DC/AC ratio r = 489.8 w^-1.55 f^-1.21 (docs/physics/land-clutter.md): the
-    // carrier exponent scales the ratio from the reference carrier to each row's carrier.
+    // Billingsley DC/AC ratio r = 489.8 w^-1.55 f^-1.21
+    // (docs/explanation/simulation/physics/land-clutter.md): the carrier exponent scales the ratio
+    // from the reference carrier to each row's carrier.
     constexpr double kRatioCarrierExponent = -1.21;
     // RowState::srp_window of a row that no window names as its nominal transmission.
     constexpr std::int32_t kNoWindow = 0x7fffffff;

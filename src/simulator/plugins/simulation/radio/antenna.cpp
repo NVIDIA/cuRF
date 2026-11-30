@@ -90,7 +90,9 @@ namespace curf::scene::detail {
 
       if (equal(kind, "RHC") || equal(kind, "LHC")) {
         jones[0] = 1 / std::numbers::sqrt2;
-        jones[3] = equal(kind, "RHC") ? jones[0] : -jones[0];
+        // IEEE Std 145 under exp(+j omega t) on the (H, V, d) pattern basis: RHC turns from
+        // H toward +V, a right-hand rotation about the outgoing direction d.
+        jones[3] = equal(kind, "RHC") ? -jones[0] : jones[0];
         return;
       }
 

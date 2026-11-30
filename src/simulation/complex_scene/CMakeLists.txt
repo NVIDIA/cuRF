@@ -19,7 +19,7 @@ add_library(curf_complex_scene_occlusion_unavailable STATIC
 target_include_directories(curf_complex_scene_occlusion_unavailable
   PUBLIC "${PROJECT_SOURCE_DIR}/include")
 target_link_libraries(curf_complex_scene_occlusion_unavailable
-  PUBLIC cuRF::core cuRF::contracts CUDA::cudart)
+  PUBLIC cuRF::common cuRF::contracts CUDA::cudart)
 target_compile_options(curf_complex_scene_occlusion_unavailable PRIVATE
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Wno-missing-field-initializers>")
 set_target_properties(curf_complex_scene_occlusion_unavailable PROPERTIES
@@ -136,7 +136,7 @@ target_include_directories(curf_complex_scene_trace
 target_include_directories(curf_complex_scene_trace PRIVATE "${_complex_scene_optix_ir_dir}")
 target_include_directories(curf_complex_scene_trace SYSTEM PRIVATE "${CURF_OPTIX_INCLUDE_DIR}")
 target_link_libraries(curf_complex_scene_trace
-  PUBLIC cuRF::core cuRF::contracts cuRF::internal CUDA::cudart
+  PUBLIC cuRF::common cuRF::contracts cuRF::internal CUDA::cudart
   PRIVATE CUDA::cuda_driver ${CMAKE_DL_LIBS})
 _complex_scene_library_settings(curf_complex_scene_trace)
 
@@ -150,7 +150,7 @@ add_library(cuRF::complex_scene_core ALIAS curf_complex_scene_core)
 target_include_directories(curf_complex_scene_core PUBLIC "${PROJECT_SOURCE_DIR}/src/simulation/complex_scene")
 target_include_directories(curf_complex_scene_core SYSTEM PRIVATE "${CURF_OPTIX_INCLUDE_DIR}")
 target_link_libraries(curf_complex_scene_core
-  PUBLIC cuRF::complex_scene_trace cuRF::core cuRF::contracts cuRF::internal
+  PUBLIC cuRF::complex_scene_trace cuRF::common cuRF::contracts cuRF::internal
          CUDA::cudart
   PRIVATE CUDA::cuda_driver ${CMAKE_DL_LIBS})
 # The arithmetic flags are public so the tests evaluate their references the same way.

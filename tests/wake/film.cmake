@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# wake.film.* (docs/physics/wake.md): the film, bubble and foam fields of
+# wake.film.* (docs/explanation/simulation/physics/wake.md): the film, bubble and foam fields of
 # curf.wake.vessels, made by the built plug-in's registered factory over
 # curf.ocean_surface.sea and measured against closed forms (the moving point source, the
 # slender form, the film content, the foam lifetime, the film calibration, the Langmuir EOS),

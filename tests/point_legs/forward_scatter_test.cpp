@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * @file
- * @brief Forward-scatter RCS (docs/physics/bistatic.md).
+ * @brief Forward-scatter RCS (docs/explanation/simulation/physics/bistatic.md).
  *
  * - law: bistatic_angle, airy_power and forward_scatter_rcs
  *   (include/curf/simulation/scene/forward_scatter.hpp) against an independent

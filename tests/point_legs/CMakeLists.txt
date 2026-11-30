@@ -9,7 +9,7 @@
 # - forward_scatter_test: the forward-scatter RCS law against an independent
 #   closed form (host), curf.simulation.rcs.forward_scatter on a Swerling base
 #   (host), its device sample against the host (CUDA) and its refusals
-#   (docs/physics/bistatic.md).
+#   (docs/explanation/simulation/physics/bistatic.md).
 
 set(_simulation "${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation")
 
@@ -31,7 +31,7 @@ target_include_directories(curf_point_device_test PRIVATE
   "${_simulation}" "${_simulation}/include")
 set_target_properties(curf_point_device_test PROPERTIES
   CUDA_STANDARD 20 CUDA_STANDARD_REQUIRED YES)
-target_link_libraries(curf_point_device_test PRIVATE cuRF::core CUDA::cudart)
+target_link_libraries(curf_point_device_test PRIVATE cuRF::common CUDA::cudart)
 # As the plug-in builds point_kernels.cu: no FMA contraction on either side.
 target_compile_options(curf_point_device_test PRIVATE
   "$<$<COMPILE_LANGUAGE:CUDA>:--fmad=false;--expt-relaxed-constexpr;-Xcompiler=-fno-fast-math,-ffp-contract=off>")

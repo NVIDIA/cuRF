@@ -17,7 +17,7 @@ set(_simulator_receiver_hw "$<$<BOOL:${CURF_BUILD_RECEIVER_HW}>:CURF_SIMULATOR_R
 add_executable(curf_simulator_ddm_code_test ddm_code.cpp)
 target_include_directories(curf_simulator_ddm_code_test PRIVATE
   "${PROJECT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/include")
-target_link_libraries(curf_simulator_ddm_code_test PRIVATE cuRF::core)
+target_link_libraries(curf_simulator_ddm_code_test PRIVATE cuRF::common)
 target_compile_features(curf_simulator_ddm_code_test PRIVATE cxx_std_20)
 target_compile_options(curf_simulator_ddm_code_test PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME simulator.fmcw.ddm_code COMMAND curf_simulator_ddm_code_test)
@@ -36,7 +36,7 @@ target_include_directories(curf_simulator_test_objects PRIVATE
 target_link_libraries(curf_simulator_test_objects PRIVATE
   cuRF::runtime cuRF::simulator_models cuRF::land_clutter_core cuRF::terrain_core
   curf_terrain_mechanism curf_terrain_placement cuRF::ocean_surface_model
-  cuRF::sea_clutter_mechanism cuRF::wake_model cuRF::config cuRF::core
+  cuRF::sea_clutter_mechanism cuRF::wake_model cuRF::config cuRF::common
   cuRF::strict_math CUDA::cudart)
 if(CURF_BUILD_RECEIVER_HW)
   target_link_libraries(curf_simulator_test_objects PRIVATE cuRF::receiver_hw_core)
@@ -51,7 +51,7 @@ function(curf_simulator_test target source)
     cuRF::runtime cuRF::simulator_models cuRF::land_clutter_core cuRF::terrain_core
     curf_terrain_mechanism curf_terrain_placement cuRF::ocean_surface_model
     cuRF::sea_clutter_mechanism cuRF::wake_model cuRF::scenario cuRF::config
-    cuRF::core CUDA::cudart)
+    cuRF::common CUDA::cudart)
   if(TARGET cuRF::complex_scene_models)
     target_link_libraries(${target} PRIVATE cuRF::complex_scene_models)
   endif()
@@ -143,10 +143,10 @@ endforeach()
 
 # SAR in the time domain: the spotlight example against the Simulator through the harness, an
 # image formed from the Simulator's output and collection description with the processing
-# library's C API (cuRF::processing, built in every configuration), the SAR refusals and
+# library's C API (cuRF::core, built in every configuration), the SAR refusals and
 # several dwells.
 curf_simulator_test(curf_simulator_sar_test sar.cpp)
-target_link_libraries(curf_simulator_sar_test PRIVATE cuRF::processing)
+target_link_libraries(curf_simulator_sar_test PRIVATE cuRF::core)
 foreach(check IN ITEMS example image refusals dwells initial)
   add_test(NAME simulator.sar.${check} COMMAND curf_simulator_sar_test sar.${check})
   set_tests_properties(simulator.sar.${check} PROPERTIES TIMEOUT 600 RESOURCE_LOCK curf_gpu)
@@ -158,7 +158,7 @@ endforeach()
 # platform path, the ideal_fd waveform, the delay support and geometry pre-checks, explicit
 # pulse times and the refusals.
 curf_simulator_test(curf_simulator_sar_fd_test sar_fd.cpp)
-target_link_libraries(curf_simulator_sar_fd_test PRIVATE cuRF::processing)
+target_link_libraries(curf_simulator_sar_fd_test PRIVATE cuRF::core)
 foreach(check IN ITEMS example image dwells curved hermite ideal support explicit refusals
     initial)
   add_test(NAME simulator.sar_fd.${check} COMMAND curf_simulator_sar_fd_test sar_fd.${check})
@@ -170,7 +170,7 @@ endforeach()
 # coverage, every update call, the refusals, pulse_info() in pulse-Doppler and the measured cost
 # of a dwell.
 curf_simulator_test(curf_simulator_fmcw_test fmcw.cpp)
-target_link_libraries(curf_simulator_fmcw_test PRIVATE cuRF::processing)
+target_link_libraries(curf_simulator_fmcw_test PRIVATE cuRF::core)
 foreach(check IN ITEMS example sweeps dwells swerling timing updates refusals pulse_doppler cost
     initial channel_processing ddm ddm_lookback ddm_point_truth)
   add_test(NAME simulator.fmcw.${check} COMMAND curf_simulator_fmcw_test fmcw.${check})
@@ -322,7 +322,7 @@ add_test(NAME simulator.installed.consumer
 set_tests_properties(simulator.installed.consumer PROPERTIES
   FIXTURES_REQUIRED physics_sdk RESOURCE_LOCK curf_gpu TIMEOUT 600)
 
-# examples/embedded-simulator built and run the same way (one project, each program linking
+# examples/simulation/embedded built and run the same way (one project, each program linking
 # cuRF::simulator alone; each test builds and runs one program): the closed loop
 # (simulator.installed.example: eight dwells, each checked by the program for its shape, power
 # above the noise and matched-filter ranges) and one program per kind of scenario
@@ -334,7 +334,7 @@ set(_simulator_complex_scene "$<TARGET_EXISTS:cuRF::complex_scene_models>")
 set(_simulator_skip_line "skipped: built without the complex scene")
 add_test(NAME simulator.installed.example
   COMMAND "${CMAKE_COMMAND}" "-DSDK=${CMAKE_INSTALL_PREFIX}"
-    "-DSOURCE=${PROJECT_SOURCE_DIR}/examples/embedded-simulator"
+    "-DSOURCE=${PROJECT_SOURCE_DIR}/examples/simulation/embedded"
     "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/installed_example" "-DPROGRAM=embedded_simulator"
     "-DPREFIX_PATH=${_simulator_dependency_path}" "-DCXX=${CMAKE_CXX_COMPILER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/build_installed.cmake")
@@ -350,7 +350,7 @@ foreach(_example IN ITEMS sar fmcw_mimo bistatic land_clutter motion_models terr
   endif()
   add_test(NAME simulator.installed.example.${_example}
     COMMAND "${CMAKE_COMMAND}" "-DSDK=${CMAKE_INSTALL_PREFIX}"
-      "-DSOURCE=${PROJECT_SOURCE_DIR}/examples/embedded-simulator"
+      "-DSOURCE=${PROJECT_SOURCE_DIR}/examples/simulation/embedded"
       "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/installed_example_${_example}" "-DPROGRAM=${_example}"
       "-DPREFIX_PATH=${_simulator_dependency_path}" "-DCXX=${CMAKE_CXX_COMPILER}" ${_run_checks}
       -P "${CMAKE_CURRENT_SOURCE_DIR}/build_installed.cmake")
@@ -362,7 +362,7 @@ foreach(_waveform IN ITEMS lfm phase-code)
   set(_test simulator.installed.example.pulse_doppler_weighted_${_waveform})
   add_test(NAME ${_test}
     COMMAND "${CMAKE_COMMAND}" "-DSDK=${CMAKE_INSTALL_PREFIX}"
-      "-DSOURCE=${PROJECT_SOURCE_DIR}/examples/embedded-simulator"
+      "-DSOURCE=${PROJECT_SOURCE_DIR}/examples/simulation/embedded"
       "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/installed_weighted_${_waveform}"
       "-DPROGRAM=pulse_doppler" "-DPROGRAM_ARGUMENTS=--weighted-${_waveform}"
       "-DPREFIX_PATH=${_simulator_dependency_path}" "-DCXX=${CMAKE_CXX_COMPILER}"

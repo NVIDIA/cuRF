@@ -177,7 +177,7 @@ def test_stepped_sar_current_phase_slope(run_pipeline):
     added delay across the steps. Measured from the sea's origin, the drift (30 m along x)
     would delay it by about 15.4 m.
     """
-    example = ROOT / "examples/synthetic-aperture-radar/spotlight-sar"
+    example = ROOT / "examples/simulation/scenarios/sar/spotlight"
     template = example / "config/sar-fd-scenario.yaml"
     iq = {}
     for speed, early_s in ((0, 0), (1, 0), (0, 30), (1, 30)):

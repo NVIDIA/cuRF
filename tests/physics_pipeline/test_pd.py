@@ -26,9 +26,9 @@ from radar_physics import BOLTZMANN_J_PER_K, SPEED_OF_LIGHT_MPS, received_amplit
 
 ROOT = curf_pipeline.ROOT
 
-PD = "examples/pulse-doppler-radar/simulate-data/config/pd.yaml"
-PD_ARRAY = "examples/pulse-doppler-radar/simulate-data/config/pd-array.yaml"
-PD_SCENARIO = "examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml"
+PD = "examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml"
+PD_ARRAY = "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-array.yaml"
+PD_SCENARIO = "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml"
 
 C = SPEED_OF_LIGHT_MPS
 

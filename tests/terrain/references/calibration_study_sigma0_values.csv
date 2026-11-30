@@ -6,7 +6,7 @@
 # numbers, so an independent re-implementation of the same equations must agree with them before
 # Delta is applied to it (check terrain.physics_reference.study_reproduction).
 #
-# Source: the outputs of examples/synthetic-aperture-radar/rural-scene-sar/study/sigma0_run.py,
+# Source: the outputs of examples/simulation/scenarios/sar/rural-scene/study/sigma0_run.py,
 #   copied without change:
 #   - soil_prior_mean (4 decimals): the mean of sigma0 in dB over the uniform soil prior
 #     s 0.25-2.9 cm, mv 0.09-0.31 (O92 with D85 loam);

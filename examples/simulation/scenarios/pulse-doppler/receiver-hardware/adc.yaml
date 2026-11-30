@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+# Receiver hardware example, ADC with its defaults (14 bits, full scale set
+# from the noise): the near target clips. Otherwise as ideal.yaml: an X-band pulse-Doppler radar with
+# a strong near target (300 m, 100 m^2) and a weak far target (5 km, 1 m^2).
+# adc.yaml adds an ADC with its defaults; hardware.yaml adds STC, the receiver
+# filter and the ADC. Run all three (and make the figures) with
+#   python examples/simulation/scenarios/pulse-doppler/receiver-hardware/receiver_hardware.py \
+#     --sdk SDK_PREFIX --run RUN_NAME
+# which writes beneath examples/simulation/scenarios/pulse-doppler/receiver-hardware/data/output/RUN_NAME/.
+curf: {scenario: 1}
+mode: pd
+domain: td
+epoch_gps_ns: 1400000000000000000
+scene:
+  targets:
+    - {id: 1, position_m: [300, 0, 0], velocity_m_s: [15, 0, 0], rcs_sqm: 100}
+    - {id: 2, position_m: [5000, 0, 0], velocity_m_s: [-30, 0, 0], rcs_sqm: 1}
+platform: {position_m: [0, 0, 0]}
+radar:
+  carrier_hz: 9.5e9
+  peak_power_w: 1000
+  pulses: 64
+  prf_hz: 10000
+  samples: 1024
+  sample_rate_hz: 2.0e7
+  waveform: {family: lfm, duration: 1.0e-6, bandwidth: 1.0e7}
+  antenna: {power_gain: 1000}
+  receiver:
+    noise: {temperature_k: 290, noise_factor: 2}
+    adc: {}
+processing:
+  range_taper: {family: taylor}
+  doppler_window: {family: chebyshev, sidelobe_db: 70}
+output: {dir: examples/simulation/scenarios/pulse-doppler/receiver-hardware/data/output/adc}

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// wake.film checks of transport and superposition (docs/physics/wake.md):
+// wake.film checks of transport and superposition (docs/explanation/simulation/physics/wake.md):
 // - conservation: film and bubble totals under advection, diffusion and decay to 1e-4, a
 //   stopped ship emits nothing;
 // - curved_track: the curved-track rule on a track whose 5 sigma exceeds its radius;

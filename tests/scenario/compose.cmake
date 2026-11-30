@@ -15,19 +15,19 @@ file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
 set(cases
-  "pd|examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml"
-  "pd-array|examples/pulse-doppler-radar/simulate-data/config/pd-array-scenario.yaml"
-  "fmcw|examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml"
-  "fmcw-tdm|examples/fmcw-radar/tdm-mimo/tdm-mimo-scenario.yaml"
-  "sar-td|examples/synthetic-aperture-radar/spotlight-sar/config/sar-td-scenario.yaml"
-  "sar-fd|examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml"
-  "clutter-surveillance|examples/pulse-doppler-radar/ground-clutter/surveillance-pd.yaml"
-  "clutter-airborne|examples/pulse-doppler-radar/ground-clutter/airborne-pd.yaml"
-  "clutter-fmcw|examples/fmcw-radar/ground-clutter/fmcw-ground-clutter.yaml"
-  "bistatic-static|examples/pulse-doppler-radar/bistatic/static-receiver.yaml"
-  "bistatic-moving|examples/pulse-doppler-radar/bistatic/moving-receiver.yaml"
-  "bistatic-direct|examples/pulse-doppler-radar/bistatic/moving-direct-path.yaml"
-  "bistatic-forward-scatter|examples/pulse-doppler-radar/bistatic/forward-scatter.yaml"
+  "pd|examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml"
+  "pd-array|examples/simulation/scenarios/pulse-doppler/point-target/config/pd-array-scenario.yaml"
+  "fmcw|examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml"
+  "fmcw-tdm|examples/simulation/scenarios/fmcw/tdm-mimo/tdm-mimo-scenario.yaml"
+  "sar-td|examples/simulation/scenarios/sar/spotlight/config/sar-td-scenario.yaml"
+  "sar-fd|examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml"
+  "clutter-surveillance|examples/simulation/scenarios/land-clutter/pulse-doppler/surveillance-pd.yaml"
+  "clutter-airborne|examples/simulation/scenarios/land-clutter/pulse-doppler/airborne-pd.yaml"
+  "clutter-fmcw|examples/simulation/scenarios/land-clutter/fmcw/fmcw-ground-clutter.yaml"
+  "bistatic-static|examples/simulation/scenarios/pulse-doppler/bistatic/static-receiver.yaml"
+  "bistatic-moving|examples/simulation/scenarios/pulse-doppler/bistatic/moving-receiver.yaml"
+  "bistatic-direct|examples/simulation/scenarios/pulse-doppler/bistatic/moving-direct-path.yaml"
+  "bistatic-forward-scatter|examples/simulation/scenarios/pulse-doppler/bistatic/forward-scatter.yaml"
   "sea-sar|tests/simulator/sea_x_ss3_32m.yaml"
   "seakeeping-pd|tests/simulator/seakeeping_pd.yaml")
 
@@ -62,7 +62,7 @@ foreach(case IN LISTS cases)
 endforeach()
 
 run_checked("unknown key" 2 "${runner}"
-  "examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml" --validate
+  "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml" --validate
   --set radar.carier_hz=1 ${plugins})
 if(NOT last_stderr MATCHES "\\$\\.radar\\.carier_hz: unknown scenario key")
   message(FATAL_ERROR "unknown key: unexpected diagnostic: ${last_stderr}")
@@ -71,7 +71,7 @@ endif()
 # The Doppler stage's schema, not the expansion, checks chirp_stride; the error names the
 # scenario key and the pipeline path it expanded to.
 run_checked("chirp stride" 2 "${runner}"
-  "examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml" --validate
+  "examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml" --validate
   --set "processing.doppler={chirp_stride: 0}" ${plugins})
 if(NOT last_stderr MATCHES "\\$\\.processing\\.doppler\\.chirp_stride: value below minimum \\(pipeline path \\$\\.stages\\.doppler\\.params\\.chirp_stride\\)")
   message(FATAL_ERROR "chirp stride: unexpected diagnostic: ${last_stderr}")
@@ -79,7 +79,7 @@ endif()
 # Antennas the scatter stage treats as polarized compose with the nominal receive
 # reference the expansion writes: H for a pitched analytic antenna, none for a yaw-only
 # one, and radar.nominal_rx_jones for a table antenna or over a polarized one.
-set(pd_scenario "examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml")
+set(pd_scenario "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml")
 set(beam "type: analytic, family: gaussian, az_beamwidth_rad: 0.1, el_beamwidth_rad: 0.1")
 set(table "{type: table, reference_frequency_hz: 77.0e9, coordinate_system: az_el, field_unit: sqrt_gain, phase_center_body_m: [0, 0, 0], azimuth_rad: [-0.5, 0.5], elevation_rad: [-0.5, 0.5], field_h: [[[1, 0], [1, 0]], [[1, 0], [1, 0]]], field_v: [[[0, 0], [0, 0]], [[0, 0], [0, 0]]], outside: {kind: constant, h: [0, 0], v: [0, 0]}}")
 set(reference_cases
@@ -100,7 +100,7 @@ foreach(case IN LISTS reference_cases)
   endif()
 endforeach()
 
-set(airborne "examples/pulse-doppler-radar/ground-clutter/airborne-pd.yaml")
+set(airborne "examples/simulation/scenarios/land-clutter/pulse-doppler/airborne-pd.yaml")
 set(table_overrides --set "radar.rx_antenna=${table}"
   --set "radar.nominal_rx_jones=[[1, 0], [0, 0]]")
 run_checked("receive table without pulse history" 0 "${runner}" "${airborne}" --validate
@@ -109,7 +109,7 @@ run_checked("receive table without pulse history" 0 "${runner}" "${airborne}" --
 run_checked("receive table with pulse history" 0 "${runner}" "${airborne}" --validate
   ${table_overrides} ${plugins})
 
-set(fm_scenario "examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml")
+set(fm_scenario "examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml")
 run_checked("FMCW history in one block" 0 "${runner}" "${fm_scenario}" --validate
   --set radar.ramp.history_ramps=1 ${plugins})
 run_checked("FMCW split without history" 0 "${runner}" "${fm_scenario}" --validate
@@ -129,7 +129,7 @@ if(NOT last_stdout MATCHES "\"valid\":true")
 endif()
 # Errors that validating the expansion finds name the scenario key the user wrote, then the
 # pipeline path in parentheses (P044): name|scenario|scenario path|pipeline path|--set...
-set(clutter_scenario "examples/pulse-doppler-radar/ground-clutter/surveillance-pd.yaml")
+set(clutter_scenario "examples/simulation/scenarios/land-clutter/pulse-doppler/surveillance-pd.yaml")
 set(origin_cases
   "peak power|${pd_scenario}|$.radar.peak_power_w|$.models.timeline.params.peak_power_w|radar.peak_power_w=-5"
   "waveform family|${pd_scenario}|$.radar.waveform.family|$.models.waveform.params.family|radar.waveform={family: chirp, duration: 1e-6, bandwidth: 1e6}"

@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// wake.kelvin checks of the Kelvin history (docs/physics/wake.md): the history horizon on a
-// turning ship, a stopped ship and a Wigley hull, and the history coverage of the Kelvin reach.
+// wake.kelvin checks of the Kelvin history (docs/explanation/simulation/physics/wake.md): the
+// history horizon on a turning ship, a stopped ship and a Wigley hull, and the history coverage of
+// the Kelvin reach.
 
 #include <algorithm>
 #include <array>

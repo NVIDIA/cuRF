@@ -1,16 +1,15 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Checks of the curf.ocean_surface.sea environment model (docs/plugins/ocean_surface.md),
-// created by the registered factory of the built plug-in from YAML parameters: the factory and
-// its rejections, grid() against SeaSurface at the mapped absolute time, sample() against grid(),
-// sample() against the exact modal sum, the time mapping under block-epoch changes, tensor
-// validation, the default and automatic cascades, and the wind-speed log. sample()
-// takes device time tables after reserve_samples(); the checks of the displacement, Jacobian,
-// divergence and wind fields and of the band limit are in sampling_fields_test.cpp and
-// sampling_band_limit_test.cpp.
-// Arguments: the check name and the absolute path of the plug-in; ctest registers each check as
-// ocean_surface.model.<check>.
+// Checks of the curf.ocean_surface.sea environment model
+// (docs/reference/simulation/plugins/ocean_surface.md), created by the registered factory of the
+// built plug-in from YAML parameters: the factory and its rejections, grid() against SeaSurface at
+// the mapped absolute time, sample() against grid(), sample() against the exact modal sum, the time
+// mapping under block-epoch changes, tensor validation, the default and automatic cascades, and the
+// wind-speed log. sample() takes device time tables after reserve_samples(); the checks of the
+// displacement, Jacobian, divergence and wind fields and of the band limit are in
+// sampling_fields_test.cpp and sampling_band_limit_test.cpp. Arguments: the check name and the
+// absolute path of the plug-in; ctest registers each check as ocean_surface.model.<check>.
 
 #include <algorithm>
 #include <array>

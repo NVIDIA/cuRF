@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// GPU checks of curf.terrain.clutter (docs/physics/terrain.md).
+// GPU checks of curf.terrain.clutter (docs/explanation/simulation/physics/terrain.md).
 // The mechanism and the surface come from the built plug-in's registry; every scene is a crafted
 // layer directory with a closed-form answer. Expected values come from the FP64 references
 // (sigma0_reference.hpp, mechanism_reference.hpp), never from the plug-in.

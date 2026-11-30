@@ -19,6 +19,6 @@ the plug-in `curf_dsp_cluster_plugin`
 
 ## Documentation
 
-- [Plug-in page](../../../../docs/plugins/dsp_cluster.md)
-- [Waveforms and processing](../../../../docs/physics/waveforms-and-processing.md)
-- [Contracts](../../../../docs/contracts.md)
+- [Plug-in page](../../../../docs/reference/simulation/plugins/dsp_cluster.md)
+- [Waveforms and processing](../../../../docs/explanation/simulation/physics/waveforms-and-processing.md)
+- [Contracts](../../../../docs/reference/simulation/contracts.md)

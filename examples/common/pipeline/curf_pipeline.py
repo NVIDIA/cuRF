@@ -45,8 +45,21 @@ OUTPUT = re.compile(r'("?output_dir(?:ectory)?"?\s*:\s*)"?[^",\n]+"?')
 
 def example_output(config):
     """The owning example's data/output directory for a config path."""
-    parts = Path(config).resolve().relative_to(ROOT).parts
-    return ROOT.joinpath(*parts[:3], "data", "output")
+    # Keep the checkout path when an ignored output directory is backed by scratch storage.
+    path = Path(os.path.abspath(config))
+    if not path.is_relative_to(ROOT):
+        path = path.resolve()
+    examples = ROOT / "examples"
+    if path.is_relative_to(examples):
+        for directory in path.parents:
+            if directory == examples:
+                break
+            subdirectories = directory.relative_to(examples).parts
+            if {"data", "study", "benchmark", "scripts"}.isdisjoint(subdirectories) and (
+                directory / "README.md"
+            ).is_file():
+                return directory / "data" / "output"
+    return path.parent / "data" / "output"
 
 
 def fresh_directory(config, group, name):

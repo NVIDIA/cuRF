@@ -4,7 +4,7 @@
  * @file
  * @brief Radar bands of the land-clutter tables and the band rule.
  *
- * Sources and the rule are in docs/physics/land-clutter.md.
+ * Sources and the rule are in docs/explanation/simulation/physics/land-clutter.md.
  */
 #pragma once
 

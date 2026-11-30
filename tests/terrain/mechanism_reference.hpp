@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// FP64 host references of the terrain clutter mechanism checks (docs/physics/terrain.md).
-// Written from closed forms and the mechanism's documented rules; nothing here calls the
-// plug-in and no value comes from C++ output.
+// FP64 host references of the terrain clutter mechanism checks
+// (docs/explanation/simulation/physics/terrain.md). Written from closed forms and the mechanism's
+// documented rules; nothing here calls the plug-in and no value comes from C++ output.
 //
 // - Look geometry of a carrier toward the radar (per-carrier ray, not a plane wave).
 // - The exact crown chord of a ray through crowns that are unions of layer cells with constant
@@ -456,7 +456,8 @@ namespace terrain_test::mechanism_reference {
     return 4.0 * 4.0 * kPi * std::norm(integral) / (lambda * lambda);
   }
 
-  // ---- Billingsley internal motion (land_physics; docs/physics/land-clutter.md) ----
+  // ---- Billingsley internal motion (land_physics;
+  // docs/explanation/simulation/physics/land-clutter.md) ----
 
   inline constexpr double kMetersPerSecondPerMph = 0.44704;
 

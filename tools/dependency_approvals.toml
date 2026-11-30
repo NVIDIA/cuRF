@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# The baseline may shrink. Add approvals for new packages as [[approved]] entries.
+[baseline]
+native = [
+    "cccl",
+    "cmake",
+    "cpm",
+    "cudatoolkit",
+    "dlpack",
+    "doxygen",
+    "matx",
+    "openssl",
+    "optix",
+    "python3",
+    "spdlog",
+    "threads",
+    "tinyxml2",
+    "yaml-cpp",
+]
+pypi = [
+    "iniconfig",
+    "lxml",
+    "numpy",
+    "packaging",
+    "pluggy",
+    "pygments",
+    "pytest",
+    "pyyaml",
+    "ruff",
+    "sarkit",
+    "sarpy",
+    "scipy",
+]

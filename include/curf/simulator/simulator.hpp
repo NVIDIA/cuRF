@@ -23,9 +23,9 @@
  * follow a fixed or staggered PRF or explicit times (sim::Timing::pulse_times_s).
  *
  * Every value is a plain SI double whose unit is in its name; a part's default value means what
- * the scenario file's default means (docs/scenario-reference.md). Spans are read only during the
- * call that receives them: the Simulator keeps its own copies. No call throws, reads or writes
- * YAML, or loads a plug-in file.
+ * the scenario file's default means (docs/reference/simulation/scenario.md). Spans are read only
+ * during the call that receives them: the Simulator keeps its own copies. No call throws, reads or
+ * writes YAML, or loads a plug-in file.
  *
  * Failures: a refused input (an invalid value, knots that do not cover the dwell, an
  * unsupported request, a configuration the pipeline refuses, budgets the pipeline does not fit)
@@ -260,8 +260,8 @@ namespace curf::sim {
    * hull on SimulatorConfig::sea, about its center of gravity, added to the base motion
    * (MotionModel::base). The sea is the base sea, never the wakes over it. The motion is
    * computed by the model from the sea, not given: a program cannot pass the response itself.
-   * Ranges as docs/plugins/simulation.md gives them; the model's own reading checks them at
-   * setup(). See "Ship motion" at curf::Simulator.
+   * Ranges as docs/reference/simulation/plugins/simulation.md gives them; the model's own reading
+   * checks them at setup(). See "Ship motion" at curf::Simulator.
    */
   struct Seakeeping {
     std::optional<SeakeepingMethod> method;  ///< absent: wave_follower
@@ -278,11 +278,11 @@ namespace curf::sim {
    * One built-in motion model (the scenario's `kinematics.<name>`): a body that plain targets
    * ride (PlainTarget::body) and that a platform may move by (Platform::motion). Its kind selects
    * the fields it reads, as Waveform's family does; the ranges are the models'
-   * (docs/plugins/simulation.md) and refusals name the field ("motions[i].speed_m_s"). Model i is
-   * the scenario's `kinematics.m<i>`: its entity ID is the largest platform entity ID (1 with no
-   * platform) plus 1 + i. A model is evaluated on the host and must stay finite over every dwell
-   * that queries it: execute() refuses a pose that is not finite at the dwell's first or last
-   * queried instant (invalid_argument, path "motions[i]").
+   * (docs/reference/simulation/plugins/simulation.md) and refusals name the field
+   * ("motions[i].speed_m_s"). Model i is the scenario's `kinematics.m<i>`: its entity ID is the
+   * largest platform entity ID (1 with no platform) plus 1 + i. A model is evaluated on the host
+   * and must stay finite over every dwell that queries it: execute() refuses a pose that is not
+   * finite at the dwell's first or last queried instant (invalid_argument, path "motions[i]").
    *
    * Bounds (the pipeline's point carriers hold positions and velocities in single precision):
    * setup() refuses a velocity component of a linear model, a track's speed and a
@@ -382,15 +382,14 @@ namespace curf::sim {
    * dwell's pulses start at its epoch; it lasts `pulses` PRIs (the sum of the staggered
    * pattern's intervals over the pulses).
    *
-   * Mode::fmcw reads prf_hz (the sawtooth ramp interval is 1 / prf_hz; a triangle ignores it,
-   * but it must still be above 0), pulses (the ramps), samples, sample_rate_hz, sample_delay_s
-   * (the first ADC sample after each ramp's start, at least 0; the last, sample_delay_s +
-   * (samples - 1) / sample_rate_hz, must come before the ramp ends, invalid_argument at
-   * timing.samples), first_window (the first ramp ID; 0 is read as 1, the scenario's FMCW
-   * default) and collection_id. It ignores jitter_seed and
-   * refuses transmission_ids and history_pulses (invalid_argument: the ramp IDs are the
-   * transmission IDs, and Ramp::history_ramps is the look-back), and a staggered pattern or jitter
-   * (not_supported).
+   * Mode::fmcw reads prf_hz (the ramp rate: a sawtooth ramp every 1 / prf_hz, a triangle's
+   * up/down pair every 2 / prf_hz on the authoring grid; see Ramp), pulses (the ramps), samples,
+   * sample_rate_hz, sample_delay_s (the first ADC sample after each ramp's start, at least 0; the
+   * last, sample_delay_s + (samples - 1) / sample_rate_hz, must come before the ramp ends,
+   * invalid_argument at timing.samples), first_window (the first ramp ID; 0 is read as 1, the
+   * scenario's FMCW default) and collection_id. It ignores jitter_seed and refuses transmission_ids
+   * and history_pulses (invalid_argument: the ramp IDs are the transmission IDs, and
+   * Ramp::history_ramps is the look-back), and a staggered pattern or jitter (not_supported).
    *
    * Mode::sar with SampleDomain::frequency reads prf_hz (or pulse_times_s), pulses, samples (the
    * frequency steps of each pulse), transmission_ids, first_window and collection_id; the
@@ -524,7 +523,10 @@ namespace curf::sim {
   /** Pattern families of analytic and polarized antennas (isotropic: polarized only). */
   enum class PatternFamily : std::uint8_t { gaussian, sinc, cos_n, isotropic };
 
-  /** Polarization kinds of a polarized antenna. */
+  /**
+   * Polarization kinds of a polarized antenna. rhc and lhc are the IEEE Std 145 senses:
+   * [1, -j]/sqrt(2) and [1, j]/sqrt(2) on the pattern basis H = z x d, V = d x H (d outgoing).
+   */
   enum class PolarizationKind : std::uint8_t { h, v, rhc, lhc, slant, explicit_jones };
 
   /** A polarized antenna's polarization. */
@@ -710,12 +712,12 @@ namespace curf::sim {
    * mounting puts at body direction d points at R_z(azimuth) R_y(-elevation) d; with the
    * identity mounting that is (cos el cos az, cos el sin az, sin el). Isotropic patterns ignore
    * it. A steered analytic pattern that the rotation pitches or rolls becomes polarized
-   * (docs/plugins/simulation.md), which refuses synthesis.direct_path; in the bistatic geometry
-   * such a beam is refused with not_supported by execute() (path "beam.transmit.elevation_rad"
-   * or "beam.receive.elevation_rad" for a side set by update_beam(side, beam), and
-   * "beam.elevation_rad" for one set by the one-argument update_beam), and by setup() for one
-   * in SimulatorConfig::beam (the side's path), since the bistatic scatter stage takes scalar
-   * patterns only. Every nonzero elevation of an analytic pattern does that.
+   * (docs/reference/simulation/plugins/simulation.md), which refuses synthesis.direct_path; in the
+   * bistatic geometry such a beam is refused with not_supported by execute() (path
+   * "beam.transmit.elevation_rad" or "beam.receive.elevation_rad" for a side set by
+   * update_beam(side, beam), and "beam.elevation_rad" for one set by the one-argument update_beam),
+   * and by setup() for one in SimulatorConfig::beam (the side's path), since the bistatic scatter
+   * stage takes scalar patterns only. Every nonzero elevation of an analytic pattern does that.
    */
   struct Beam {
     double azimuth_rad = 0;    ///< azimuth from +x toward +y, rad, finite
@@ -817,8 +819,12 @@ namespace curf::sim {
    * ignored otherwise; setup() is the only way to change it. Ramp i of a dwell (counted from 0)
    * starts at origin_s + i / Timing::prf_hz after the dwell's start for a sawtooth (up or down),
    * and a triangle's pair j at origin_s + j P, its down ramp L later, where L is duration_s
-   * rounded to whole samples of author_sample_rate_hz and P is sweep_interval_s on that grid
-   * (2 L when absent). The ranges are those the scenario and the FMCW models check; the
+   * and P is 2 / Timing::prf_hz: prf_hz is the ramp rate for both sweeps, so a triangle with
+   * prf_hz = 1 / L runs its pairs back to back. A triangle is drawn on its authoring grid (the
+   * ramp generator's clock): duration_s and 1 / prf_hz must each be a whole number of samples
+   * of author_sample_rate_hz, to rounding error, or setup() refuses them (invalid_argument at
+   * ramp.duration_s or timing.prf_hz) rather than rounding them. The ranges are those the
+   * scenario and the FMCW models check; the
    * refusals name the field (as "ramp.slope_hz_per_s"). Times are as the dechirped timeline
    * computes them: origin_s + i x (1 / prf_hz) and origin_s + j x P in double precision.
    */
@@ -831,7 +837,8 @@ namespace curf::sim {
      */
     double slope_hz_per_s = 0;
     Sweep sweep = Sweep::up;  ///< the sweep shape
-    /// Triangle: the authoring sample rate, Hz, finite and above 0; up and down: 0.
+    /// Triangle: the authoring sample rate, Hz, finite and above 0, with duration_s and
+    /// 1 / Timing::prf_hz whole numbers of its samples; up and down: 0.
     double author_sample_rate_hz = 0;
     /**
      * Start of the dwell's first ramp after the dwell's start, s, finite; any value the
@@ -841,15 +848,10 @@ namespace curf::sim {
     double origin_s = 0;
     /**
      * Earlier ramps of the same dwell whose echoes reach each ramp's samples, 0 to 2^31-1. A dwell
-     * hears no ramp of the previous dwell, and with history ramps it runs as one block: pulses
-     * above 512 or an Advanced::pulses_per_block other than 0 or the pulses are refused with
-     * not_supported (path "ramp.history_ramps"), and every ramp's samples must end by the next
-     * ramp's start.
+     * hears no ramp of the previous dwell. A split dwell carries the required transmit rows
+     * into each block. Every ramp's samples must end by the next ramp's start.
      */
     std::int64_t history_ramps = 0;
-    /// Triangle only: the period of each up/down pair, s, above 0 and at least two ramps on the
-    /// authoring grid; absent: exactly two ramps. Refused with a sawtooth.
-    std::optional<double> sweep_interval_s;
     /**
      * TDM-MIMO: the transmit antenna of each ramp, ramp i (counted from the dwell's first)
      * transmitting from antenna tx_sequence[i mod length], an index into
@@ -1023,7 +1025,7 @@ namespace curf::sim {
    * Land clutter (the scenario's `clutter` section; model curf.land_clutter.clutter): ground
    * regions whose patch centers, on a square lattice of each region's spacing, scatter the
    * radar's pulses (Mode::pulse_doppler and Mode::fmcw). See curf::Simulator, "Land
-   * clutter", and docs/simulator/embedded-interface.md.
+   * clutter", and docs/reference/simulation/simulator-config.md.
    */
   struct LandClutter {
     /**
@@ -1069,7 +1071,7 @@ namespace curf::sim {
 
   /**
    * The surface's land cover (the scenario's `terrain.surface.land_cover`); each absent field
-   * takes the preset's value. Ranges as docs/plugins/terrain.md gives them.
+   * takes the preset's value. Ranges as docs/reference/simulation/plugins/terrain.md gives them.
    */
   struct SurfaceCover {
     std::optional<LandCoverFractions> fractions;
@@ -1160,7 +1162,7 @@ namespace curf::sim {
    * Terrain clutter (the scenario's `terrain.clutter`; model curf.terrain.clutter): diagonal
    * HH/VV carriers of the surface's ground, canopy layers and trunks inside `region`, with
    * terrain and crown shadow, speckle and Billingsley wind motion. Ranges as
-   * docs/plugins/terrain.md gives them.
+   * docs/reference/simulation/plugins/terrain.md gives them.
    */
   struct TerrainClutter {
     std::int64_t seed = 1;  ///< seed of the speckle, canopy dither and motion draws, >= 0
@@ -1198,9 +1200,9 @@ namespace curf::sim {
    * One object standing on the terrain surface (the scenario's `terrain.objects.<name>`; model
    * curf.terrain.placement): a static pose that a sim::Mesh can ride (Mesh::placement) and,
    * with `shadow`, a box of its footprint and height that shadows the terrain clutter. Ranges as
-   * docs/plugins/terrain.md gives them; the footprint's corners must lie on the surface's layers
-   * (checked when the pipeline is prepared). Each absent value takes the model's default and is
-   * not written. The Simulator gives the objects their entity IDs.
+   * docs/reference/simulation/plugins/terrain.md gives them; the footprint's corners must lie on
+   * the surface's layers (checked when the pipeline is prepared). Each absent value takes the
+   * model's default and is not written. The Simulator gives the objects their entity IDs.
    */
   struct TerrainObject {
     std::array<double, 2> position_m{0, 0};   ///< footprint center [x, y], m, finite
@@ -1220,7 +1222,7 @@ namespace curf::sim {
    * Terrain and vegetation (the scenario's `terrain: {surface, clutter, objects}`): the surface,
    * its clutter, scattering in the radar's scatter stage after the point targets, and the objects
    * standing on it. Mode::sar only (both domains), in the monostatic geometry. See "Terrain" at
-   * curf::Simulator and docs/simulator/embedded-interface.md.
+   * curf::Simulator and docs/reference/simulation/simulator-config.md.
    */
   struct Terrain {
     TerrainSurface surface;
@@ -1234,7 +1236,8 @@ namespace curf::sim {
 
   /**
    * Replacements for the sea state's preset values (the scenario's `sea.surface.overrides`);
-   * each absent value keeps the preset's. Ranges as docs/plugins/ocean_surface.md gives them.
+   * each absent value keeps the preset's. Ranges as
+   * docs/reference/simulation/plugins/ocean_surface.md gives them.
    */
   struct SeaOverrides {
     std::optional<double> hs_m;             ///< significant wave height, m, (0, 30]
@@ -1273,8 +1276,9 @@ namespace curf::sim {
    * deep-water JONSWAP sea from a sea-state preset and overrides, with choppy waves and a uniform
    * current, generated on the GPU when the pipeline is prepared. Every absent value takes the
    * model's default and is not written, as a scenario that omits the key. Ranges as
-   * docs/plugins/ocean_surface.md gives them. Its device memory (up to max_device_bytes) is
-   * outside Advanced::device_memory_budget_bytes (see "Sea" at curf::Simulator).
+   * docs/reference/simulation/plugins/ocean_surface.md gives them. Its device memory (up to
+   * max_device_bytes) is outside Advanced::device_memory_budget_bytes (see "Sea" at
+   * curf::Simulator).
    */
   struct OceanSurface {
     std::optional<std::int64_t> seed;       ///< realization seed, >= 0; absent: 0
@@ -1315,9 +1319,9 @@ namespace curf::sim {
   /**
    * Sea clutter (the scenario's `sea.clutter`; model curf.sea_clutter.ocean): moving patches
    * of the ocean surface with diagonal HH/VV carriers (Bragg toward and away, specular,
-   * breakers), with speckle and hydrodynamic modulation. Ranges as docs/plugins/sea_clutter.md
-   * gives them. Its max_block_rows is the block size the Simulator plans (the scenario's
-   * execution.pulses_per_block).
+   * breakers), with speckle and hydrodynamic modulation. Ranges as
+   * docs/reference/simulation/plugins/sea_clutter.md gives them. Its max_block_rows is the block
+   * size the Simulator plans (the scenario's execution.pulses_per_block).
    */
   struct SeaClutter {
     std::int64_t seed = 0;  ///< clutter seed (speckle, breakers), >= 0
@@ -1341,7 +1345,7 @@ namespace curf::sim {
    * The ocean surface and its sea clutter (the scenario's `sea: {surface, clutter}`), the clutter
    * scattering in a scatter stage of its own (sea_scatter). Mode::pulse_doppler and Mode::sar
    * (both domains), in the monostatic geometry. See "Sea" at curf::Simulator and
-   * docs/simulator/embedded-interface.md.
+   * docs/reference/simulation/simulator-config.md.
    */
   struct Sea {
     OceanSurface surface;
@@ -1456,7 +1460,8 @@ namespace curf::sim {
    * The solver controls of a mesh's mechanism (the scenario's `meshes.<name>.scattering`, the
    * params of curf.complex_scene.po or .sbr) or of SimulatorConfig::mesh_scene (its
    * scene_sbr params). Each absent value takes the model's default and is not written. Ranges as
-   * docs/plugins/complex_scene.md gives them; the model's own reading checks them at setup().
+   * docs/reference/simulation/plugins/complex_scene.md gives them; the model's own reading checks
+   * them at setup().
    */
   struct MeshScattering {
     /// The mesh's mechanism; not read for SimulatorConfig::mesh_scene.
@@ -1508,7 +1513,8 @@ namespace curf::sim {
 
   /**
    * The surface in the scene's ray tracer (the scenario's `mesh_scene.surface_patch`), written
-   * when a value is set; with a surface only. Ranges as docs/plugins/complex_scene.md gives them.
+   * when a value is set; with a surface only. Ranges as
+   * docs/reference/simulation/plugins/complex_scene.md gives them.
    */
   struct MeshSurfacePatch {
     std::optional<double> spacing_m, max_extent_m, update_s;
@@ -1560,7 +1566,8 @@ namespace curf::sim {
    * One vessel of the wakes (the scenario's `wakes.vessels[j]`): the mesh that is its hull and
    * carries its motion, and the overrides of its wake rules. Each absent value takes the model's
    * rule from the hull's waterline length and beam and its speed, and is not written. Ranges as
-   * docs/plugins/wake.md gives them; the model's own reading checks them at setup().
+   * docs/reference/simulation/plugins/wake.md gives them; the model's own reading checks them at
+   * setup().
    */
   struct WakeVessel {
     /**
@@ -1590,7 +1597,8 @@ namespace curf::sim {
    * waves, the surfactant film, the bubbles and the stern foam of every vessel, layered over
    * SimulatorConfig::sea so that the sea clutter (and a mesh scene tracing the sea) sees them.
    * Each absent value takes the model's default and is not written, as a scenario that omits
-   * the key. Ranges as docs/plugins/wake.md gives them. See "Wakes" at curf::Simulator.
+   * the key. Ranges as docs/reference/simulation/plugins/wake.md gives them. See "Wakes" at
+   * curf::Simulator.
    */
   struct Wakes {
     WakeComponents components;
@@ -1770,9 +1778,9 @@ namespace curf::sim {
    *   blanks (zero samples), STC, the phase error (a phase per pulse), the filter (its phase
    *   response, and its group delay unless compensate_delay), the gain, IQ imbalance, DC
    *   offset, the ADC (quantization) and the correction (a complex factor).
-   * The baseband pulse of each waveform family is documented in docs/plugins/simulation.md; an
-   * LFM pulse is exp(i 2 pi (0.5 (bandwidth_hz / duration_s) t^2 - 0.5 bandwidth_hz t)) on
-   * [0, duration_s).
+   * The baseband pulse of each waveform family is documented in
+   * docs/reference/simulation/plugins/simulation.md; an LFM pulse is exp(i 2 pi (0.5 (bandwidth_hz
+   * / duration_s) t^2 - 0.5 bandwidth_hz t)) on [0, duration_s).
    *
    * The frequency domain (domain SampleDomain::frequency): the output's sample axis is RF
    * frequency, sample k of every pulse at f_k = first_frequency_hz + k frequency_step_hz, and
@@ -2028,8 +2036,8 @@ namespace curf {
    * timeline's and the phase error's IDs both carry the offset, with the same O and C rules as
    * above. Dwell k equals, byte for byte, the scenario configured with its epoch, collection ID
    * C_k and that ID list. Every dwell after the first is a pipeline built for it (see
-   * docs/simulator/embedded-interface.md for the measured cost). The timeline declares each
-   * pulse's SRP Doppler, which the pipeline certifies against the platform's poses while the
+   * docs/reference/simulation/embedded-dwells.md for rebuild behavior). The timeline declares
+   * each pulse's SRP Doppler, which the pipeline certifies against the platform's poses while the
    * dwell runs; for a platform on knots, explicit pulse times or a linear model whose motion
    * reference is not the dwell's epoch the Simulator computes it from the poses the pipeline
    * uses, with the scenario's formula, so it is certified by construction.
@@ -2052,7 +2060,7 @@ namespace curf {
    * and pulse_info() names each ramp's antenna and, for a triangle, its sweep law. A dechirped
    * pipeline cannot restart for a next collection, so every dwell after the first is a pipeline
    * built for that dwell, whatever changed, which costs a pipeline build and prepare per dwell
-   * (docs/simulator/embedded-interface.md gives measured costs).
+   * (docs/reference/simulation/embedded-dwells.md describes rebuild behavior).
    *
    * Bistatic (pulse-Doppler, a transmitter and a receiver platform; see sim::PlatformRole): the
    * output, the pulse times (transmit times), the noise power and the dwell identity are those
@@ -2109,17 +2117,18 @@ namespace curf {
    * frequency_step_hz) wraps without a report, as in the scenario). Set by setup() only. No
    * terrain model can restart for a next collection, so every dwell after the first is a
    * pipeline built for that dwell, which regenerates the surface's layers on the GPU (the cost
-   * is in docs/simulator/embedded-interface.md); any update applies the same way. The ground's
-   * draws are the same in every dwell: the surface's draws are keyed by its seed and the clutter's
-   * (speckle, canopy dither, motion) by its seed and the patch, and repeat in every dwell of one
-   * setup(); what the clutter derives from each dwell's planned platform poses (the automatic
-   * visibility interval, its knot grid, and the aperture rule of the automatic patch spacing)
-   * can differ from dwell to dwell for a moving platform, and a later dwell can be refused at
-   * prepare where an earlier one ran. With components.motion the vegetation moves on a clock that
-   * starts at the first dwell after setup() (config.epoch, or the start of a first execute(start)):
-   * a pipeline built for a later dwell sets the clutter's motion_reference_epoch_gps_ns there, so
-   * dwell k equals the scenario configured for it with that motion reference. Requirements, refused
-   * with the Simulator unchanged: a carrier in the C band [4, 8) GHz or the X band [8, 12) GHz
+   * is in docs/reference/simulation/limitations.md); any update applies the same way. The
+   * ground's draws are the same in every dwell: the surface's draws are keyed by its seed and the
+   * clutter's (speckle, canopy dither, motion) by its seed and the patch, and repeat in every dwell
+   * of one setup(); what the clutter derives from each dwell's planned platform poses (the
+   * automatic visibility interval, its knot grid, and the aperture rule of the automatic patch
+   * spacing) can differ from dwell to dwell for a moving platform, and a later dwell can be refused
+   * at prepare where an earlier one ran. With components.motion the vegetation moves on a clock
+   * that starts at the first dwell after setup() (config.epoch, or the start of a first
+   * execute(start)): a pipeline built for a later dwell sets the clutter's
+   * motion_reference_epoch_gps_ns there, so dwell k equals the scenario configured for it with that
+   * motion reference. Requirements, refused with the Simulator unchanged: a carrier in the C band
+   * [4, 8) GHz or the X band [8, 12) GHz
    * ("waveform.carrier_hz"); a polarized capability on the transmit or receive antenna (a
    * polarized or table antenna, or an analytic pattern its mounting or beam pitches or rolls;
    * "antenna"), since the clutter's carriers are diagonal [HH, VV]; blocks of at most
@@ -2151,9 +2160,9 @@ namespace curf {
    * Set by setup() only; the update calls keep working, every dwell being rebuilt. Neither model
    * can restart for a next collection, so every dwell after the first is a pipeline built for that
    * dwell, which creates the sea and prepares the clutter again (the cost is in
-   * docs/simulator/embedded-interface.md). The blocks are Advanced::pulses_per_block pulses, or
-   * with 0 the smaller of the pulses and 16, and that is the clutter's max_block_rows. The sea's
-   * time origin is OceanSurface::epoch, or the start of the first dwell after setup()
+   * docs/reference/simulation/limitations.md). The blocks are Advanced::pulses_per_block
+   * pulses, or with 0 the smaller of the pulses and 16, and that is the clutter's max_block_rows.
+   * The sea's time origin is OceanSurface::epoch, or the start of the first dwell after setup()
    * (config.epoch, or the start of a first execute(start)), which a pipeline built for a later
    * dwell writes, so the waves continue (the clutter samples the sea and places its breakers on
    * absolute GPS time) and dwell k equals the scenario configured for it with that origin. The
@@ -2206,7 +2215,7 @@ namespace curf {
    * times) and, in the frequency domain, against the declared delay support (invalid_argument,
    * "meshes[i]"); the SBR paths, meshes on terrain objects and scene meshes are checked by the
    * mechanisms when the dwell runs, where a failure leaves the Simulator broken. See
-   * docs/simulator/embedded-interface.md.
+   * docs/reference/simulation/simulator-config.md.
    *
    * Wakes (SimulatorConfig::wakes, with SimulatorConfig::sea; pulse_doppler and sar in either
    * domain, monostatic): the scenario's `wakes` section and its model curf.wake.vessels, linked
@@ -2247,7 +2256,7 @@ namespace curf {
    * window Wakes::frozen_epoch gives, and the
    * Kelvin grids, which are admitted against 0.9 of the device memory free at that moment, so on
    * a shared GPU a dwell can be refused where it ran before. The wake's device memory is outside
-   * Advanced::device_memory_budget_bytes. See docs/simulator/embedded-interface.md.
+   * Advanced::device_memory_budget_bytes. See docs/reference/simulation/simulator-config.md.
    *
    * Motion models (SimulatorConfig::motions, Platform::motion, TargetUpdate::plain): the
    * scenario's `kinematics` models. A platform may move by a linear, track, oscillation or
@@ -2287,7 +2296,7 @@ namespace curf {
    * the plain scene (which reads every body at the dwell's start) explicit pulse times must start
    * within the table's lead of the dwell's start ("timing.pulse_times_s"). The host checks take the
    * base's pose and bounds, without the wave response. The model's memory is outside
-   * Advanced::device_memory_budget_bytes. See docs/simulator/embedded-interface.md.
+   * Advanced::device_memory_budget_bytes. See docs/reference/simulation/simulator-config.md.
    *
    * Moving: the moved-to object takes the state; the moved-from object behaves as a
    * default-constructed one (or, when that allocation fails, refuses every call with
@@ -2366,10 +2375,9 @@ namespace curf {
      *   (not_supported, "waveform.family");
      * - not_supported for an FMCW waveform family
      * (FMCW is a mode, not a waveform; the message names SimulatorConfig::mode), several transmit
-     * antennas outside fmcw, and in fmcw a staggered PRI, jitter, STC ("receiver.stc") or history
-     * ramps that do not run as one block ("ramp.history_ramps"); a device index other than 0,
-     * history pulses (timing.history_pulses above 0) together with a staggered PRI
-     * (timing.pri_pattern_s not empty; last_error().path "timing.pri_pattern_s") or with jitter
+     * antennas outside fmcw, and in fmcw a staggered PRI, jitter or STC ("receiver.stc"); a device
+     * index other than 0, history pulses (timing.history_pulses above 0) together with a staggered
+     * PRI (timing.pri_pattern_s not empty; last_error().path "timing.pri_pattern_s") or with jitter
      *   (timing.jitter_bound_s above 0; path "timing.jitter_bound_s"), because the look-back
      *   of history pulses cannot take staggered or jittered pulse times (the message names both
      *   fields), or an STC, filter or ADC effect in a build without the receiver hardware

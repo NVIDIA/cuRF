@@ -75,7 +75,7 @@ class Native:
 
     def __init__(self, library, contract):
         self.lib = ct.CDLL(str(library.resolve()))
-        processing = ct.CDLL(str(library.resolve().parent / "libcurf_processing.so"))
+        processing = ct.CDLL(str(library.resolve().parent / "libcurf_core.so"))
         expected = re.search(
             r'#define CURF_CONTRACT_DIGEST "([0-9a-f]{64})"', contract.read_text()
         )[1].encode()

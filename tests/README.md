@@ -6,15 +6,14 @@ SPDX-License-Identifier: Apache-2.0
 # Testing guide
 
 This directory holds the SDK's tests. They are registered with CTest when the SDK is configured
-with `-DCURF_BUILD_TESTS=ON` ([getting started](../docs/getting-started.md),
-[build reference](../docs/build-reference.md#developer-targets)). A full build registers 875
-tests. This page says what they are, how to run them, which ones are quick, how they share the
+with `-DCURF_BUILD_TESTS=ON -DCURF_BUILD_SIMULATOR=ON` ([getting started](../docs/how-to/install/build-and-install.md),
+[build reference](../CONTRIBUTING.md#developer-targets)). This page says what they are, how to run them, which ones are quick, how they share the
 GPU, and how to add one. What each test checks, and against which reference, is in
-[validation](../docs/validation.md).
+[validation](../docs/validation/simulation.md).
 
 ## What is here
 
-Each directory below is added by `tests/CMakeLists.txt`. A test name starts with the prefix in
+The main SDK suite is registered through `tests/CMakeLists.txt`. The top-level build registers Processing tests separately. A test name starts with the prefix in
 the third column, so `ctest -R '^<prefix>'` selects the group. The GPU column counts the tests
 that use the GPU; each holds the CTest resource lock `curf_gpu` and carries the label `gpu`
 (see [Labels](#labels) and [GPU use and locking](#gpu-use-and-locking)).
@@ -33,13 +32,15 @@ on the CPU (the FP64 host references are CPU-bound) and on other load on the GPU
 | `plugin_loader` | Registry ownership; the runtime library does not require the NVIDIA driver library | `registry_ownership` | 0 of 2 | seconds |
 | `executor` | The executor, carrier sink and model planning | `executor.` | 3 of 3 | seconds |
 | `session` | The public Session and its stop request; Session configured from a pipeline tree (`session.tree`) and a pulse-Doppler pipeline and run context from trees (`session.tree_pd`); positional aggregate initializers of the re-arm types without `-Wmissing-field-initializers` warnings (`session.aggregates`, compiled with that warning as an error) | `session.` | 4 of 5 | seconds |
-| `simulator` | `curf::Simulator` ([embedding the simulator](../docs/simulator/embedded-interface.md#tests)): dwells byte for byte against the YAML path of `simulator/reference_pd.yaml` (first dwell, block partitions and partition invariance, receive array, `first_window` with several channels and blocks, later dwells after updates and against `Session::rearm` with history pulses, jitter and staggered PRI, platform and receiver updates, slow changes, zero targets, jitter, a receiver phase error over two dwells (`simulator.dwell.phase_error`), the update paths and a refused re-arm falling back to a rebuild (`simulator.dwell.paths`)), the first dwell's targets and beam given in the configuration against the same dwell from the update calls, the YAML path and the scenario in every mode, with the first dwell run as prepared, later dwells after a configuration start, and each `setup()` refusal they add (`simulator.<unit>.initial`, `simulator.motion.initial_refusals`) and of the scenario file `simulator/scenario_pd.yaml` (`simulator.mapping.scenario`, and its tolerance comparison with negative controls, `simulator.mapping.scenario_tolerance`), in-place updates against forced rebuilds over a scripted sequence (`simulator.dwell.equivalence`), the same sequence on the route that rebuilds every dwell of a pipeline that cannot be re-armed (`simulator.dwell.rebuild_route`), noise and transmission IDs that never repeat, knot coverage from `next_dwell`, capacities, refusals (including the ID range, `simulator.refusal.identity`, and the update calls' trajectory rules, `simulator.refusal.updates`, and the mode and domain, `simulator.refusal.mode`), runtime failures, setup on working and broken objects, a CUDA error the caller left pending (`simulator.state.pending_error`), no write after a failed dwell (`simulator.state.late_writes`), overlapping and concurrent calls, the caller's CUDA device, moves (also of broken objects, `simulator.state.move_broken`), output storage, no YAML work, the beam convention, the generated pipeline against the scenario expansion (`simulator.mapping.*`), a table antenna whose grid goes to the model as arrays, against the same grid inline (`simulator.mapping.antenna_table`), repository examples reduced to their simulation stages against the Simulator through the example-comparison harness `simulator/example.hpp` (`simulator.example.pd_ideal`, the receiver-hardware example `ideal.yaml`; `simulator.example.pipeline_file`, its pipeline-file route), the SAR mode (`simulator.sar.*`: the spotlight example through the harness, an image formed from the output and the collection description with the processing library, the SAR refusals and the description's lifetime, several dwells; `simulator.sar_fd.*`, SAR in the frequency domain: the stepped-frequency spotlight example and its pipeline file through the harness, an image formed from the output and the description, rebuilt dwells against the scenario configured for each, a curved platform path, `ideal_fd`, the delay support and geometry pre-checks, explicit times and the refusals; `simulator.mapping.sar_fd_trees`, the generated frequency-domain pipelines against the scenario expansion), the FMCW mode (`simulator.fmcw.*`: the plug-in point-target and TDM-MIMO examples through the harness, sweep variants, several dwells against the scenario configured for each with no repeated ID or sample value, Swerling redraws, the dwell timing and knot coverage, every update call by a rebuild, the refusals, `pulse_info()` in pulse-Doppler, and the measured cost of a dwell; `simulator.mapping.fmcw_trees`, the generated FMCW pipelines against the scenario expansion), the bistatic geometry (`simulator.bistatic.*`: the bistatic examples through the harness, several dwells re-armed in place with both platforms' knots and against forced rebuilds, the per-platform and per-side update calls, jitter, a staggered PRI, a receive array under a receiver attitude and a receiver update adding attitudes, the knot coverage of both platforms and the refusals; `simulator.mapping.bistatic_trees`, the generated bistatic pipelines against the scenario expansion), land clutter (`simulator.clutter.*`: the three ground-clutter examples through the harness, several pulse-Doppler and FMCW dwells against the scenario configured for each with the clutter's motion reference, the clutter's repeating draws, the refusals, the motion reference over `execute(start)`, a second `setup()` and a retried rebuild, and the measured cost; `simulator.mapping.clutter_trees`, the generated pipelines with clutter against the scenario expansion), the motion models and explicit pulse times (`simulator.motion.*`: typed linear platforms against the SAR spotlight and bistatic examples, every model kind as a body and as a platform against its scenario, plain targets against `ideal.yaml`, the two scene forms' trees, several dwells with the motion reference at the first dwell's start, the update calls, the explicit-time pipelines `pd.yaml` and `pd-array.yaml`, the refusals, and the bounds on positions and velocities, `simulator.motion.bounds`), terrain in the SAR mode (the rural-scene example at test size from `simulator/terrain_rural_64m.yaml`, variants, rebuilt dwells with the vegetation motion reference pinned, the refusals: `simulator.terrain.*`, `simulator.mapping.terrain_trees`), programs built against a copy of the installed SDK without its plug-ins and run (`simulator.installed.consumer`, which checks the shipped library's output, a land clutter, a terrain, a sea, a wake without vessels and (with OptiX) a mesh and a vessel wake dwell included, and the eleven programs of `examples/embedded-simulator`, each checking its own dwells: the closed loop as `simulator.installed.example` and one per kind of scenario as `simulator.installed.example.<program>` (SAR in both domains, FMCW TDM-MIMO, bistatic, land clutter, motion models, terrain, sea, meshes, a vessel wake, ship motion; without OptiX the meshes and vessel-wake programs must print their skip line); all need the `physics_sdk` fixture) and the shipped library's exported symbols (`simulator.exports`) and needed libraries (`simulator.needed_libraries`); the ocean surface and sea clutter (`simulator.sea.*`, `simulator.mapping.sea_trees`): the sea-clutter SAR example at test size and at its documented size, variants (a receive array, a staggered PRI and explicit pulse times among them), rebuilt dwells with the sea's time origin pinned, a carrier update, refusals; meshes in a build with OptiX (`simulator.meshes.*`, `simulator.mapping.mesh_trees`): the complex-scene examples (the diffuse yard at full size and as `simulator/mesh_yard_16.yaml`, the point-parity pipelines, the boat-and-reflectors pipelines with the tug), procedural variants in every mode, terrain objects with mesh shadows, a sea hull, rebuilt dwells with a mesh's motion continued and a changed file refused, refusals, meshes with land clutter, a receive array, SBR in FMCW and TDM-MIMO (`simulator.meshes.combinations`), and the typed checks of what the meshes' models query (`simulator.meshes.checks`) (without OptiX, `simulator.meshes.refusals` alone: the `not_supported` refusals); vessel wakes over the sea (`simulator.wakes.*`, `simulator.mapping.wake_trees`): a wake without vessels against the plain sea, the procedural-box references `simulator/wake_box_32m.yaml` and `simulator/wake_kelvin_32m.yaml`, variants in both SAR domains and pulse-Doppler, rebuilt dwells against the scenario configured for each with what continues and restarts, refusals, and the wake-sar example's own pipeline of case `fdr7-u7-xvv30` at a 96 m region (`simulator.wakes.example`; without OptiX, `simulator.wakes.none` and `simulator.wakes.refusals` alone); ship motion (`simulator.seakeeping.*`, `simulator.mapping.seakeeping_trees`): `simulator/seakeeping_pd.yaml` (targets on the seakeeping tug over a sea without clutter), a shipborne radar, the RAO method, explicit pulse times against the response table's lead (`simulator.seakeeping.explicit`), rebuilt dwells against the scenario configured for each with what continues, refusals, a hull on the ship that is a sea hull, a PO scatterer and a wake vessel (with OptiX), the ship-sea example's pose run with a 20 s record and at its documented size, and its SAR run `c-ss3-30-up-rest` at a 128 m region with the container feeder's mesh as a sea hull (`simulator.seakeeping.example`, exit 77 without OptiX) | `simulator.` | 156 of 169 | seconds |
+| `simulator` | `curf::Simulator` ([embedding the simulator](../docs/how-to/simulation/embed-the-simulator.md)): dwells byte for byte against the YAML path of `simulator/reference_pd.yaml` (first dwell, block partitions and partition invariance, receive array, `first_window` with several channels and blocks, later dwells after updates and against `Session::rearm` with history pulses, jitter and staggered PRI, platform and receiver updates, slow changes, zero targets, jitter, a receiver phase error over two dwells (`simulator.dwell.phase_error`), the update paths and a refused re-arm falling back to a rebuild (`simulator.dwell.paths`)), the first dwell's targets and beam given in the configuration against the same dwell from the update calls, the YAML path and the scenario in every mode, with the first dwell run as prepared, later dwells after a configuration start, and each `setup()` refusal they add (`simulator.<unit>.initial`, `simulator.motion.initial_refusals`) and of the scenario file `simulator/scenario_pd.yaml` (`simulator.mapping.scenario`, and its tolerance comparison with negative controls, `simulator.mapping.scenario_tolerance`), in-place updates against forced rebuilds over a scripted sequence (`simulator.dwell.equivalence`), the same sequence on the route that rebuilds every dwell of a pipeline that cannot be re-armed (`simulator.dwell.rebuild_route`), noise and transmission IDs that never repeat, knot coverage from `next_dwell`, capacities, refusals (including the ID range, `simulator.refusal.identity`, and the update calls' trajectory rules, `simulator.refusal.updates`, and the mode and domain, `simulator.refusal.mode`), runtime failures, setup on working and broken objects, a CUDA error the caller left pending (`simulator.state.pending_error`), no write after a failed dwell (`simulator.state.late_writes`), overlapping and concurrent calls, the caller's CUDA device, moves (also of broken objects, `simulator.state.move_broken`), output storage, no YAML work, the beam convention, the generated pipeline against the scenario expansion (`simulator.mapping.*`), a table antenna whose grid goes to the model as arrays, against the same grid inline (`simulator.mapping.antenna_table`), repository examples reduced to their simulation stages against the Simulator through the example-comparison harness `simulator/example.hpp` (`simulator.example.pd_ideal`, the receiver-hardware example `ideal.yaml`; `simulator.example.pipeline_file`, its pipeline-file route), the SAR mode (`simulator.sar.*`: the spotlight example through the harness, an image formed from the output and the collection description with the processing library, the SAR refusals and the description's lifetime, several dwells; `simulator.sar_fd.*`, SAR in the frequency domain: the stepped-frequency spotlight example and its pipeline file through the harness, an image formed from the output and the description, rebuilt dwells against the scenario configured for each, a curved platform path, `ideal_fd`, the delay support and geometry pre-checks, explicit times and the refusals; `simulator.mapping.sar_fd_trees`, the generated frequency-domain pipelines against the scenario expansion), the FMCW mode (`simulator.fmcw.*`: the plug-in point-target and TDM-MIMO examples through the harness, sweep variants, several dwells against the scenario configured for each with no repeated ID or sample value, Swerling redraws, the dwell timing and knot coverage, every update call by a rebuild, the refusals, `pulse_info()` in pulse-Doppler, and the measured cost of a dwell; `simulator.mapping.fmcw_trees`, the generated FMCW pipelines against the scenario expansion), the bistatic geometry (`simulator.bistatic.*`: the bistatic examples through the harness, several dwells re-armed in place with both platforms' knots and against forced rebuilds, the per-platform and per-side update calls, jitter, a staggered PRI, a receive array under a receiver attitude and a receiver update adding attitudes, the knot coverage of both platforms and the refusals; `simulator.mapping.bistatic_trees`, the generated bistatic pipelines against the scenario expansion), land clutter (`simulator.clutter.*`: the three ground-clutter examples through the harness, several pulse-Doppler and FMCW dwells against the scenario configured for each with the clutter's motion reference, the clutter's repeating draws, the refusals, the motion reference over `execute(start)`, a second `setup()` and a retried rebuild, and the measured cost; `simulator.mapping.clutter_trees`, the generated pipelines with clutter against the scenario expansion), the motion models and explicit pulse times (`simulator.motion.*`: typed linear platforms against the SAR spotlight and bistatic examples, every model kind as a body and as a platform against its scenario, plain targets against `ideal.yaml`, the two scene forms' trees, several dwells with the motion reference at the first dwell's start, the update calls, the explicit-time pipelines `pd.yaml` and `pd-array.yaml`, the refusals, and the bounds on positions and velocities, `simulator.motion.bounds`), terrain in the SAR mode (the rural-scene example at test size from `simulator/terrain_rural_64m.yaml`, variants, rebuilt dwells with the vegetation motion reference pinned, the refusals: `simulator.terrain.*`, `simulator.mapping.terrain_trees`), programs built against a copy of the installed SDK without its plug-ins and run (`simulator.installed.consumer`, which checks the shipped library's output, a land clutter, a terrain, a sea, a wake without vessels and (with OptiX) a mesh and a vessel wake dwell included, and the twelve programs of `examples/simulation/embedded`, each checking its own dwells: the closed loop as `simulator.installed.example` and one per kind of scenario as `simulator.installed.example.<program>` (pulse-Doppler processing, SAR in both domains, FMCW TDM-MIMO, bistatic, land clutter, motion models, terrain, sea, meshes, a vessel wake, ship motion; without OptiX the meshes and vessel-wake programs must print their skip line); all need the `physics_sdk` fixture) and the shipped library's exported symbols (`simulator.exports`) and needed libraries (`simulator.needed_libraries`); the ocean surface and sea clutter (`simulator.sea.*`, `simulator.mapping.sea_trees`): the sea-clutter SAR example at test size and at its documented size, variants (a receive array, a staggered PRI and explicit pulse times among them), rebuilt dwells with the sea's time origin pinned, a carrier update, refusals; meshes in a build with OptiX (`simulator.meshes.*`, `simulator.mapping.mesh_trees`): the complex-scene examples (the diffuse yard at full size and as `simulator/mesh_yard_16.yaml`, the point-parity pipelines, the boat-and-reflectors pipelines with the tug), procedural variants in every mode, terrain objects with mesh shadows, a sea hull, rebuilt dwells with a mesh's motion continued and a changed file refused, refusals, meshes with land clutter, a receive array, SBR in FMCW and TDM-MIMO (`simulator.meshes.combinations`), and the typed checks of what the meshes' models query (`simulator.meshes.checks`) (without OptiX, `simulator.meshes.refusals` alone: the `not_supported` refusals); vessel wakes over the sea (`simulator.wakes.*`, `simulator.mapping.wake_trees`): a wake without vessels against the plain sea, the procedural-box references `simulator/wake_box_32m.yaml` and `simulator/wake_kelvin_32m.yaml`, variants in both SAR domains and pulse-Doppler, rebuilt dwells against the scenario configured for each with what continues and restarts, refusals, and the wake-sar example's own pipeline of case `fdr7-u7-xvv30` at a 96 m region (`simulator.wakes.example`; without OptiX, `simulator.wakes.none` and `simulator.wakes.refusals` alone); ship motion (`simulator.seakeeping.*`, `simulator.mapping.seakeeping_trees`): `simulator/seakeeping_pd.yaml` (targets on the seakeeping tug over a sea without clutter), a shipborne radar, the RAO method, explicit pulse times against the response table's lead (`simulator.seakeeping.explicit`), rebuilt dwells against the scenario configured for each with what continues, refusals, a hull on the ship that is a sea hull, a PO scatterer and a wake vessel (with OptiX), the ship-sea example's pose run with a 20 s record and at its documented size, and its SAR run `c-ss3-30-up-rest` at a 128 m region with the container feeder's mesh as a sea hull (`simulator.seakeeping.example`, exit 77 without OptiX) | `simulator.` | 156 of 169 | seconds |
 | `composer` | Composition through a fixture plug-in, also configured from a pipeline tree (`composer.tree`); capacity declarations | `composer.` | 2 of 3 | seconds |
 | `physics_pipeline` | Example pipelines run end to end with `curf-run`, against closed-form radar physics (pytest) | `physics.pipeline.` | 21 of 24 | several minutes |
 | `ship_sea` | Ships on the sea: `scene_sbr`, seakeeping, hull masking of sea clutter, generic surfaces, terrain bounces (pytest and one C++ executable) | `ship_sea.`, `wake.seakeeping.`, `wake.one_sea.`, `wake.kelvin_consumers.` | 67 of 76 | several minutes; `ship_sea.sea.montecarlo` is the longest |
 | `scenario` | Scenario expansion (the `meshes`, `mesh_scene`, `terrain.objects`, `sea.hulls` and `wakes` sections and `seakeeping` kinematics included, the ship-sea example's runs written by the fixture `scenario.ship_sea_cases`, and the complex-scene examples' pipelines against the expansion of the scenario of the same case); every example scenario through `curf-run --validate`; the `sea` section's expansion against the sea-clutter SAR example's own pipeline at test size and at its documented size (`scenario.sea_example`, `scenario.sea_example_full`, cases written by the fixture `scenario.sea_example_cases` with the example's `sar_case.py` steps); the `wakes` section's expansion against the wake-sar example's own pipeline of case `fdr7-u7-xvv30` at a 96 m region and at its documented size (`scenario.wake_example.*`, cases written by the fixture `scenario.wake_example_cases` with the example's `w5.py`) | `scenario.` | 2 of 10 | seconds |
 | `curf_run` | `curf-run` seen from the command line, one test per case of `check.cmake` | `curf_run.` | 6 of 17 | seconds |
 | `map_axes` | Map axes forwarded by stages and checked at composition | `map_axes.` | 2 of 3 | seconds |
+| `mti` | MTI window, coefficients and pipeline behavior | `mti.` | See CTest | Varies |
+| `processing` | Checked C/C++ API, numerical and installed-consumer validation with `CURF_BUILD_CORE_TESTS=ON` | `curf.` | See CTest labels | Varies |
 | `cfar` | CFAR false-alarm range and a map smaller than its window | `cfar.` | 1 of 2 | seconds |
 | `detection_cluster` | Detection clustering on a CPI cut into blocks | `detection_cluster.` | 1 of 1 | seconds |
 | `absent_outputs` | Stages downstream of a source that publishes on some blocks only | `absent_outputs.` | 1 of 1 | seconds |
@@ -81,23 +82,23 @@ A run of all tests takes on the order of an hour on that machine. Most of the ti
   `physics.pipeline.install` runs `cmake --install <build-dir>`. CTest adds that test to any
   selection that needs it. With the default prefix (`/usr/local`) it fails without write access.
 - A CUDA GPU of an architecture the SDK was built for.
-- The toolchain the SDK was built with, and Ninja. Sixteen tests configure and build a small
+- The toolchain the SDK was built with, and Ninja. Installed-consumer tests configure and build a small
   project against the installed SDK: four plug-ins (`physics.pipeline.radar_effects_plugin`,
   `physics.pipeline.sea_clutter_carriers_plugin`, `ship_sea.surfaces.surface_plugin`,
-  `custom_cfar.build`) and twelve programs that embed `curf::Simulator`
-  (`simulator.installed.consumer`, and the programs of `examples/embedded-simulator` in
+  `custom_cfar.build`) and thirteen programs that embed `curf::Simulator`
+  (`simulator.installed.consumer`, and the programs of `examples/simulation/embedded` in
   `simulator.installed.example` and `simulator.installed.example.<program>`). They pass the
   CMake variable `CMAKE_PREFIX_PATH` of the SDK configure on to that build and replace the
   environment variable of the same name. Give the dependency prefix as
   `-DCMAKE_PREFIX_PATH=<deps-prefix>` when you configure the SDK; with the environment variable
-  alone these sixteen tests cannot find the dependencies.
+  alone the nested CMake builds cannot find the dependencies.
 - Python 3 with NumPy, SciPy, PyYAML and pytest. No other third-party package is imported by a
   registered test.
 - Optional: the OptiX 9.0 headers (see [Optional components](#optional-components)).
 
 The Python tests write their runs beneath the owning example's `data/output/` directory in the
-source tree, for example `examples/pulse-doppler-radar/simulate-data/data/output/physics/`. The
-out-of-tree plug-in builds go to `examples/plugins/<example>/data/output/ctest-<build-name>/` or
+source tree, for example `examples/simulation/scenarios/pulse-doppler/point-target/data/output/physics/`. The
+out-of-tree plug-in builds go to `examples/simulation/plugins/<example>/data/output/ctest-<build-name>/` or
 to the build directory. `data/` is ignored by Git. The complex-scene checks alone write tens of
 gigabytes, so a pytest session in which every test passed removes the run directories it
 created (`tests/conftest.py`); after a failure they stay for inspection. Set
@@ -140,12 +141,11 @@ are added:
   `wake`, and `independent.conformance.*` carries `independent`.
 - **`host` or `gpu`**, exactly one of them. `gpu` marks a test that uses CUDA at run time; every
   such test holds the CTest resource lock `curf_gpu`, and the label follows from that lock.
-  `host` marks the others, including the fixture setup tests. A full build has 284 `host` and 674
-  `gpu` tests.
+  `host` marks the others, including the fixture setup tests.
 - **`slow`** when a typical run takes more than about two minutes: `physics.pipeline.complex_scene`,
   `ship_sea.sea.montecarlo`, `sea_clutter.mechanism.doppler_centroid_cdop`,
-  `sea_clutter.mechanism.doppler_spectrum`, `sea_clutter.wake_film.axis` and
-  `wake.kelvin.upstream`.
+  `sea_clutter.mechanism.doppler_spectrum`, `sea_clutter.wake_film.axis`,
+  `wake.kelvin.upstream`, `simulator.wakes.dwells`, and `simulator.wakes.variants`.
 
 ```bash
 ctest --test-dir <build-dir> -L '^host$' --output-on-failure                # every host test
@@ -206,7 +206,7 @@ Run the tests a change touches before review.
 ## GPU use and locking
 
 Two tests must not use one GPU at the same time: several checks measure device memory or compare
-timing-sensitive outputs, and large cases can exhaust device memory. The 698 tests that use the
+timing-sensitive outputs, and large cases can exhaust device memory. Tests that use the
 GPU carry `RESOURCE_LOCK curf_gpu`, so `ctest` runs them one at a time, also with `-j`.
 
 To choose the GPU, set `CUDA_DEVICE_ORDER=PCI_BUS_ID` and `CUDA_VISIBLE_DEVICES=<index>` in the
@@ -229,7 +229,7 @@ when you run a pytest file or a test executable by hand.
 | `CUDA_VISIBLE_DEVICES`, `CUDA_DEVICE_ORDER` | CUDA; `physics_pipeline/complex_scene/test_mesh_scale.py` | Select the GPU. `test_mesh_scale.py` also uses them to sample that GPU's memory with `nvidia-smi`: it needs a UUID entry, or a numeric entry with `CUDA_DEVICE_ORDER=PCI_BUS_ID`. Otherwise the peak device memory it prints with each run is `None`; no test asserts on it. |
 
 `CURF_OPTIX_INCLUDE_DIR` is a CMake cache variable, not an environment variable of the tests
-([build reference](../docs/build-reference.md#optional-components)).
+([build reference](../docs/reference/build-options.md#optional-components)).
 
 ## Skipped tests
 
@@ -241,7 +241,7 @@ reports it as `Skipped` (not counted as failed).
 pytest exit 77 instead of 0 when it collected tests and none of them ran (every one skipped).
 No `physics.pipeline.*` entry needs an input the repository does not hold: the mesh cases of
 `physics.pipeline.complex_scene` read the tug
-(`examples/maritime/assets/boat/boat.obj`) and assert that the file is there.
+(`examples/simulation/assets/boat/boat.obj`) and assert that the file is there.
 
 **Mesh coverage.** In an OptiX-enabled build, the repository supplies these checks:
 
@@ -273,14 +273,14 @@ Some skips cannot occur under CTest:
 **C++ entries.** No C++ test skips for a missing mesh. The `wake.kelvin.*` and
 `wake.calibration.*` checks that read a hull mesh (`wake.kelvin.real_hulls`,
 `wake.kelvin.convergence.tug_6`, `wake.kelvin.convergence_extended.tug_4` and
-`wake.calibration.real_hulls`) load the tug from `examples/maritime/assets/boat`
+`wake.calibration.real_hulls`) load the tug from `examples/simulation/assets/boat`
 of the checkout; they are not registered with `SKIP_RETURN_CODE` and fail when the file does
 not load. `simulator.wakes.example` runs the wake-sar example's pipeline of case
 `fdr7-u7-xvv30` that the fixture `scenario.wake_example_cases` writes with the example's own
 `w5.py`, and `simulator.seakeeping.example` the ship-sea SAR run `c-ss3-30-up-rest` that the
 fixture `scenario.ship_sea_cases` writes with the example's own `ss5.py` (which also writes the
 pose runs of `simulator.seakeeping.pose` and `pose_full`). Both read the container feeder
-(`examples/maritime/assets/feeder`) in place. The
+(`examples/simulation/assets/feeder`) in place. The
 `simulator.*` entries registered with `SKIP_RETURN_CODE 77` exit 77 only in a build without
 OptiX ([optional components](#optional-components)).
 
@@ -291,7 +291,7 @@ configure prints a `-- Tests: ...` status line naming what is missing and which 
 
 | Component | Missing when | Tests not registered |
 |---|---|---|
-| The `complex_scene` plug-in and `cuRF::complex_scene_core` | The OptiX 9.0 headers were not found at configure time ([build reference](../docs/build-reference.md#optional-components)) | All 101 `complex_scene.*` tests; every `simulator.meshes.*` test but `simulator.meshes.refusals` (which then checks the `not_supported` refusals) and `simulator.mapping.mesh_trees`; every `simulator.wakes.*` test but `simulator.wakes.none` and `simulator.wakes.refusals` (`simulator.seakeeping.meshes` and `simulator.seakeeping.example` stay registered and exit 77) |
+| The `complex_scene` plug-in and `cuRF::complex_scene_core` | The OptiX 9.0 headers were not found at configure time ([build reference](../docs/reference/build-options.md#optional-components)) | All 101 `complex_scene.*` tests; every `simulator.meshes.*` test but `simulator.meshes.refusals` (which then checks the `not_supported` refusals) and `simulator.mapping.mesh_trees`; every `simulator.wakes.*` test but `simulator.wakes.none` and `simulator.wakes.refusals` (`simulator.seakeeping.meshes` and `simulator.seakeeping.example` stay registered and exit 77) |
 | The `receiver_hw` plug-in | `-DCURF_BUILD_RECEIVER_HW=OFF` | All `receiver_hw.*` tests; `physics.pipeline.receiver_hw` |
 
 Without the OptiX headers, the tests of other directories that load the `complex_scene` plug-in
@@ -336,8 +336,7 @@ with that argument. The small tests of the core and runtime (`core`, `rng`, `exe
 **Check labels.** Many messages start with a short label such as `E1`, `K3` or `G12`. It names the
 check in the area's list, which is in the comments of the area's `CMakeLists.txt`, `.cmake`
 fragments and test sources. Search the test source for the label to find the assertion. The
-"Validated range and results" section of the area's page under
-[`../docs/physics/`](../docs/physics/) describes the same checks by test name.
+“Validated range and results” sections of the [simulation physics guides](../docs/explanation/index.md#physics) describe those checks by test name.
 
 **References.** An expected value never comes from the code under test. It comes from one of:
 
@@ -418,7 +417,7 @@ To add a pipeline test:
    own CTest entry (`pytest -m <marker>`) with `SKIP_RETURN_CODE 77`, so that a missing input
    shows as `Skipped` and never as `Passed` ([Skipped tests](#skipped-tests)).
 
-Add the new check to the table of its subsystem in [validation](../docs/validation.md).
+Add the new check to the table of its subsystem in [validation](../docs/validation/simulation.md).
 
 ## Reference data
 
@@ -444,4 +443,13 @@ reference only together with the record of where the new numbers come from.
 
 The only outside projects that a test builds against the installed SDK are the six projects
 named under [Prerequisites](#prerequisites). What no test covers is listed in
-[validation](../docs/validation.md#not-covered-by-any-test).
+[validation](../docs/validation/simulation.md#not-covered-by-any-test).
+
+For the embedded Simulation, tree configuration, and collection re-arm cases, see
+the [Simulator guide](../docs/how-to/simulation/embed-the-simulator.md).
+Use `ctest --test-dir <build> --output-on-failure -R '^simulator\.'` for
+embedded cases or select a single case by name. Run GPU cases on the documented
+Simulation build profile.
+
+For one test, use `ctest --test-dir <build> -R '^<name>$' --output-on-failure`.
+Skip the `physics_sdk` setup with `-FS physics_sdk` when the install is already current.

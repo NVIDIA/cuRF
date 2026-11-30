@@ -24,7 +24,7 @@ add_library(curf_ocean_surface_core STATIC ${_ocean_surface_core_sources})
 add_library(cuRF::ocean_surface_core ALIAS curf_ocean_surface_core)
 target_include_directories(curf_ocean_surface_core PUBLIC "${PROJECT_SOURCE_DIR}/src/simulation/ocean_surface")
 target_link_libraries(curf_ocean_surface_core
-  PUBLIC cuRF::core cuRF::contracts cuRF::internal CUDA::cudart CUDA::cufft)
+  PUBLIC cuRF::common cuRF::contracts cuRF::internal CUDA::cudart CUDA::cufft)
 # The arithmetic flags are public so the tests evaluate their references the same way.
 target_compile_options(curf_ocean_surface_core
   PRIVATE

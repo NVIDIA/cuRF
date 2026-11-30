@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// sea_clutter.wake_film.<check> (docs/physics/wake.md): the film elasticity axis of the
-// sigma0 tables and the per-patch film, bubble and foam physics.
+// sea_clutter.wake_film.<check> (docs/explanation/simulation/physics/wake.md): the film elasticity
+// axis of the sigma0 tables and the per-patch film, bubble and foam physics.
 //   identity           no axis, or E = beta = f = 0, is bitwise the clean tables and lookups
 //   axis               the adaptive axis converges within 64 nodes, and the interpolated total is
 //                      within 0.05 dB of the exact total at every final interval's midpoint and

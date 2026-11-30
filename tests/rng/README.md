@@ -100,5 +100,5 @@ name hash-collision branch also rejects a collision, but no test covers it: no
 non-NUL FNV-1a-64 collision fixture is available.
 
 No test builds a project against the installed SDK that includes only the
-installed RNG headers and links the imported `cuRF::core` target; the four
+installed RNG headers and links the imported `cuRF::common` target; the four
 tests build in the SDK's own tree.

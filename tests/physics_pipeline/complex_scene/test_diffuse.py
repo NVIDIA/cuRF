@@ -8,7 +8,7 @@ the plate center through the same collection. The diffuse image of a single-mate
 scene is image(S, diffuse on) - sqrt(1 - S^2) image(S = 0): processing is linear, and
 every face's PO scales by sqrt(1 - S^2).
 
-The diffuse example (complex-scene-cpp/assets/diffuse-yard, README "Diffuse scattering")
+The diffuse example (complex-scene/assets/diffuse-yard, README "Diffuse scattering")
 runs its committed config and must match the concrete model of the plate checks.
 """
 
@@ -664,7 +664,7 @@ def test_complex_stage_refuses_invalid_diffuse(run_refused, name):
 
 
 # ---------------------------------------------------------------------------
-# The diffuse example (complex-scene-cpp/assets/diffuse-yard)
+# The diffuse example (complex-scene/assets/diffuse-yard)
 # ---------------------------------------------------------------------------
 
 

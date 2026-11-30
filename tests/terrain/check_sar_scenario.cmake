@@ -27,8 +27,8 @@ endif()
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
-set(sar_td "examples/synthetic-aperture-radar/spotlight-sar/config/sar-td-scenario.yaml")
-set(sar_fd "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml")
+set(sar_td "examples/simulation/scenarios/sar/spotlight/config/sar-td-scenario.yaml")
+set(sar_fd "examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml")
 # A small flat farmland scene around the scenario's point target (0, 1000, 0) and a clutter
 # region covering it; the scenario binds timeline, waveform and platform, so the automatic patch
 # spacing and visibility interval apply.

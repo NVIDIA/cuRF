@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Pipeline check of the land-clutter surveillance example through its scenario.
 
-The test runs examples/pulse-doppler-radar/ground-clutter/surveillance-pd.yaml (a
+The test runs examples/simulation/scenarios/land-clutter/pulse-doppler/surveillance-pd.yaml (a
 target-free scenario with a `clutter` section) through curf-run with every
 installed plug-in, into that example's data/output/physics/. CURF_SDK names the
 installed SDK (ctest sets it).
@@ -38,7 +38,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/common/pipeline"))
 import curf_pipeline as pipeline  # noqa: E402
 
-EXAMPLE = pipeline.ROOT / "examples/pulse-doppler-radar/ground-clutter/ground_clutter.py"
+EXAMPLE = (
+    pipeline.ROOT / "examples/simulation/scenarios/land-clutter/pulse-doppler/ground_clutter.py"
+)
 TOLERANCE_DB = 0.5
 NOISE_TOLERANCE = 0.02
 MTI_TOLERANCE_DB = 0.5

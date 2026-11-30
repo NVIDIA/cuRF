@@ -11,7 +11,7 @@ set_target_properties(curf_config PROPERTIES
   POSITION_INDEPENDENT_CODE YES INSTALL_RPATH "$ORIGIN")
 target_compile_definitions(curf_config PRIVATE CURF_CONFIG_BUILD)
 target_compile_options(curf_config PRIVATE -Wall -Wextra -Wpedantic)
-target_link_libraries(curf_config PUBLIC cuRF::core PRIVATE yaml-cpp::yaml-cpp)
+target_link_libraries(curf_config PUBLIC cuRF::common PRIVATE yaml-cpp::yaml-cpp)
 target_include_directories(curf_config PUBLIC
   "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")

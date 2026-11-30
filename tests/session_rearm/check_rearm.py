@@ -113,7 +113,8 @@ Modes:
 --tolerance-comparison selects the tolerance comparison of the sampled-body route on any
 architecture; the run fails unless every comparison of the route it made used it.
 
-Runs write beneath the simulate-data example's data/output/rearm and are deleted on success.
+Runs write beneath the pulse-Doppler point-target example's data/output/rearm.
+Successful runs are deleted.
 
 Usage: check_rearm.py SDK_PREFIX REPOSITORY_ROOT MODE [--tolerance-comparison]
 """

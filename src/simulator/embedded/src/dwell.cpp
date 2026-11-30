@@ -268,18 +268,22 @@ namespace curf::simulator_detail {
     radio::FmcwChirp chirp{};
     const Status status = fmcw_chirp(ramp, chirp);
     if (!is_ok(status)) return status;
-    // The timeline's schedule: the scenario's interval 1 / prf_hz, the waveform's support and
-    // authoring rate, and the authored schedule keys.
+    // The timeline's schedule as the scenario expands it: prf_hz is the ramp rate, so a
+    // sawtooth ramp every 1 / prf_hz and a triangle pair every 2 / prf_hz; the waveform's
+    // support and authoring rate; the authored schedule keys.
     radio::FmcwScheduleSpec spec{};
     spec.origin_s = ramp.value.origin_s;
     spec.first_ramp_id = 0;
     spec.ramp_count = timing.value.pulses;
-    spec.interval_s = 1 / timing.value.prf_hz;
     spec.ramp_duration_s = chirp.ramp_duration_s;
     spec.pairs = chirp.law_count == 2;
     spec.author_sample_rate_hz = chirp.laws[0].author_sample_rate_hz;
-    spec.has_sweep_interval = ramp.value.sweep_interval_s.has_value();
-    spec.sweep_interval_s = ramp.value.sweep_interval_s.value_or(0.0);
+    if (spec.pairs) {
+      spec.has_sweep_interval = true;
+      spec.sweep_interval_s = 2 / timing.value.prf_hz;
+    } else {
+      spec.interval_s = 1 / timing.value.prf_hz;
+    }
     return radio::prepare_fmcw_schedule(spec, out);
   }
 

@@ -25,8 +25,8 @@
 #include <thread>
 #include <utility>
 
+#include "core/sar/cpp/cuda.hpp"
 #include "curf/interop/matx.hpp"
-#include "synthetic-aperture-radar/image_formation/cpp/cuda.hpp"
 
 namespace {
   using Complex = cuda::std::complex<float>;

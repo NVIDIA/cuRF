@@ -367,10 +367,8 @@ namespace curf::fmcw_processing {
     Status add_doppler_axis(const TimelineDescription& timing,
                             const WaveformForm::Fmcw& ramp,
                             std::int64_t fft_size,
-                            std::int64_t chirp_stride,
+                            double slow_time_step_s,
                             MapAxes& axes) noexcept {
-      const double prf_hz = 1.0 / timing.pri_s;
-      const double slow_time_step_s = static_cast<double>(chirp_stride) / prf_hz;
       const double doppler_spacing_hz = 1 / (static_cast<double>(fft_size) * slow_time_step_s);
       const double capture_center_s =
           timing.axis0 + 0.5 * static_cast<double>(timing.sample_count - 1) * timing.axis_step;
@@ -582,6 +580,45 @@ namespace curf::fmcw_processing {
       return success();
     }
 
+    // The start-to-start interval of the selected chirps (rows first_chirp, first_chirp +
+    // chirp_stride, ... of the first block): chirp_stride / prf with uniform_pri, otherwise the
+    // selected rows' own spacing when it is uniform to 64 ulp (a triangle with idle time
+    // between pairs: its ramps alternate L and P - L, but every second ramp is P apart).
+    // step_s is 0 when the selected rows are not uniformly spaced.
+    Status selected_step(const ITimeline& timeline,
+                         const TimelineDescription& timing,
+                         std::int64_t input_chirps,
+                         std::int64_t first_chirp,
+                         std::int64_t chirp_stride,
+                         double& step_s) noexcept {
+      step_s = 0;
+      if (timing.uniform_pri) {
+        step_s = static_cast<double>(chirp_stride) * timing.pri_s;
+        return success();
+      }
+      if (chirp_stride < 1 || first_chirp < 0 || first_chirp + chirp_stride >= input_chirps)
+        return success();
+      ChirpRows rows;
+      Status status = rows.resize(input_chirps, 2 * input_chirps);
+      if (is_ok(status))
+        status = rows.query(timeline, timing.first_window, timing.collection_epoch);
+      if (!is_ok(status)) return status;
+      const auto time = [&](std::int64_t row) { return rows.times[static_cast<std::size_t>(row)]; };
+      const double interval_s = time(first_chirp + chirp_stride) - time(first_chirp);
+      if (!std::isfinite(interval_s) || !(interval_s > 0)) return success();
+      for (std::int64_t row = first_chirp + 2 * chirp_stride; row < input_chirps;
+           row += chirp_stride) {
+        const double step = time(row) - time(row - chirp_stride);
+        const double scale =
+            std::max({std::abs(time(row)), std::abs(time(row - chirp_stride)), interval_s});
+        if (!std::isfinite(step) ||
+            std::abs(step - interval_s) > 64 * std::numeric_limits<double>::epsilon() * scale)
+          return success();
+      }
+      step_s = interval_s;
+      return success();
+    }
+
     // Range or Doppler FFT stage. Owns the stream, the f32 window and the
     // private input, output and FFT tensors. configure runs once, even after
     // a failure; the first fault stops all later execution.
@@ -748,8 +785,9 @@ namespace curf::fmcw_processing {
       // The output axes, or null when they are unknown. Range publishes its
       // range axis when the source models are bound. Doppler keeps its
       // input's range axis and adds the Doppler axis when the source models
-      // are bound and the chirps are uniformly spaced (uniform_pri);
-      // otherwise its map keeps only the range axis.
+      // are bound and the selected chirps are uniformly spaced (all chirps under
+      // uniform_pri, or every chirp_stride-th one, as a paced triangle's ramps
+      // of one direction); otherwise its map keeps only the range axis.
       Status describe_axes(const CapacityQuery& query,
                            const FftShape& shape,
                            const MapAxes*& axes) noexcept {
@@ -771,7 +809,7 @@ namespace curf::fmcw_processing {
         if (!input || !input->axes) return success();
         axes_ = *input->axes;
         axes = &axes_;
-        if (!timeline || !timing.uniform_pri) return success();
+        if (!timeline) return success();
         std::int64_t chirp_stride = 1, first_chirp = 0;
         status = guarded_setup([&] {
           chirp_stride = integer(*query.params, "chirp_stride", 1);
@@ -786,11 +824,15 @@ namespace curf::fmcw_processing {
                                     laws.size(),
                                     law);
         if (!is_ok(status)) return status;
+        double step_s = 0;
+        status =
+            selected_step(*timeline, timing, shape.input_chirps, first_chirp, chirp_stride, step_s);
+        if (!is_ok(status) || step_s == 0) return status;
         axis_law_ = law;
         return add_doppler_axis(timing,
                                 laws[static_cast<std::size_t>(law)],
                                 shape.fft_size,
-                                chirp_stride,
+                                step_s,
                                 axes_);
       }
 

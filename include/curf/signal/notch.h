@@ -23,12 +23,12 @@ extern "C" {
  * @brief Apply a physical-velocity notch to complex (...,Doppler,Range) samples.
  * The real axis matches Doppler and component precision. Arbitrary-rank layouts use
  * the separated-positive-stride rule documented by curf_windowed_spectrum and
- * docs/processing/tensors.md; not every injective layout is admitted. Output is disjoint from
- * samples/axis. Required uint32 status has the leading input shape before Doppler/Range; unbatched
- * status may be scalar or [1]. Every call initializes status. Invalid axes produce invalid zero
- * output placeholders. Center is finite; widths are finite/nonnegative. cyclic is 0/1; order is
- * explicit. Noncyclic axes must be strictly monotonic in centered logical order; cyclic axes
- * additionally require a full uniform grid within precision-derived rounding bounds.
+ * docs/reference/core/tensors.md; not every injective layout is admitted. Output is disjoint
+ * from samples/axis. Required uint32 status has the leading input shape before Doppler/Range;
+ * unbatched status may be scalar or [1]. Every call initializes status. Invalid axes produce
+ * invalid zero output placeholders. Center is finite; widths are finite/nonnegative. cyclic is 0/1;
+ * order is explicit. Noncyclic axes must be strictly monotonic in centered logical order; cyclic
+ * axes additionally require a full uniform grid within precision-derived rounding bounds.
  * Uncentered order admits the declared fftfreq wrap. A finite singleton axis is valid.
  * The nearest bin is nulled even at zero width; transition uses a raised cosine.
  * Payload validation stays on device and replays; no host status readback is performed.

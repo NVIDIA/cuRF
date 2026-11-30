@@ -479,7 +479,6 @@ namespace curf::simulator_detail {
       if (r.author_sample_rate_hz != 0) ramp.set("author_sample_rate_hz", r.author_sample_rate_hz);
       ramp.set("origin_s", r.origin_s);
       ramp.set("history_ramps", r.history_ramps);
-      if (r.sweep_interval_s) ramp.set("sweep_interval_s", *r.sweep_interval_s);
       if (!config.ramp.tx_sequence.empty()) {
         ParamTree sequence = ParamTree::list();
         for (const std::int64_t antenna : config.ramp.tx_sequence) sequence.push(antenna);
@@ -1481,12 +1480,10 @@ namespace curf::simulator_detail {
 
     // The vessel wakes: present when configured. The scenario's `wakes` section builds the model
     // `wake` (curf.wake.vessels, bound to the sea, the timeline and the vessels' meshes) and
-    // binds it as the sea clutter's sea (and as the sea a mesh scene traces). Nothing is pinned
-    // for a later dwell: the wake has no clock key, its Kelvin and film time origins are each
-    // pipeline's run center, and its film, bubble and foam producer answers no wake outside the
-    // pipeline's run span, which the sea clutter's stencil and breaker slots reach before a
-    // dwell's start (the wake model's known discontinuity at a rebuilt dwell; see "Wakes" in
-    // docs/simulator/embedded-interface.md). It adds no carriers of its own.
+    // binds it as the sea clutter's sea (and as the sea a mesh scene traces). The wake has no
+    // clock key. Film, bubble and foam sampling covers the consumer's required reach. Kelvin
+    // waves restart with each rebuilt pipeline. See docs/reference/simulation/simulator-config.md.
+    // The wake model adds no scattering carriers of its own.
     bool wakes_present(const ConfigData& config) { return config.wakes.has_value(); }
 
     void wakes_scenario(const ConfigData& config,

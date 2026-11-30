@@ -3,8 +3,8 @@
 
 // Shared helpers for the ocean-surface tests: a check log that prints one measured-vs-expected
 // line per check, adaptive Gauss-Kronrod quadrature, compensated sums, and an independent
-// transcription of the spectrum formulas of docs/physics/ocean-surface.md. Expected values
-// never come from the plugin; only its outputs are measured here.
+// transcription of the spectrum formulas of docs/explanation/simulation/physics/ocean-surface.md.
+// Expected values never come from the plugin; only its outputs are measured here.
 
 #pragma once
 

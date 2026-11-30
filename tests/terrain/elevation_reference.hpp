@@ -4,7 +4,7 @@
 // Reference values of the elevation checks: the style presets and the host Monte Carlo
 // reference of the slope statistics and style metrics.
 //
-// Source: examples/synthetic-aperture-radar/rural-scene-sar/study/terrain_spectra.py (FP64
+// Source: examples/simulation/scenarios/sar/rural-scene/study/terrain_spectra.py (FP64
 //   numpy, M_MC = 128 seeds per style, SeedSequence([0x7e44a1, style, seed]), 2000 x 2000 at
 //   L = 1 m).
 // Values are copied at full precision from that script's output; nothing here comes from

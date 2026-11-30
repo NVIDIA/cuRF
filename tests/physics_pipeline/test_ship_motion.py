@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Ship meshes and point targets moving on IKinematics.
 
-The models are described in docs/physics/ship-motion-and-ship-sea.md. Moving meshes:
-the SBR dihedral of complex_scene_variants (SAR FD, 8 pulses at 3 kHz) is bound to
+The models are described in docs/explanation/simulation/physics/ship-motion-and-ship-sea.md.
+Moving meshes: the SBR dihedral of complex_scene_variants (SAR FD, 8 pulses at 3 kHz) is bound to
 a moving body instead of a fixed pose:
 - an curf.simulation.platform.oscillation (roll, pitch, yaw and heave) on its static linear
   pose; the periods are milliseconds so the attitude turns visibly over the 2.3 ms
@@ -744,7 +744,7 @@ def test_point_target_errors(rejected_pipeline, change, message):
 
 
 ROOT_POLARIZED = km.ROOT / km.POLARIZED
-PD_SCENARIO = "examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml"
+PD_SCENARIO = "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml"
 
 
 def test_scenario_kinematics_section(run_pipeline):

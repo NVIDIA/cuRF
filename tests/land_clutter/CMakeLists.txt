@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Checks of the land-clutter physics tables (land_physics) against
 # an independent FP64 reference (reference.hpp). The tables and laws are described in
-# docs/physics/land-clutter.md.
+# docs/explanation/simulation/physics/land-clutter.md.
 
 add_executable(curf_land_clutter_physics_test physics_test.cpp)
 target_link_libraries(curf_land_clutter_physics_test PRIVATE cuRF::land_physics)

@@ -4,7 +4,7 @@
 # spectrum and spreading against independent quadrature, the cascade plan rules, plugin
 # introspection through curf-run, one realized tile evolved on the host and the GPU, the
 # choppy surface over the cascade, the model, and the second-order kernels and low-rank
-# correction. The physics is described in docs/physics/ocean-surface.md.
+# correction. The physics is described in docs/explanation/simulation/physics/ocean-surface.md.
 
 function(_ocean_surface_test_executable target)
   add_executable(${target} ${ARGN})
@@ -53,7 +53,7 @@ add_test(NAME ocean_surface.plugin.lists_model
 set_tests_properties(ocean_surface.plugin.lists_model PROPERTIES
   RESOURCE_LOCK curf_gpu TIMEOUT 60 LABELS ocean_surface)
 
-# Every parameter key of the sea model (docs/plugins/ocean_surface.md), including
+# Every parameter key of the sea model (docs/reference/simulation/plugins/ocean_surface.md), including
 # second_order, must appear in the schema.
 set(_ocean_surface_schema_keys
   "epoch_gps_ns,seed,sea_state,direction_deg,current_mps,choppiness,mean_level_m,overrides,hs_m,tp_s,gamma,spreading_s_max,wind_speed_mps,region,center_m,extent_m,spacing_m,cascade,second_order,enabled,rank")

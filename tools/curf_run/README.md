@@ -16,7 +16,7 @@ stage and model types and applies parameter overrides. It links the runtime and 
 
 ## Documentation
 
-- [Command-line reference](../../docs/cli-reference.md): every option.
-- [Getting started](../../docs/getting-started.md): build, install and run one scenario.
-- [Scenario and pipeline reference](../../docs/scenario-reference.md)
-- [Examples](../../docs/examples.md)
+- [Command-line reference](../../docs/reference/simulation/cli.md): every option.
+- [Run your first scenario](../../docs/tutorials/simulation/first-scenario.md).
+- [Scenario and pipeline reference](../../docs/reference/simulation/scenario.md)
+- [Examples](../../docs/how-to/examples/index.md)

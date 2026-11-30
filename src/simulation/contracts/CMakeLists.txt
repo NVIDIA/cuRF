@@ -14,7 +14,7 @@ set_target_properties(curf_contracts PROPERTIES EXPORT_NAME contracts
 target_include_directories(curf_contracts PRIVATE "${PROJECT_SOURCE_DIR}")
 target_compile_definitions(curf_contracts PRIVATE CURF_CONTRACTS_BUILD)
 target_compile_options(curf_contracts PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
-target_link_libraries(curf_contracts PUBLIC cuRF::core)
+target_link_libraries(curf_contracts PUBLIC cuRF::common)
 target_include_directories(curf_contracts PUBLIC
   "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")

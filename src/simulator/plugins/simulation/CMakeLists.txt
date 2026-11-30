@@ -44,7 +44,7 @@ target_include_directories(curf_simulation PUBLIC
 # Public profiles expose common radio value types.
 target_link_libraries(curf_simulation
   PUBLIC cuRF::runtime cuRF::contracts cuRF::radio
-  PRIVATE cuRF::strict_math "$<BUILD_INTERFACE:$<TARGET_FILE:curf_sar>>" cuRF::processing cuRF::io cuRF::internal CUDA::cudart CUDA::cufft)
+  PRIVATE cuRF::strict_math "$<BUILD_INTERFACE:$<TARGET_FILE:curf_sar>>" cuRF::core cuRF::io cuRF::internal CUDA::cudart CUDA::cufft)
 # Link the private SAR runtime DSO by file so installed targets do not publish private SDK components.
 add_dependencies(curf_simulation curf_sar)
 target_compile_options(curf_simulation PRIVATE

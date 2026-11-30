@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Host checks of the spectrum: JONSWAP/PM normalization by independent quadrature, the
-// formulas of docs/physics/ocean-surface.md, cos-2s spreading, the wavenumber density and
-// the band limits. The first argument names the check; ctest registers each as
-// ocean_surface.spectrum.<check>.
+// formulas of docs/explanation/simulation/physics/ocean-surface.md, cos-2s spreading, the
+// wavenumber density and the band limits. The first argument names the check; ctest registers each
+// as ocean_surface.spectrum.<check>.
 
 #include "spectrum/spectrum.hpp"
 

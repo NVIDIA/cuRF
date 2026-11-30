@@ -22,8 +22,8 @@ import sys
 import threading
 from pathlib import Path
 
-PD = "examples/pulse-doppler-radar/simulate-data/config/pd.yaml"
-SAR = "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd.yaml"
+PD = "examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml"
+SAR = "examples/simulation/scenarios/sar/spotlight/config/sar-fd.yaml"
 PREFIX = "after interrupt: "
 # Seconds to wait for the first block, then for the exit after the signal.
 FIRST_BLOCK_TIMEOUT = 120

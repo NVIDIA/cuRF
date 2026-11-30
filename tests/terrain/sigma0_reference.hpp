@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// The FP64 host reference of the terrain sigma0 physics (docs/physics/terrain.md). Written
-// from the published models and the frozen parameter values, not from the study scripts or the
-// plug-in. Nothing here calls the plug-in.
+// The FP64 host reference of the terrain sigma0 physics
+// (docs/explanation/simulation/physics/terrain.md). Written from the published models and the
+// frozen parameter values, not from the study scripts or the plug-in. Nothing here calls the
+// plug-in.
 //
 // - Soil permittivity: Dobson et al. 1985 (D85) semi-empirical mixing model, loam (sand 0.40, clay
 //   0.20, bulk density 1.4 g/cm^3, specific density 2.66 g/cm^3), 20 C, free water by the Stogryn

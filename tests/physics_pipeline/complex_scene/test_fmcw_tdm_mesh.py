@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Mesh physical optics in FMCW with time-division transmit antennas.
 
-The FMCW point-target pipeline (examples/fmcw-radar/plugin-point-target/
+The FMCW point-target pipeline (examples/simulation/scenarios/fmcw/point-target/
 pipeline-physical.yaml) with a procedural PEC plate (method po) in place of its
 point targets, a static platform and no receive history. With a static scene
 the echo of ramp k depends on the transmit position of ramp k alone, so a run
@@ -22,7 +22,7 @@ from complex_scene_variants import (
     write_config,
 )
 
-FMCW = "examples/fmcw-radar/plugin-point-target/pipeline-physical.yaml"
+FMCW = "examples/simulation/scenarios/fmcw/point-target/pipeline-physical.yaml"
 
 # Two transmit antennas a few wavelengths apart at 77 GHz (lambda = 3.9 mm).
 TX_OFFSETS_M = [[0.01, -0.004, 0.0], [0.03, 0.0078, -0.01]]

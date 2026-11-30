@@ -3,7 +3,7 @@
 """Generates the stored Kelvin reference data from the wake study's FP64 evaluator.
 
 The wake study's spectral (polar-ray) evaluator
-(examples/maritime/wake-sar/study/kelvin_spectral.py) evaluates the continuous
+(examples/simulation/scenarios/maritime/wake-sar/study/kelvin_spectral.py) evaluates the continuous
 parabolic Wigley hull (L = 100 m, Fn 0.3, k_max = pi/8) on:
 
   steady_w100_fn030_pi8      the four Kelvin cuts at 2 m (steady kernel, T -> infinity):
@@ -40,7 +40,7 @@ import scipy
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-STUDY = ROOT / "examples" / "maritime" / "wake-sar" / "study"
+STUDY = ROOT / "examples" / "simulation" / "scenarios" / "maritime" / "wake-sar" / "study"
 sys.path.insert(0, str(STUDY))
 
 import kelvin_spectral as ksp  # noqa: E402
@@ -138,7 +138,7 @@ def main() -> int:
     provenance = {
         "generator": "tests/wake/make_kelvin_reference.py",
         "generator_sha256": sha256(Path(__file__)),
-        "study_modules": "examples/maritime/wake-sar/study",
+        "study_modules": "examples/simulation/scenarios/maritime/wake-sar/study",
         "study_modules_sha256": {
             p.name: sha256(p) for p in sorted(STUDY.glob("*.py")) if p.name in STUDY_MODULES
         },

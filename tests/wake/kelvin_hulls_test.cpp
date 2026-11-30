@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// wake.kelvin checks of hulls (docs/physics/wake.md): the transom source of a truncated
-// Wigley hull, the validity statistics and warnings, the stern of the tug (its
-// assets), and the change of its steady cuts under refinement.
+// wake.kelvin checks of hulls (docs/explanation/simulation/physics/wake.md): the transom source of
+// a truncated Wigley hull, the validity statistics and warnings, the stern of the tug (its assets),
+// and the change of its steady cuts under refinement.
 
 #include <array>
 #include <cmath>

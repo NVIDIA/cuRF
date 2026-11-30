@@ -48,7 +48,7 @@ namespace curf::complex_scene {
 
   /**
    * The SBR discovery anchors of the collection, placed by coverage of the look
-   * directions in the mesh frame (docs/physics/complex-scene-scattering.md):
+   * directions in the mesh frame (docs/explanation/simulation/physics/complex-scene-scattering.md):
    * every transmission's radar is moved into the mesh frame with the platform and mesh
    * poses at its time (host kinematics), and cover_look_directions picks anchor_count
    * anchors (anchor_count > 0) or as many as keep every direction within coverage_rad of

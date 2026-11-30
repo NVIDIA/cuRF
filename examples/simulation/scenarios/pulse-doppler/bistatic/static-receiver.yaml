@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+# Bistatic pulse-Doppler example, static receiver: an X-band transmitter on
+# tx_site and a receiver on its own platform rx_site, 2.06 km away, sharing
+# ideal time and frequency. Three Swerling-0 targets sit on the bistatic grid
+# at the first pulse: each range-rate sum is a whole number of Doppler bins
+# (lambda * PRF / pulses = 4.68 m/s) and each range sum R_t + R_r a twentieth
+# of a range-sum bin (c / sample rate = 14.99 m) short of a whole number, so
+# the pulse's half-open support starts just before a sample and the range-sum
+# drift over the CPI never crosses a sample. Target 2 has a bistatic angle of
+# 99.7 degrees. moving-receiver.yaml moves the receiver and
+# moving-direct-path.yaml adds the direct TX-to-RX signal. Run all three (and
+# make the figures) with
+#   python examples/simulation/scenarios/pulse-doppler/bistatic/bistatic.py --sdk SDK_PREFIX --run RUN_NAME
+# which writes beneath examples/simulation/scenarios/pulse-doppler/bistatic/data/output/RUN_NAME/.
+curf: {scenario: 1}
+mode: pd
+domain: td
+epoch_gps_ns: 1400000000000000000
+scene:
+  targets:
+    # Range-sum bin 300 (less 0.05), Doppler bin +6, bistatic angle 47.1 deg.
+    - {id: 1, position_m: [-578.2756, 1588.7992, 128.2298], velocity_m_s: [10.544551, -11.083625, -0.935799], rcs_sqm: 10, fluctuation: swerling_0}
+    # Range-sum bin 180 (less 0.05), Doppler bin -4, bistatic angle 99.7 deg.
+    - {id: 2, position_m: [1214.2268, -592.218, 45.3759], velocity_m_s: [3.544493, -14.075935, 0.590881], rcs_sqm: 5, fluctuation: swerling_0}
+    # Range-sum bin 600 (less 0.05), Doppler bin +9, bistatic angle 12.0 deg.
+    - {id: 3, position_m: [4436.8326, 3106.7036, 199.1439], velocity_m_s: [-15.989288, -13.880742, -0.935866], rcs_sqm: 20, fluctuation: swerling_0}
+platforms:
+  tx_site: {position_m: [0, 0, 10]}
+  rx_site: {position_m: [2000, 500, 10]}
+radar:
+  transmitter: {platform: tx_site}
+  receivers:
+    - {platform: rx_site}
+  carrier_hz: 1.0e10
+  peak_power_w: 1000
+  pulses: 64
+  prf_hz: 10000
+  samples: 1024
+  sample_rate_hz: 2.0e7
+  waveform: {family: lfm, duration: 1.0e-6, bandwidth: 1.0e7}
+  antenna: {power_gain: 1000}
+  receiver:
+    noise: {temperature_k: 290, noise_factor: 2}
+processing:
+  range_taper: {family: taylor}
+  doppler_window: {family: chebyshev, sidelobe_db: 70}
+output: {dir: examples/simulation/scenarios/pulse-doppler/bistatic/data/output/static-receiver}

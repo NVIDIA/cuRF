@@ -6,7 +6,7 @@
  * RunContextOwner::from_params.
  *
  * The pipeline is the expansion of
- * examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml (curf-run
+ * examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml (curf-run
  * --expand) with its simulation stages only (schedule, scatter, synthesize,
  * receive), receive.signal listed as an output and the memory plan cut into
  * blocks of eight pulses. Its run context is

@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Checks of the first-order choppy surface over the cascade (docs/physics/ocean-surface.md,
-// "Choppy surface"): the linear limit, every output against an FP64 prefiltered-spline
-// interpolation and Newton inversion of the tile fields, the inversion residual and its
-// convergence, the interpolation error against the exact modal sum and the spline transfer
-// model, fold-over, the first-order choppy moments (Jacobian-weighted label moments and the mean
-// level drop), points against grids, and windowed against one-shot evaluation.
+// Checks of the first-order choppy surface over the cascade
+// (docs/explanation/simulation/physics/ocean-surface.md, "Choppy surface"): the linear limit, every
+// output against an FP64 prefiltered-spline interpolation and Newton inversion of the tile fields,
+// the inversion residual and its convergence, the interpolation error against the exact modal sum
+// and the spline transfer model, fold-over, the first-order choppy moments (Jacobian-weighted label
+// moments and the mean level drop), points against grids, and windowed against one-shot evaluation.
 // The first argument names the check; ctest registers each as ocean_surface.surface.<check>.
 
 #include <algorithm>

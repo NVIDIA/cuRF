@@ -5,8 +5,8 @@
  * @brief curf.dsp_cluster.detection_cluster on a PD CPI cut into two blocks and under a memory
  * plan.
  *
- * Runs examples/plugins/custom-cfar/config/baseline.yaml (32 pulses, CFAR and clustering)
- * once as one block of 32 windows, once as two blocks of 16 and once with
+ * Runs examples/simulation/plugins/custom-cfar/config/baseline.yaml (32 pulses, CFAR and
+ * clustering) once as one block of 32 windows, once as two blocks of 16 and once with
  * `execution.memory_plan: {}`. The range-Doppler map, and so the clusters, exist only on the
  * CPI's last block: the split run must publish no clusters on block 0 and, on block 1, the
  * same clusters as the single-block run (counts, shapes, axes and every row of all seven

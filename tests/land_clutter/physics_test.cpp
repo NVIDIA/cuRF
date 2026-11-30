@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Host checks of the land-clutter physics tables against the FP64 reference
-// (reference.hpp). The tables and laws: docs/physics/land-clutter.md.
+// (reference.hpp). The tables and laws: docs/explanation/simulation/physics/land-clutter.md.
 
 #include <algorithm>
 #include <cmath>

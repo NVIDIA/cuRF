@@ -22,7 +22,7 @@ file(GLOB _wake_plugin_sources CONFIGURE_DEPENDS
 add_library(curf_wake_model STATIC ${_wake_plugin_sources})
 add_library(cuRF::wake_model ALIAS curf_wake_model)
 target_link_libraries(curf_wake_model
-  PUBLIC cuRF::core cuRF::contracts cuRF::runtime CUDA::cufft CUDA::cudart
+  PUBLIC cuRF::common cuRF::contracts cuRF::runtime CUDA::cufft CUDA::cudart
   PRIVATE cuRF::internal)
 target_include_directories(curf_wake_model PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(curf_wake_model PRIVATE cxx_std_20)
@@ -46,7 +46,7 @@ target_include_directories(curf_wake_model PUBLIC
 curf_add_plugin(curf_wake_plugin VERSION "${CURF_SDK_VERSION}"
   PLUGIN_NAME curf.wake
   SOURCES "${PROJECT_SOURCE_DIR}/src/simulator/plugins/wake/plugin_entry.cpp"
-  LINK_LIBRARIES cuRF::core cuRF::contracts cuRF::runtime CUDA::cufft)
+  LINK_LIBRARIES cuRF::common cuRF::contracts cuRF::runtime CUDA::cufft)
 target_include_directories(curf_wake_plugin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(curf_wake_plugin PRIVATE curf_wake_model cuRF::internal)
 target_compile_options(curf_wake_plugin PRIVATE

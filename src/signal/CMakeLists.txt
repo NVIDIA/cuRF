@@ -10,7 +10,7 @@ set_target_properties(curf_taper PROPERTIES
   CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES
   POSITION_INDEPENDENT_CODE YES INSTALL_RPATH "$ORIGIN")
 target_compile_definitions(curf_taper PRIVATE CURF_RADIO_BUILD)
-target_link_libraries(curf_taper PUBLIC cuRF::core PRIVATE cuRF::processing)
+target_link_libraries(curf_taper PUBLIC cuRF::common PRIVATE cuRF::core)
 target_include_directories(curf_taper PRIVATE "${PROJECT_SOURCE_DIR}/src/common/detail")
 target_compile_options(curf_taper PRIVATE -Wall -Wextra -Wpedantic -fno-fast-math -ffp-contract=off)
 install(TARGETS curf_taper EXPORT cuRFTargets LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
@@ -40,9 +40,9 @@ target_include_directories(curf_dsp PUBLIC
   PRIVATE "${PROJECT_SOURCE_DIR}/src/signal")
 # pc_rd.hpp exposes the radio taper and the contracts' data roles; the PC/RD
 # cores compute their window weights with the radio taper functions.
-# FMCW uses checked window generation and normalization from cuRF::processing.
-target_link_libraries(curf_dsp PUBLIC cuRF::core cuRF::contracts cuRF::taper
-  PRIVATE cuRF::processing CCCL::libcudacxx CUDA::cudart CUDA::cufft cuRF::internal)
+# FMCW uses checked window generation and normalization from cuRF::core.
+target_link_libraries(curf_dsp PUBLIC cuRF::common cuRF::contracts cuRF::taper
+  PRIVATE cuRF::core CCCL::libcudacxx CUDA::cudart CUDA::cufft cuRF::internal)
 target_compile_options(curf_dsp PRIVATE
   "$<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-fvisibility=hidden;--expt-relaxed-constexpr>")
 install(TARGETS curf_dsp
@@ -89,15 +89,15 @@ set_target_properties(curf_sar PROPERTIES
   CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES
   POSITION_INDEPENDENT_CODE YES INSTALL_RPATH "$ORIGIN")
 target_compile_definitions(curf_sar PRIVATE CURF_DSP_BUILD)
-target_link_libraries(curf_sar PUBLIC cuRF::core
+target_link_libraries(curf_sar PUBLIC cuRF::common
   PRIVATE cuRF::strict_math cuRF::internal CUDA::cufft)
 # Keep the SAR runtime dependency private to the processing shared library.
-target_link_libraries(curf_processing PRIVATE "$<BUILD_INTERFACE:$<TARGET_FILE:curf_sar>>")
-add_dependencies(curf_processing curf_sar)
+target_link_libraries(curf_core PRIVATE "$<BUILD_INTERFACE:$<TARGET_FILE:curf_sar>>")
+add_dependencies(curf_core curf_sar)
 install(TARGETS curf_sar LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 add_library(curf_signal INTERFACE)
 add_library(cuRF::signal ALIAS curf_signal)
 set_target_properties(curf_signal PROPERTIES EXPORT_NAME signal)
 target_compile_features(curf_signal INTERFACE cxx_std_20)
-target_link_libraries(curf_signal INTERFACE cuRF::processing)
+target_link_libraries(curf_signal INTERFACE cuRF::core)
 install(TARGETS curf_signal EXPORT cuRFTargets)

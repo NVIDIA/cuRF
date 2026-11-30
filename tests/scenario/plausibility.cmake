@@ -14,10 +14,10 @@ endforeach()
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
-set(pd "examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml")
-set(fmcw "examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml")
-set(sar "examples/synthetic-aperture-radar/spotlight-sar/config/sar-td-scenario.yaml")
-set(bistatic "examples/pulse-doppler-radar/bistatic/static-receiver.yaml")
+set(pd "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml")
+set(fmcw "examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml")
+set(sar "examples/simulation/scenarios/sar/spotlight/config/sar-td-scenario.yaml")
+set(bistatic "examples/simulation/scenarios/pulse-doppler/bistatic/static-receiver.yaml")
 # Every plausibility warning contains one of these.
 set(any_warning "is below 1 MHz|dechirped beat|no synthetic aperture|outside the receive window|beyond the unambiguous range|past the next pulse")
 

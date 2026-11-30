@@ -909,8 +909,7 @@ namespace curf::scenario_detail {
         ramp.law.set("author_sample_rate_hz",
                      Node::from_params(*value, reader.path("author_sample_rate_hz")));
       ramp.schedule = Node::map();
-      for (const std::string_view key :
-           {"origin_s", "history_ramps", "sweep_interval_s", "tx_sequence", "ddm"})
+      for (const std::string_view key : {"origin_s", "history_ramps", "tx_sequence", "ddm"})
         if (const Params* value = reader.find(key))
           ramp.schedule.set(std::string(key), Node::from_params(*value, reader.path(key)));
       if (const Node* ddm = ramp.schedule.find("ddm")) {

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// wake.film checks of the configuration (docs/physics/wake.md): the schema of
-// fade_threshold_db and the film, bubble and foam components; the refusals (M_b0 required while
+// wake.film checks of the configuration (docs/explanation/simulation/physics/wake.md): the schema
+// of fade_threshold_db and the film, bubble and foam components; the refusals (M_b0 required while
 // Y_s is overridden, an infinite fade needs max_age_s; bubbles on without M_b0 is accepted); and
 // missing_bubble_source: the default components with no vessels entry prepare and sample, and a
 // vessel without bubble_source_m adds no bubbles to another vessel's field.

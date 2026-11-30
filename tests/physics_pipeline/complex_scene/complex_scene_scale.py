@@ -24,8 +24,8 @@ import numpy as np
 import test_sar  # target placement, grid and readers of the SAR checks
 from complex_scene_variants import ROOT, VARIANT_DIRECTORY, C, rotation_matrix
 
-# The boat is the tug, which is in the repository (examples/maritime/assets/boat).
-BOAT_OBJ_PATH = "examples/maritime/assets/boat/boat.obj"  # from the repository root
+# The boat is the tug, which is in the repository (examples/simulation/assets/boat).
+BOAT_OBJ_PATH = "examples/simulation/assets/boat/boat.obj"  # from the repository root
 BOAT_OBJ = ROOT / BOAT_OBJ_PATH
 # The "metal" entry of this catalog is a perfect conductor by name.
 METAL_CATALOG = "tests/data/complex_scene/materials.json"

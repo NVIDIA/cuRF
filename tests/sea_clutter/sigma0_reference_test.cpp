@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Host checks of the FP64 sigma0 reference (docs/physics/sea-clutter.md). X carries C's
-// breaking calibration and X HH is predicted; the X-specific checks are in
+// Host checks of the FP64 sigma0 reference (docs/explanation/simulation/physics/sea-clutter.md). X
+// carries C's breaking calibration and X HH is predicted; the X-specific checks are in
 // clean_sea_x_reference_test.cpp:
 //   physics engine (hard)
 //     identities          internal identities of the reference;

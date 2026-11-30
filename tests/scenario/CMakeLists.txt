@@ -27,7 +27,7 @@ set_tests_properties(scenario.plausibility PROPERTIES
   FIXTURES_REQUIRED physics_sdk RESOURCE_LOCK curf_gpu TIMEOUT 300)
 
 # An FD SAR scenario run end to end with the expander's default reference setup limits: the
-# sea-clutter SAR example's 32 m case, whose raw directory docs/scenario-reference.md quotes.
+# sea-clutter SAR example's 32 m case, whose raw directory docs/reference/simulation/scenario.md quotes.
 add_test(NAME scenario.sea_sar_run
   COMMAND "${CMAKE_COMMAND}" "-DSDK=${CMAKE_INSTALL_PREFIX}"
     "-DROOT=${_curf_repository_root}" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sea_sar_run"

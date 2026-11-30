@@ -4,7 +4,7 @@
  * @file
  * @brief Checks of the motion laws (src/simulation/radio/motion_laws.hpp) against their closed
  *        forms, finite differences and the body-axis sign conventions. The laws are
- *        described in docs/physics/ship-motion-and-ship-sea.md.
+ *        described in docs/explanation/simulation/physics/ship-motion-and-ship-sea.md.
  *
  * Usage: curf_kinematics_motion_laws_test <check>
  */

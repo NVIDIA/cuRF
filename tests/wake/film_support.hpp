@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Helpers for the wake.film checks: the film, bubble and foam fields of curf.wake.vessels
-// (docs/physics/wake.md).
+// (docs/explanation/simulation/physics/wake.md).
 // - The frozen constants: the wake study's rules and the FP64 values they produced
 //   (width-law fit, tau_f, the film-calibration per-ship values, T_D), each with its provenance.
 // - Closed forms ported from the wake study (host FP64): the Langmuir EOS and its inverse, the
@@ -67,8 +67,9 @@ namespace wake_film {
   // M_b0, tau_b ln 10^6 (capped by max_age_s); T_D bounds the film only.
   inline constexpr double kBubbleFloor = 1e-6;
 
-  // The wake study's FP64 values (examples/maritime/wake-sar/study/params_study.py): the
-  // width-law fit (kappa_e ends on its bound 0) and tau_f by the film calibration.
+  // The wake study's FP64 values
+  // (examples/simulation/scenarios/maritime/wake-sar/study/params_study.py): the width-law fit
+  // (kappa_e ends on its bound 0) and tau_f by the film calibration.
   inline constexpr double kWidthS0 = 1.1558542839717736;
   inline constexpr double kWidthKappaK = 0.05523630039805482;
   inline constexpr double kWidthKappaE = 0.0;
@@ -90,7 +91,8 @@ namespace wake_film {
     double a_peak_s;    // age of the straight-track peak
     double sigma0_m, diffusivity_m2_s, foam_lifetime_s;
     // T_D at U10 3, 7 and 15 m/s on the clean-sea model, computed by the wake study's parameter
-    // scripts (examples/maritime/wake-sar/study) with tau_f 1671.0441043253882 s.
+    // scripts (examples/simulation/scenarios/maritime/wake-sar/study) with tau_f 1671.0441043253882
+    // s.
     double t_d_s[3];
   };
   inline constexpr std::array<ReferenceVessel, 6> kReferenceVessels{{

@@ -1,8 +1,0 @@
-# Expected hull closure of the review hull. Paths are relative to examples/maritime/assets
-#   (ss0_common.ASSET_DIR); the mesh is used in place, never copied.
-# Source of the numbers: a measurement of the mesh (hull_closure.py), not a publication. Definition: hull_closure.py (bitwise-welded open edges).
-# expected_open_edges: exact where hard_open_edges=yes; ">0" means refused (any positive count passes).
-# "report" rows have no expectation.
-# plan_* columns: the expected counts, triangles and keel z (keel rounded to 0.1 m); keel_tolerance_m 0.05.
-mesh,expected_open_edges,hard_open_edges,plan_open_edges,plan_triangles,plan_keel_z_m,keel_tolerance_m,role
-feeder/feeder.obj,0,yes,0,37398,-5.0,0.05,review hull (every case)

@@ -328,7 +328,7 @@ namespace curf::dsp {
           return invalid(
               "clustering input has no Doppler axis: the Doppler stage publishes it (PD "
               "range-Doppler, or the FMCW Doppler FFT with its timeline and waveform bound and "
-              "uniform_pri)");
+              "uniformly spaced selected chirps)");
         axes_ = *input->axes;
 
         const std::array<std::int64_t, 3> shape{rdmap->shape[0], rdmap->shape[1], rdmap->shape[2]};

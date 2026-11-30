@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * @file
- * @brief The parameter schema of curf.terrain.clutter (docs/plugins/terrain.md) and its
- * validated settings. A key left out is automatic: the patch spacing, the visibility
- * interval and the trunk capacity are then derived.
+ * @brief The parameter schema of curf.terrain.clutter
+ * (docs/reference/simulation/plugins/terrain.md) and its validated settings. A key left out is
+ * automatic: the patch spacing, the visibility interval and the trunk capacity are then derived.
  */
 #pragma once
 

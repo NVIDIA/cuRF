@@ -19,7 +19,7 @@ the consumers' declared region:
   at most its patches' horizontal displacement, meters in these seas).
 
 ctest: wake.kelvin_consumers.sea_clutter and wake.kelvin_consumers.scene_sbr. Outputs under
-examples/maritime/wake-sar/data/output/.
+examples/simulation/scenarios/maritime/wake-sar/data/output/.
 """
 
 import json

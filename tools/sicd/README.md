@@ -5,6 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # SICD interoperability qualification
 
+See [SICD read/write reference](../../docs/reference/core/io.md#sicd-and-nitf).
+
 Install the independent tools in a virtual environment using
 `tools/sicd/requirements.txt`. Obtain the two metadata fixtures from
 [Valkyrie Systems SARkit's pinned source](https://github.com/ValkyrieSystems/sarkit/tree/4a9cbe8637ecd50c4cab81e6b6b960f0f306953f/data).
@@ -18,7 +20,7 @@ Configure the existing SDK build with these additional options.
 
 ```sh
 cmake -S . -B build/sicd \
-  -DCURF_BUILD_SICD=ON -DCURF_BUILD_PROCESSING_TESTS=ON \
+  -DCURF_BUILD_SICD=ON -DCURF_BUILD_CORE_TESTS=ON \
   -DCURF_SICD_INTEROP_PYTHON=/path/to/venv/bin/python \
   -DCURF_SICD_MONO_XML=/path/to/example-sicd-1.3.0.xml \
   -DCURF_SICD_BISTATIC_XML=/path/to/example-sicd-1.4.0.xml

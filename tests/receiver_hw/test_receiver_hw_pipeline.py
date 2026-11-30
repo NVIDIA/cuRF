@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""Receiver hardware effects end to end (docs/physics/receiver-hardware.md).
+"""Receiver hardware effects end to end (docs/explanation/simulation/physics/receiver-hardware.md).
 
 The PD example scenario runs through this build's installed curf-run with the
 radar.receiver keys stc, filter and adc:
@@ -28,8 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/common/pi
 import curf_pipeline as pipeline  # noqa: E402
 
 ROOT = pipeline.ROOT
-SCENARIO = ROOT / "examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml"
-FMCW_SCENARIO = ROOT / "examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml"
+SCENARIO = ROOT / "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml"
+FMCW_SCENARIO = ROOT / "examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml"
 PLUGIN = "libcurf_receiver_hw_plugin.so"
 SAMPLE_RATE_HZ = 1.0e8
 BOLTZMANN = 1.380649e-23

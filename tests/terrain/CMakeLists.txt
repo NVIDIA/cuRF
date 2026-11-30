@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# Tests of the terrain plug-in (docs/physics/terrain.md, docs/plugins/terrain.md).
+# Tests of the terrain plug-in (docs/explanation/simulation/physics/terrain.md, docs/reference/simulation/plugins/terrain.md).
 # First the host references (no plug-in, no GPU), then curf.terrain.surface made by the built
 # plug-in's registered factory: plug-in introspection, the contract and sampling, the layer
 # format and determinism, the generator statistics and the elevation statistics (range,
@@ -21,7 +21,7 @@ endfunction()
 # elevation amplitude statistic. terrain.elevation.* checks the plug-in against the stored
 # elevation reference values (elevation_reference.hpp).
 _terrain_test_executable(curf_terrain_reference_test reference_test.cpp)
-target_link_libraries(curf_terrain_reference_test PRIVATE cuRF::core)
+target_link_libraries(curf_terrain_reference_test PRIVATE cuRF::common)
 foreach(check IN ITEMS
     fft_matches_dft
     special_functions
@@ -46,7 +46,7 @@ _terrain_test_executable(curf_terrain_physics_reference_test physics_reference_t
 target_include_directories(curf_terrain_physics_reference_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_definitions(curf_terrain_physics_reference_test PRIVATE
   "CURF_TERRAIN_REFERENCES_DIR=\"${_terrain_references_dir}\"")
-target_link_libraries(curf_terrain_physics_reference_test PRIVATE cuRF::core)
+target_link_libraries(curf_terrain_physics_reference_test PRIVATE cuRF::common)
 foreach(check IN ITEMS
     dielectric
     fresnel_o92
@@ -65,7 +65,7 @@ _terrain_test_executable(curf_terrain_physics_test physics_test.cu)
 target_include_directories(curf_terrain_physics_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_definitions(curf_terrain_physics_test PRIVATE
   "CURF_TERRAIN_REFERENCES_DIR=\"${_terrain_references_dir}\"")
-target_link_libraries(curf_terrain_physics_test PRIVATE curf_terrain_physics cuRF::core CUDA::cudart)
+target_link_libraries(curf_terrain_physics_test PRIVATE curf_terrain_physics cuRF::common CUDA::cudart)
 set_target_properties(curf_terrain_physics_test PROPERTIES CUDA_STANDARD 20 CUDA_STANDARD_REQUIRED YES)
 foreach(check IN ITEMS
     download_layout
@@ -85,7 +85,7 @@ endforeach()
 # dihedral, Billingsley, the visibility-interval and patch-spacing rules, the layered canopy).
 # No plug-in, no GPU.
 _terrain_test_executable(curf_terrain_mechanism_reference_test mechanism_reference_test.cpp)
-target_link_libraries(curf_terrain_mechanism_reference_test PRIVATE cuRF::core)
+target_link_libraries(curf_terrain_mechanism_reference_test PRIVATE cuRF::common)
 foreach(check IN ITEMS
     crown_chord
     ridge
@@ -231,7 +231,7 @@ set_tests_properties(terrain.scenario.sar PROPERTIES
 # curf.terrain.placement and static objects in the terrain clutter.
 # Host self-checks of the FP64 references (placement_reference.hpp); no plug-in, no GPU.
 _terrain_test_executable(curf_terrain_placement_reference_test placement_reference_test.cpp)
-target_link_libraries(curf_terrain_placement_reference_test PRIVATE cuRF::core)
+target_link_libraries(curf_terrain_placement_reference_test PRIVATE cuRF::common)
 foreach(check IN ITEMS quaternion_convention conform_closed_form exact_minimum lattice box_geometry)
   add_test(NAME terrain.placement_reference.${check}
     COMMAND curf_terrain_placement_reference_test ${check})

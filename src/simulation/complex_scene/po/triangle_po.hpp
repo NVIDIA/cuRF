@@ -7,9 +7,9 @@
  *
  * Amplitudes S are in sqrt(m^2) with sigma = |S|^2, referenced to a phase point r0:
  * a point carrier at r0 with coefficient S reproduces the scatterer's return. The
- * convention is in docs/physics/complex-scene-scattering.md. The PO runs only on the GPU
- * (po/triangle_po_cuda.hpp, po/triangle_po_math.hpp); the validated host form used by the
- * tests is in tests/complex_scene/reference/po_host_reference.hpp.
+ * convention is in docs/explanation/simulation/physics/complex-scene-scattering.md. The PO runs
+ * only on the GPU (po/triangle_po_cuda.hpp, po/triangle_po_math.hpp); the validated host form used
+ * by the tests is in tests/complex_scene/reference/po_host_reference.hpp.
  */
 #pragma once
 

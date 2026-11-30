@@ -19,9 +19,9 @@ namespace mechanism_checks {
     // The plug-in preset sea state 5: H_s 3.0 m, T_p 8 s, U10 12 m/s (gamma 3.3, s_max 10).
     const ref::SeaState kSeaState5{3.0, 8.0, 3.3, 10.0};
 
-    // The default knot step (docs/physics/sea-clutter.md, "Sea sampling in time"), evaluated
-    // here from the formula: the largest
-    // 2^a 5^b ns at most min((4 lambda / (225 g^2 k_c sigma_s))^(1/4), 50 ms).
+    // The default knot step (docs/explanation/simulation/physics/sea-clutter.md, "Sea sampling in
+    // time"), evaluated here from the formula: the largest 2^a 5^b ns at most min((4 lambda / (225
+    // g^2 k_c sigma_s))^(1/4), 50 ms).
     double step_bound_s(double lambda, double k_c, double slope_variance) {
       if (!(slope_variance > 0.0)) return std::numeric_limits<double>::infinity();
       return std::pow(4.0 * lambda /

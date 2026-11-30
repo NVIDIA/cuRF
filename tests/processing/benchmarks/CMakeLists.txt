@@ -42,7 +42,7 @@ set_target_properties(curf_midpoint_suite PROPERTIES
 add_executable(curf_fmcw_resources fmcw_resources.cpp)
 target_compile_features(curf_fmcw_resources PRIVATE cxx_std_20)
 target_compile_options(curf_fmcw_resources PRIVATE -Wall -Wextra -Werror -pedantic-errors)
-target_link_libraries(curf_fmcw_resources PRIVATE cuRF::processing CUDA::cudart ${CMAKE_DL_LIBS})
+target_link_libraries(curf_fmcw_resources PRIVATE cuRF::core CUDA::cudart ${CMAKE_DL_LIBS})
 set_target_properties(curf_fmcw_resources PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${cuRF_BINARY_DIR}")
 
@@ -57,13 +57,13 @@ add_executable(curf_mimo_resources mimo_resources.cpp)
 target_include_directories(curf_mimo_resources PRIVATE "${cuRF_SOURCE_DIR}")
 target_compile_features(curf_mimo_resources PRIVATE cxx_std_20)
 target_compile_options(curf_mimo_resources PRIVATE -Wall -Wextra -Werror -pedantic-errors)
-target_link_libraries(curf_mimo_resources PRIVATE cuRF::processing CUDA::cudart)
+target_link_libraries(curf_mimo_resources PRIVATE cuRF::core CUDA::cudart)
 set_target_properties(curf_mimo_resources PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${cuRF_BINARY_DIR}")
 
 add_executable(curf_pulse_compression_benchmark pulse_compression.cpp)
 target_compile_features(curf_pulse_compression_benchmark PRIVATE cxx_std_20)
 target_compile_options(curf_pulse_compression_benchmark PRIVATE
     -Wall -Wextra -Werror -pedantic-errors)
-target_link_libraries(curf_pulse_compression_benchmark PRIVATE cuRF::processing CUDA::cudart)
+target_link_libraries(curf_pulse_compression_benchmark PRIVATE cuRF::core CUDA::cudart)
 set_target_properties(curf_pulse_compression_benchmark PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${cuRF_BINARY_DIR}")

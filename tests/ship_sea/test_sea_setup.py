@@ -93,7 +93,8 @@ def test_setup_reference_values():
     eps_x = ref.sea_water_permittivity(9.6e9)
     gamma_h, gamma_v = ref.fresnel(eps_x, math.radians(30.0))
     assert abs(abs(gamma_h) - 0.88942) <= 5e-6 and abs(abs(gamma_v) - 0.62441) <= 5e-6
-    # sign rules (docs/physics/complex-scene-scattering.md), radar at 30 deg toward +y
+    # sign rules (docs/explanation/simulation/physics/complex-scene-scattering.md)
+    # Radar at 30 deg toward +y
     look = ref.unit([0.0, math.cos(math.radians(30)), -math.sin(math.radians(30))])
     assert ref.sequence_factor(look, [("pec", -look)]) == pytest.approx({"hh": 1, "vv": 1})
     fold_x = ref.sequence_factor(look, [("pec", (0, -1, 0)), ("pec", (0, 0, 1))])

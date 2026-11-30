@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# Ships on the sea, terrain occlusion and wakes (docs/physics/ship-motion-and-ship-sea.md).
+# Ships on the sea, terrain occlusion and wakes (docs/explanation/simulation/physics/ship-motion-and-ship-sea.md).
 #
 # ship_sea.scene_sbr.*: curf.complex_scene.scene_sbr over an instance structure (ships only). The
 # checks run curf-run from this build's installed SDK (the physics_sdk fixture of

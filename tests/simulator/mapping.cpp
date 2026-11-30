@@ -15,8 +15,8 @@
  *   compared by value). The library's blocks carry the run identity of its run context. A
  *   SAR configuration (time domain) equals the expansion of the same scenario with mode sar
  *   and its required image section, and the pulse-Doppler pipeline of the same values.
- * - mapping.fmcw_trees: FMCW configurations (up and down sawtooth, triangle with and without
- *   sweep_interval_s, positive and negative origin_s, a history ramp, TDM-MIMO, a phase error
+ * - mapping.fmcw_trees: FMCW configurations (up and down sawtooth, triangle (pairs every
+ *   2 / prf_hz), positive and negative origin_s, a history ramp, TDM-MIMO, a phase error
  *   with a first window and collection ID) equal the expansion of the same scenario with mode
  *   fmcw; a later dwell (epoch, collection ID and ID offset moved) equals the scenario with that
  *   epoch, collection ID and first window F + O, its blocks starting at F + O; another offset
@@ -1010,13 +1010,6 @@ radar:
          },
          ""},
         {"triangle", triangle_keys + "}", triangle, ""},
-        {"triangle with sweep_interval_s",
-         triangle_keys + ", sweep_interval_s: 5.0e-5}",
-         [&](auto& c) {
-           triangle(c);
-           c.ramp.sweep_interval_s = 5.0e-5;
-         },
-         ""},
         {"origin_s +10 us",
          "{duration_s: 2.0e-5, slope_hz_per_s: 3.0e12, origin_s: 1.0e-5}",
          [](auto& c) { c.ramp.origin_s = 1.0e-5; },
@@ -3345,7 +3338,7 @@ radar:
                                  .lexically_normal()
                                  .string();
     const std::string assets =
-        root + "examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/";
+        root + "examples/simulation/scenarios/sar/complex-scene/assets/diffuse-yard/";
 
     // The diffuse yard of mesh_yard_16.yaml, its paths absolute.
     {
@@ -3355,10 +3348,9 @@ radar:
       // in `kinematics` (the mesh motion's entity ID follows it).
       text = substituted(text, "meshes:\n", "kinematics:\n  m0: {type: linear}\nmeshes:\n");
       for (int i = 0; i < 3; ++i)
-        text =
-            substituted(text,
-                        " examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/",
-                        " " + assets);
+        text = substituted(text,
+                           " examples/simulation/scenarios/sar/complex-scene/assets/diffuse-yard/",
+                           " " + assets);
       std::vector<std::int64_t> ids;
       for (std::int64_t k = 0; k < 16; ++k) ids.push_back(7000000001 + 11 * k);
       sim::MotionModel line;

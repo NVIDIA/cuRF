@@ -28,6 +28,7 @@
 #include "radio/knot_hermite.hpp"
 #include "radio/knot_rules.hpp"
 #include "radio/rigid_motion.hpp"
+#include "radio/triangle_grid.hpp"
 
 namespace curf::simulator_detail {
   namespace {
@@ -313,8 +314,8 @@ namespace curf::simulator_detail {
       c.count(in.jitter_seed, 0, kInt64Max, p + "jitter_seed", "must be at least 0");
     }
 
-    // The timing keys an FMCW scenario reads (radar.prf_hz is required there even for a
-    // triangle, which ignores it), and the ones it forbids. The jitter seed is not read.
+    // The timing keys an FMCW scenario reads (radar.prf_hz, the ramp rate of a sawtooth and of
+    // a triangle), and the ones it forbids. The jitter seed is not read.
     void check_ramp_timing(Checker& c, const Timing& in) {
       const std::string p = "timing.";
       c.positive(in.prf_hz, p + "prf_hz");
@@ -844,10 +845,10 @@ namespace curf::simulator_detail {
     }
 
     // One motion model, motions[index] of `count`, as its model checks its params
-    // (docs/plugins/simulation.md): the fields its kind reads, and for an oscillation or a
-    // seakeeping model a base that is another model. Cycles are check_motions'; a seakeeping
-    // model's values are its model's to read (own_seakeeping), after the numbers that a param
-    // tree cannot carry.
+    // (docs/reference/simulation/plugins/simulation.md): the fields its kind reads, and for an
+    // oscillation or a seakeeping model a base that is another model. Cycles are check_motions'; a
+    // seakeeping model's values are its model's to read (own_seakeeping), after the numbers that a
+    // param tree cannot carry.
     void check_motion(Checker& c, const MotionModel& in, std::size_t index, std::size_t count) {
       const std::string p = at(std::string("motions"), index).str() + ".";
       if (in.reference)
@@ -1143,6 +1144,27 @@ namespace curf::simulator_detail {
                 "holds an unknown option");
     }
 
+    // Refuses `seconds` at `path` unless it is a whole number of authoring samples
+    // (radio/triangle_grid.hpp: the rule and message the scenario shares).
+    void require_grid(Checker& c,
+                      const char* path,
+                      const char* what,
+                      const char* key,
+                      bool as_rate,
+                      double seconds,
+                      double rate_hz) {
+      char message[512];
+      if (!radio::detail::triangle_grid(what,
+                                        key,
+                                        "ramp.author_sample_rate_hz",
+                                        as_rate,
+                                        seconds,
+                                        rate_hz,
+                                        message,
+                                        sizeof(message)))
+        c.require(false, path, message);
+    }
+
     // The FMCW ramps, as the scenario and the FMCW waveform check them: the law (duration,
     // slope and its sign, sweep, authoring rate) through radio::prepare_fmcw_chirp, and the
     // schedule keys on their own; the schedule against the timing is check_combination's.
@@ -1161,18 +1183,22 @@ namespace curf::simulator_detail {
                   p + "slope_hz_per_s",
                   in.sweep == Sweep::down ? "must be below 0 with Sweep::down"
                                           : "must be above 0 with Sweep::up and Sweep::triangle");
-      if (triangle)
-        c.positive(in.author_sample_rate_hz, p + "author_sample_rate_hz");
-      else
+      if (triangle) {
+        if (c.positive(in.author_sample_rate_hz, p + "author_sample_rate_hz") &&
+            std::isfinite(in.duration_s) && in.duration_s > 0)
+          require_grid(c,
+                       "ramp.duration_s",
+                       "a ramp",
+                       "duration_s",
+                       false,
+                       in.duration_s,
+                       in.author_sample_rate_hz);
+      } else
         c.require(in.author_sample_rate_hz == 0,
                   p + "author_sample_rate_hz",
                   "must be 0: only Sweep::triangle is sampled on an authoring grid");
       c.finite(in.origin_s, p + "origin_s");
       c.count(in.history_ramps, 0, kInt32Max, p + "history_ramps", "must be 0 to 2^31-1");
-      if (in.sweep_interval_s) {
-        c.require(triangle, p + "sweep_interval_s", "applies to Sweep::triangle only");
-        c.positive(*in.sweep_interval_s, p + "sweep_interval_s");
-      }
       c.require(in.tx_sequence.size() <= 4096, sequence_path, "must hold 1 to 4096 entries");
       for (std::size_t i = 0; i < in.tx_sequence.size(); ++i)
         c.count(in.tx_sequence[i],
@@ -1687,7 +1713,7 @@ namespace curf::simulator_detail {
     // FMCW: the ramp schedule against the timing, as the dechirped timeline resolves it (the
     // common cases named by their field, then radio::prepare_fmcw_schedule), the transmit
     // sequence against the pulses and the array's transmit
-    // antennas, history ramps in one block and within each ramp, and what the dechirped chain
+    // antennas, history limits across and within ramps, and what the dechirped chain
     // refuses (STC, a delay sampling other than automatic).
     void ramp_rules(Checker& c, const ConfigData& config) {
       const Timing& timing = config.timing.value;
@@ -1704,11 +1730,18 @@ namespace curf::simulator_detail {
         c.require(timing.pulses % 2 == 0,
                   "timing.pulses",
                   "must be even with Sweep::triangle (up/down pairs)");
-        if (ramp.sweep_interval_s)
-          c.require(std::nearbyint(*ramp.sweep_interval_s * ramp.author_sample_rate_hz) >=
-                        2 * static_cast<double>(chirp.ramp_samples),
-                    "ramp.sweep_interval_s",
-                    "must span at least two ramps on the authoring grid");
+        require_grid(c,
+                     "timing.prf_hz",
+                     "a ramp interval 1 / prf_hz",
+                     "prf_hz",
+                     true,
+                     1 / timing.prf_hz,
+                     ramp.author_sample_rate_hz);
+        c.require(std::nearbyint(2 / timing.prf_hz * ramp.author_sample_rate_hz) >=
+                      2 * static_cast<double>(chirp.ramp_samples),
+                  "timing.prf_hz",
+                  "gives a triangle pair interval 2 / prf_hz shorter than its two ramps on the "
+                  "authoring grid (prf_hz is the ramp rate: at most 1 / ramp.duration_s)");
       }
       radio::FmcwSchedule schedule{};
       double last_s = 0;

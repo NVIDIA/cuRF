@@ -1,0 +1,338 @@
+{
+  "python": "3.12.3",
+  "numpy": "2.2.4",
+  "scipy": "1.15.3",
+  "gravity_mps2": 9.80665,
+  "heave_added_mass_fraction": 0.5,
+  "pulse_times_s": "0.0137 + k, k = 0..299",
+  "ship_heading_deg": 30.0,
+  "reference_position_m": [
+    0.0,
+    1000.0
+  ],
+  "hulls": {
+    "wigley_model": {
+      "name": "wigley_model",
+      "length_m": 3.0,
+      "beam_m": 0.3,
+      "draft_m": 0.1875,
+      "displacement_kg": 96.988575,
+      "natural_periods_s": [
+        1.1049450852571034,
+        1.0,
+        1.2215867528083075
+      ],
+      "damping_ratio": [
+        0.25,
+        0.08,
+        0.25
+      ],
+      "center_of_gravity_m": [
+        0.0,
+        0.0,
+        -0.017499999999999988
+      ],
+      "source": "Wigley I (S26 eqs. 24-25, Table 2); T3 = 2 pi sqrt(2 V/(g Awp)), T5 = 2 pi k_yy sqrt(2/(g GM_L)), T4 = 2 pi 0.35 B/sqrt(g GM_T) (model: 1.0 s, roll restrained)"
+    },
+    "wigley_full": {
+      "name": "wigley_full",
+      "length_m": 60.0,
+      "beam_m": 6.0,
+      "draft_m": 3.75,
+      "displacement_kg": 775908.6000000001,
+      "natural_periods_s": [
+        4.941464644078367,
+        4.608249093511113,
+        5.401168103922401
+      ],
+      "damping_ratio": [
+        0.25,
+        0.08,
+        0.25
+      ],
+      "center_of_gravity_m": [
+        0.0,
+        0.0,
+        -1.75
+      ],
+      "source": "Wigley I (S26 eqs. 24-25, Table 2); T3 = 2 pi sqrt(2 V/(g Awp)), T5 = 2 pi k_yy sqrt(2/(g GM_L)), T4 = 2 pi 0.35 B/sqrt(g GM_T) (model: 1.0 s, roll restrained)"
+    },
+    "feeder": {
+      "name": "feeder",
+      "length_m": 86.03,
+      "beam_m": 13.2,
+      "draft_m": 5.0,
+      "displacement_kg": 3491957.6999999997,
+      "natural_periods_s": [
+        5.33071780800848,
+        9.771027855987189,
+        4.616537042141442
+      ],
+      "damping_ratio": [
+        0.25,
+        0.08,
+        0.25
+      ],
+      "center_of_gravity_m": [
+        -0.01,
+        0.0,
+        -0.81
+      ],
+      "waterline_section_m": {
+        "x": [
+          -43.028211397404554,
+          43.0
+        ],
+        "y": [
+          -6.6,
+          6.6
+        ],
+        "center_x": -0.01410569870227718,
+        "center_y": 0.0,
+        "points": 290
+      },
+      "mesh_sha256": "cba498170db7c5781a5d6578856ffd27323b51016ae9e9c73566015563b1e921",
+      "source": "examples/simulation/assets/feeder/feeder.obj; particulars of study/ships.py FEEDER (measured L_wl, B_wl, T and Cb 0.60; GM_T = 0.9 m; class formulas for the periods); center_of_gravity_m is in mesh coordinates, over the center of the z = 0 section; the body frame of the cases has its origin there"
+    }
+  },
+  "seas": {
+    "ss3_head": {
+      "hs_m": 0.85,
+      "tp_s": 5.0,
+      "gamma": 3.3,
+      "s_max": 10.0,
+      "mu_deg": 180.0,
+      "seed": 20261106,
+      "mean_direction_deg": 210.0,
+      "a_gamma": 0.655759889093916,
+      "component_count": 1024,
+      "file": "components_ss3_head.csv",
+      "hs_of_components_m": 0.8114379203321173
+    },
+    "ss3_beam": {
+      "hs_m": 0.85,
+      "tp_s": 5.0,
+      "gamma": 3.3,
+      "s_max": 10.0,
+      "mu_deg": 90.0,
+      "seed": 20261107,
+      "mean_direction_deg": 120.0,
+      "a_gamma": 0.655759889093916,
+      "component_count": 1024,
+      "file": "components_ss3_beam.csv",
+      "hs_of_components_m": 0.8475658196476195
+    },
+    "ss5_head": {
+      "hs_m": 3.0,
+      "tp_s": 8.0,
+      "gamma": 3.3,
+      "s_max": 10.0,
+      "mu_deg": 180.0,
+      "seed": 20261108,
+      "mean_direction_deg": 210.0,
+      "a_gamma": 0.6557598890939161,
+      "component_count": 1024,
+      "file": "components_ss5_head.csv",
+      "hs_of_components_m": 3.0158362812344777
+    },
+    "ss5_beam": {
+      "hs_m": 3.0,
+      "tp_s": 8.0,
+      "gamma": 3.3,
+      "s_max": 10.0,
+      "mu_deg": 90.0,
+      "seed": 20261109,
+      "mean_direction_deg": 120.0,
+      "a_gamma": 0.6557598890939161,
+      "component_count": 1024,
+      "file": "components_ss5_beam.csv",
+      "hs_of_components_m": 3.0860429253512858
+    },
+    "swell_beam": {
+      "hs_m": 0.85,
+      "tp_s": 14.0,
+      "gamma": 7.0,
+      "s_max": 75.0,
+      "mu_deg": 90.0,
+      "seed": 20261110,
+      "mean_direction_deg": 120.0,
+      "a_gamma": 0.4494040605262189,
+      "component_count": 1024,
+      "file": "components_swell_beam.csv",
+      "hs_of_components_m": 0.8836452371900735
+    }
+  },
+  "cases": {
+    "wigley_ss3_head": {
+      "hull": "wigley_full",
+      "sea": "ss3_head",
+      "speed_mps": 4.851,
+      "course_deg": 30.0,
+      "file": "irregular_wigley_ss3_head.csv",
+      "modal_sums": "cuda",
+      "cuda_minus_numpy_max_relative": 2.6521647947026425e-14,
+      "cuda_minus_numpy_rate_max_relative": 4.1937870216106994e-14,
+      "peak_linear_angle_deg_0_300s_at_0p05s": 1.9338675617756318,
+      "peak_heave_m_0_300s_at_0p05s": 0.08579271929190371,
+      "saturated_samples_at_pulse_times": 0,
+      "resolved_step_s": 0.003839745989254549
+    },
+    "wigley_ss3_beam": {
+      "hull": "wigley_full",
+      "sea": "ss3_beam",
+      "speed_mps": 4.851,
+      "course_deg": 30.0,
+      "file": "irregular_wigley_ss3_beam.csv",
+      "modal_sums": "cuda",
+      "cuda_minus_numpy_max_relative": 2.8651831357211346e-14,
+      "cuda_minus_numpy_rate_max_relative": 2.786536582586212e-14,
+      "peak_linear_angle_deg_0_300s_at_0p05s": 10.500275252762114,
+      "peak_heave_m_0_300s_at_0p05s": 0.2469536365205562,
+      "saturated_samples_at_pulse_times": 0,
+      "resolved_step_s": 0.0038608599906987053
+    },
+    "wigley_ss5_head": {
+      "hull": "wigley_full",
+      "sea": "ss5_head",
+      "speed_mps": 4.851,
+      "course_deg": 30.0,
+      "file": "irregular_wigley_ss5_head.csv",
+      "modal_sums": "cuda",
+      "cuda_minus_numpy_max_relative": 3.064643212083189e-14,
+      "cuda_minus_numpy_rate_max_relative": 3.3674670733976465e-14,
+      "peak_linear_angle_deg_0_300s_at_0p05s": 8.170273161422017,
+      "peak_heave_m_0_300s_at_0p05s": 1.080405090798037,
+      "saturated_samples_at_pulse_times": 0,
+      "resolved_step_s": 0.008556658643503792
+    },
+    "wigley_ss5_beam": {
+      "hull": "wigley_full",
+      "sea": "ss5_beam",
+      "speed_mps": 4.851,
+      "course_deg": 30.0,
+      "file": "irregular_wigley_ss5_beam.csv",
+      "modal_sums": "cuda",
+      "cuda_minus_numpy_max_relative": 2.3359314664782398e-14,
+      "cuda_minus_numpy_rate_max_relative": 2.3086086384262254e-14,
+      "peak_linear_angle_deg_0_300s_at_0p05s": 16.11909353965665,
+      "peak_heave_m_0_300s_at_0p05s": 1.6476932556486314,
+      "saturated_samples_at_pulse_times": 8,
+      "resolved_step_s": 0.008554811158793345
+    },
+    "feeder_ss3_head": {
+      "hull": "feeder",
+      "sea": "ss3_head",
+      "speed_mps": 7.0,
+      "course_deg": 30.0,
+      "file": "irregular_feeder_ss3_head.csv",
+      "modal_sums": "numpy (study/ships.py steady_response)",
+      "peak_linear_angle_deg_0_300s_at_0p05s": 0.263183334228359,
+      "peak_heave_m_0_300s_at_0p05s": 0.03684118596076468
+    },
+    "feeder_ss3_beam": {
+      "hull": "feeder",
+      "sea": "ss3_beam",
+      "speed_mps": 7.0,
+      "course_deg": 30.0,
+      "file": "irregular_feeder_ss3_beam.csv",
+      "modal_sums": "numpy (study/ships.py steady_response)",
+      "peak_linear_angle_deg_0_300s_at_0p05s": 1.0967169204563731,
+      "peak_heave_m_0_300s_at_0p05s": 0.14287566717988365
+    },
+    "feeder_ss5_head": {
+      "hull": "feeder",
+      "sea": "ss5_head",
+      "speed_mps": 7.0,
+      "course_deg": 30.0,
+      "file": "irregular_feeder_ss5_head.csv",
+      "modal_sums": "numpy (study/ships.py steady_response)",
+      "peak_linear_angle_deg_0_300s_at_0p05s": 4.942973949543043,
+      "peak_heave_m_0_300s_at_0p05s": 0.874479664607438
+    },
+    "feeder_ss5_beam": {
+      "hull": "feeder",
+      "sea": "ss5_beam",
+      "speed_mps": 7.0,
+      "course_deg": 30.0,
+      "file": "irregular_feeder_ss5_beam.csv",
+      "modal_sums": "numpy (study/ships.py steady_response)",
+      "peak_linear_angle_deg_0_300s_at_0p05s": 13.616970181651334,
+      "peak_heave_m_0_300s_at_0p05s": 1.2098719411892334
+    },
+    "feeder_swell_moored": {
+      "hull": "feeder",
+      "sea": "swell_beam",
+      "speed_mps": 0.0,
+      "course_deg": 30.0,
+      "file": "irregular_feeder_swell_moored.csv",
+      "modal_sums": "numpy (study/ships.py steady_response)",
+      "peak_linear_angle_deg_0_300s_at_0p05s": 2.44600622736724,
+      "peak_heave_m_0_300s_at_0p05s": 0.5795696366427014
+    }
+  },
+  "files": {
+    "components_ss3_beam.csv": {
+      "sha256": "014a64d962f412065aa25bf5190e9be36894d0284a188519a7ad7109b559ab1d"
+    },
+    "components_ss3_head.csv": {
+      "sha256": "05695b53c30de0732dc2063bbeabc3cfd60a36dc62c3ec12f3a65de7a1485d77"
+    },
+    "components_ss5_beam.csv": {
+      "sha256": "bcaaef07c560f379d5cd20b0c40e03334daf91af9985261b5755a05b49cae315"
+    },
+    "components_ss5_head.csv": {
+      "sha256": "d2385a4151e4d07dc9b743c959a3d2e772daa37cd1b13e8013d18ce138f786d8"
+    },
+    "components_swell_beam.csv": {
+      "sha256": "b881324864f1fd5109c54ea6373c1bd6f24dba5a686518a0960f88f6e8ddd9f6"
+    },
+    "irregular_feeder_ss3_beam.csv": {
+      "sha256": "a87e2ac65fac6990fc6637993a130ef5d68f3d4791194ed4d8db695adec888da"
+    },
+    "irregular_feeder_ss3_head.csv": {
+      "sha256": "21894275f8b14130feb511e8b38c20171412ee164813a0ff0c697cfd8deacf36"
+    },
+    "irregular_feeder_ss5_beam.csv": {
+      "sha256": "853693360bef98bc147d93d4cd0c61c11374b86908da2b544e25ecf29d10fa7f"
+    },
+    "irregular_feeder_ss5_head.csv": {
+      "sha256": "2fffb01c4ca57851b7d01e0138e53e4692a86026229246ec4a95e4e9bb608239"
+    },
+    "irregular_feeder_swell_moored.csv": {
+      "sha256": "1b1e779003b08d6d40deede85a9520ceb7a0276a96107e66b71e66c1db8d83e6"
+    },
+    "irregular_wigley_ss3_beam.csv": {
+      "sha256": "bd88b49dfac9f3d6b69cce84a595a5badf4cc69816205e92dce3579515898502"
+    },
+    "irregular_wigley_ss3_head.csv": {
+      "sha256": "6dbadf22c698a88e9deec03271af48cd2978dd6c756c7be07b0f750079a3882e"
+    },
+    "irregular_wigley_ss5_beam.csv": {
+      "sha256": "67af4f22e3588d1589c17a53902876acaf26444e5c7e901d993213ccce75ecc6"
+    },
+    "irregular_wigley_ss5_head.csv": {
+      "sha256": "2cf4785676cf1471822dd57f90d315c08e7f9a245d3f1ee381762581732b61f8"
+    },
+    "regular_feeder.csv": {
+      "hull": "feeder",
+      "wave_amplitude_m": 0.5,
+      "worst_fit_residual_relative": 7.863054786277364e-16,
+      "normalization": "heave/zeta_a, roll and pitch/(k zeta_a); phase of the complex amplitude in exp(-i omega_e t) relative to the elevation at the CG (positive lags)",
+      "sha256": "126d61e5df99121876b25dfea020029d33cba66dae6c72ae4bdb7f64f9ef5abd"
+    },
+    "regular_wigley_model.csv": {
+      "hull": "wigley_model",
+      "wave_amplitude_m": 0.005,
+      "worst_fit_residual_relative": 5.5761950641958126e-15,
+      "normalization": "heave/zeta_a, roll and pitch/(k zeta_a); phase of the complex amplitude in exp(-i omega_e t) relative to the elevation at the CG (positive lags)",
+      "sha256": "e2d99b7f95ebea497702548fd30dacd160a2837615ef0144e958ec1819a2c869"
+    }
+  },
+  "feeder_generator": {
+    "script": "generate_feeder.py (study/ships.py steady_response, FP64 numpy on the host)",
+    "python": "3.12.3",
+    "numpy": "2.2.4",
+    "steady_response_minus_stored_wigley_max_relative": 4.896057885210599e-14,
+    "note": "The Wigley files and the components are the outputs of the implementation outside this repository (the versions at the top of this file are its versions); the feeder files are this script's."
+  }
+}

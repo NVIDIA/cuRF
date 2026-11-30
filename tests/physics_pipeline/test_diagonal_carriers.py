@@ -20,6 +20,10 @@ Expected values, closed form:
 - The H/H scalar run with a = 1 is the reference: every raw echo sample equals the radar-
   equation voltage V for sigma = 1 m^2 (test_scatter's check), and every raw sample of a case
   equals c * (the reference sample) with c the expression above.
+- Circular senses are IEEE Std 145: RHC = (H - jV)/sqrt2 on the pattern basis H = z x d,
+  V = d x H (d outgoing), so the transmitted field turns right-handed about d;
+  test_circular_senses_are_ieee checks the vectors used here, and the circular-TX, slant-RX
+  cases tie the antenna plug-in to them.
 - Mixed forms in one block (a scalar and a diagonal sub-batch of one mechanism) are checked
   by test_scatter_mechanisms.py::test_mixed_forms_one_block.
 
@@ -86,8 +90,9 @@ SLANT_135 = Polarization(
     np.cos(3 * np.pi / 4),
     np.sin(3 * np.pi / 4),
 )
-RHC = Polarization("RHC", {"kind": "RHC"}, SQRT_HALF, 1j * SQRT_HALF)
-LHC = Polarization("LHC", {"kind": "LHC"}, SQRT_HALF, -1j * SQRT_HALF)
+# IEEE Std 145 senses on the pattern basis (H, V, outgoing d right-handed): RHC = (H - jV)/sqrt2.
+RHC = Polarization("RHC", {"kind": "RHC"}, SQRT_HALF, -1j * SQRT_HALF)
+LHC = Polarization("LHC", {"kind": "LHC"}, SQRT_HALF, 1j * SQRT_HALF)
 
 
 def projected(form, coefficients, tx, rx):
@@ -108,6 +113,10 @@ CASES = [
     ("diag-45-135", "diagonal", (S_HH, S_VV), SLANT_45, SLANT_135),  # (S_vv - S_hh) / 2
     ("diag-rhc-rhc", "diagonal", (S_HH, S_VV), RHC, RHC),  # (S_hh - S_vv) / 2
     ("diag-h-v", "diagonal", (S_HH, S_VV), H, V),  # 0: no cross-polarized term
+    # Circular TX, linear RX: (S_hh -/+ j S_vv) / 2. The sense sets the phase of S_vv, so with
+    # a complex S_vv / S_hh the power differs between RHC and LHC.
+    ("diag-rhc-45", "diagonal", (S_HH, S_VV), RHC, SLANT_45),
+    ("diag-lhc-45", "diagonal", (S_HH, S_VV), LHC, SLANT_45),
     ("scalar-45-45", "scalar_identity", (1.0,), SLANT_45, SLANT_45),  # 1
     ("scalar-rhc-rhc", "scalar_identity", (1.0,), RHC, RHC),  # 0: same-sense circular
     ("scalar-rhc-lhc", "scalar_identity", (1.0,), RHC, LHC),  # 1
@@ -235,6 +244,26 @@ def test_projection(run_carriers, reference, voltage, range_m, name, form, coeff
     np.testing.assert_allclose(
         measured, factor * reference, rtol=0, atol=PROJECTION_FRACTION * S_MAX * voltage
     )
+
+
+def pattern_basis(direction):
+    """polarization_basis in include/curf/simulation/radio/scalar_antenna_math.cuh."""
+    d = np.asarray(direction, float) / np.linalg.norm(direction)
+    transverse = np.hypot(d[0], d[1])
+    h = np.array([0.0, 1.0, 0.0]) if transverse == 0 else np.array([-d[1], d[0], 0.0]) / transverse
+    return d, h, np.cross(d, h)
+
+
+@pytest.mark.parametrize("direction", [(1, 0, 0), (0.3, -0.8, -0.52), (0, 0, -1), (-0.2, 0.1, 0.9)])
+def test_circular_senses_are_ieee(direction):
+    """IEEE Std 145, exp(+j omega t): RHC turns right-handed about the propagation direction."""
+    d, h, v = pattern_basis(direction)
+    for polarization, sign in ((RHC, 1.0), (LHC, -1.0)):
+        th, tv = polarization.jones
+        field = th * h + tv * v
+        e = np.real(field)  # E(t = 0)
+        de_dt = np.real(1j * field)  # dE/dt at t = 0, omega = 1
+        assert sign * np.dot(np.cross(e, de_dt), d) > 0.49, polarization.label
 
 
 def test_scalar_unpolarized(run_carriers, reference, voltage, range_m):

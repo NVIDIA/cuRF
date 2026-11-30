@@ -6,18 +6,18 @@
 // form; none is derived from C++ production output, and production code never includes this
 // header:
 //   - the Langmuir equation of state and the resonant Marangoni damping ratio:
-//     examples/maritime/wake-sar/study/film_common.py
+//     examples/simulation/scenarios/maritime/wake-sar/study/film_common.py
 //     (langmuir_modulus, damping_ratio with form "resonant", inextensible_ratio);
 //   - Meissner-Wentz sea water: the port
-//     examples/maritime/ship-sea-sar/study/permittivity.py (sea_water_permittivity, coefficients
-//     from its reference/meissner_wentz_coefficients.json);
+//     examples/simulation/scenarios/maritime/ship-sea-sar/study/permittivity.py
+//     (sea_water_permittivity, coefficients from its reference/meissner_wentz_coefficients.json);
 //   - Maxwell Garnett and Bruggeman, |R(0)|^2, the first-order SPM coefficients and the bubble
-//     factors: examples/maritime/wake-sar/study/bubbles_study.py (maxwell_garnett,
-//     bruggeman, normal_reflectivity, spm_g, bragg_factor, reflectivity_factor);
+//     factors: examples/simulation/scenarios/maritime/wake-sar/study/bubbles_study.py
+//     (maxwell_garnett, bruggeman, normal_reflectivity, spm_g, bragg_factor, reflectivity_factor);
 //   - the damped Kudryavtsev spectrum: film_common.DampedSpectrum on the
 //     FP64 KHCC reference of tests/sea_clutter/sigma0_reference.hpp (itself the C++ port of
-//     examples/maritime/sea-clutter-sar/study/kudryavtsev.py), with the slope moments and the
-//     breaking statistics of that reference evaluated on the damped spectrum;
+//     examples/simulation/scenarios/maritime/sea-clutter-sar/study/kudryavtsev.py), with the slope
+//     moments and the breaking statistics of that reference evaluated on the damped spectrum;
 //   - values printed by the wake study scripts, with their printed precision as the reading
 //     error.
 

@@ -25,8 +25,8 @@ import pytest
 from radar_physics import SPEED_OF_LIGHT_MPS, received_amplitude_sqrt_w
 
 ROOT = Path(__file__).resolve().parents[2]
-FD = "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd.yaml"
-TD = "examples/synthetic-aperture-radar/spotlight-sar/config/sar-td.yaml"
+FD = "examples/simulation/scenarios/sar/spotlight/config/sar-fd.yaml"
+TD = "examples/simulation/scenarios/sar/spotlight/config/sar-td.yaml"
 C = SPEED_OF_LIGHT_MPS
 
 # Platform speed along +x. With the example's 3 kHz PRF and 8 pulses the
@@ -323,7 +323,7 @@ def expected_peak_sqrt_w(models: dict, rcs_m2: float) -> float:
     """Image value at the target, in sqrt(W).
 
     The image is sum_pk a_p b_k conj(w_k) Z_pk e^{...} / (sum a * sum b |w|^2)
-    (docs/physics/sar-imaging.md) and at the target Z_pk = A_p w_k,
+    (docs/explanation/simulation/physics/sar-imaging.md) and at the target Z_pk = A_p w_k,
     so the peak is the mean (rectangular a) of the received field amplitude
     A_p = sqrt(Pt Gt / L_tx) sqrt(sigma) sqrt(Gr) lambda / sqrt(4 pi) / (4 pi R_p^2)
     with lambda at the carrier and R_p the monostatic range of pulse p.

@@ -8,11 +8,11 @@
  *
  * Each check is one CTest (simulator.motion.<check>), selected by its name on the command line:
  * - motion.platform: a typed linear platform against the scenario, byte for byte: the SAR
- *   spotlight example (examples/synthetic-aperture-radar/spotlight-sar/config/
+ *   spotlight example (examples/simulation/scenarios/sar/spotlight/config/
  *   sar-td-scenario.yaml) with its target as a plain target, and the bistatic moving-receiver
- *   example (examples/pulse-doppler-radar/bistatic/moving-receiver.yaml) with both platforms on
- *   linear models (the transmitter's velocity zero) and its constant-velocity targets as plain
- *   targets; a linear platform with a yawed attitude, a constant-turn-rate track and an
+ *   example (examples/simulation/scenarios/pulse-doppler/bistatic/moving-receiver.yaml) with both
+ * platforms on linear models (the transmitter's velocity zero) and its constant-velocity targets as
+ * plain targets; a linear platform with a yawed attitude, a constant-turn-rate track and an
  *   oscillation over that track against a scenario whose `platform.kinematics` names the same
  *   model, byte for byte.
  * - motion.bodies: plain targets riding every kind of model (linear with a yaw, the four track
@@ -23,8 +23,8 @@
  *   against the scenario that writes those bodies, byte for byte; and
  *   tests/simulator/scenario_pd.yaml (three targets on sampled bodies) against typed sampled
  *   models, byte for byte.
- * - motion.plain: examples/pulse-doppler-radar/receiver-hardware/ideal.yaml with its two
- *   constant-velocity targets as plain targets, byte for byte (on knots it agrees within the
+ * - motion.plain: examples/simulation/scenarios/pulse-doppler/receiver-hardware/ideal.yaml with its
+ * two constant-velocity targets as plain targets, byte for byte (on knots it agrees within the
  *   tolerance only, simulator.example.pd_ideal); one knot target in the trajectory form
  *   against the same target on its sampled body in the plain form (beside a plain target of
  *   zero RCS), byte for byte.
@@ -52,8 +52,8 @@
  *   in place; every dwell equals its scenario byte for byte. In the bistatic geometry
  *   update_platform(entity_id, knots) on a transmitter that moves by a linear model rebuilds
  *   with the same reason and runs.
- * - motion.explicit: examples/pulse-doppler-radar/simulate-data/config/pd.yaml and pd-array.yaml
- *   (explicit pulse_times_s, constant-velocity targets; their run identity set to the
+ * - motion.explicit: examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml and
+ * pd-array.yaml (explicit pulse_times_s, constant-velocity targets; their run identity set to the
  *   Simulator's) against the Simulator with the same pulse_times_s and plain targets, byte for
  *   byte; pd-scenario.yaml (generated times) against the Simulator given the generated times
  *   explicitly, byte for byte; pd.yaml with non-uniform times against the Simulator, byte for
@@ -403,7 +403,7 @@ namespace {
 
   void spotlight() {
     const char* kScenario =
-        "examples/synthetic-aperture-radar/spotlight-sar/config/"
+        "examples/simulation/scenarios/sar/spotlight/config/"
         "sar-td-scenario.yaml";
     const std::int64_t epoch = 1300000000000000000;
     const std::vector<std::int64_t> ids{7000000001,
@@ -457,7 +457,7 @@ namespace {
   }
 
   void moving_receiver() {
-    const char* kFile = "examples/pulse-doppler-radar/bistatic/moving-receiver.yaml";
+    const char* kFile = "examples/simulation/scenarios/pulse-doppler/bistatic/moving-receiver.yaml";
     Example example = example_from_scenario_text(kFile, read_file(repository_path(kFile)));
     sim::MotionModel site;
     site.position_m = {0.0, 0.0, 10.0};
@@ -672,8 +672,8 @@ namespace {
   // motion.plain
 
   void plain_check() {
-    const Example example =
-        example_from_scenario("examples/pulse-doppler-radar/receiver-hardware/ideal.yaml");
+    const Example example = example_from_scenario(
+        "examples/simulation/scenarios/pulse-doppler/receiver-hardware/ideal.yaml");
     sim::SimulatorConfig config;
     config.timing.prf_hz = 10000.0;
     config.timing.pulses = 64;
@@ -1257,9 +1257,10 @@ namespace {
   // ------------------------------------------------------------------------------------------
   // motion.explicit
 
-  constexpr const char* kPdFile = "examples/pulse-doppler-radar/simulate-data/config/pd.yaml";
+  constexpr const char* kPdFile =
+      "examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml";
   constexpr const char* kPdArrayFile =
-      "examples/pulse-doppler-radar/simulate-data/config/pd-array.yaml";
+      "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-array.yaml";
 
   // A pipeline example with the Simulator's run identity: execution.run_id and each block's
   // scenario_id and scene_version 1 (the run context of run_example), and with `edit` applied
@@ -1386,10 +1387,11 @@ namespace {
       const Dwell typed = run_simulator(radar.config(), [&](Simulator& s) {
         ok(s.update_targets(radar.update()), s, "update_targets");
       });
-      agree_bytes(typed,
-                  run_example(example_from_scenario(
-                      "examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml")),
-                  "pd-scenario.yaml (generated) against explicit times");
+      agree_bytes(
+          typed,
+          run_example(example_from_scenario(
+              "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml")),
+          "pd-scenario.yaml (generated) against explicit times");
     }
 
     // SAR in the time domain and bistatic pulse-Doppler: the generated times given explicitly

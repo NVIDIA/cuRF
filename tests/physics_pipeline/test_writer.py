@@ -31,7 +31,7 @@ import pytest
 import yaml
 
 ROOT = curf_pipeline.ROOT
-POLARIZED = "examples/pulse-doppler-radar/simulate-data/config/pd-polarized.yaml"
+POLARIZED = "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-polarized.yaml"
 
 PULSES = 16384
 PULSES_PER_BLOCK = 512  # the memory plan's largest block
@@ -40,6 +40,18 @@ FIRST_ID = 7000000001
 METADATA_LIMIT_BYTES = 262144
 SIDECAR_BOUND_BYTES = 32768
 TIMELINE_SIDECAR = "collection-timeline-metadata.json"
+
+
+def test_output_directory_for_external_config(tmp_path):
+    """External configs write beside their input."""
+    assert curf_pipeline.example_output(tmp_path / "pipeline.yaml") == tmp_path / "data/output"
+
+
+def test_output_directory_for_config_under_scripts():
+    """The scripts README does not take ownership of an example's outputs."""
+    example = ROOT / "examples/simulation/scenarios/sar/complex-scene"
+    config = example / "scripts/pipeline.yaml"
+    assert curf_pipeline.example_output(config) == example / "data/output"
 
 
 def long_collection() -> tuple[dict, list[float], list[int]]:

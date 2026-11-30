@@ -31,8 +31,8 @@ import numpy as np
 import pytest
 from radar_physics import BOLTZMANN_J_PER_K
 
-PD = "examples/pulse-doppler-radar/simulate-data/config/pd.yaml"
-SAR_TD = "examples/synthetic-aperture-radar/spotlight-sar/config/sar-td.yaml"
+PD = "examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml"
+SAR_TD = "examples/simulation/scenarios/sar/spotlight/config/sar-td.yaml"
 
 TEMPERATURE_K = 290.0
 NOISE_FACTOR = 2.0

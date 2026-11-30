@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+# FMCW scenario: five targets, an 8-element array beamformed at 30 degrees,
+# an impaired receiver and CFAR detections. Expands to the same pipeline as
+# pipeline-rdm.yaml. From the repository root:
+#   SDK_PREFIX/bin/curf-run examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml \
+#     --plugin SDK_PREFIX/lib/curf/plugins/libcurf_<name>_plugin.so ...
+# with one --plugin per library: simulation, dsp_fmcw_fft, dsp_beamforming,
+# dsp_cfar and signal_io. Add --expand OUT.yaml to write the expanded
+# pipeline config instead of running it.
+curf: {scenario: 1}
+mode: fmcw
+epoch_gps_ns: 1400000000000000000
+scene:
+  targets:
+    - {id: 17, position_m: [10.7096502352529, 6.183219446249999, 0.0], velocity_m_s: [-5.196152422706632, -2.9999999999999996, -0.0], rcs_sqm: 2.0, coefficient: [1, 0], fluctuation: swerling_0}
+    - {id: 18, position_m: [18.498486769982282, 10.680106316249999, 0.0], velocity_m_s: [-2.598076211353316, -1.4999999999999998, -0.0], rcs_sqm: 3.0, coefficient: [0.5, 0.75], fluctuation: swerling_1}
+    - {id: 19, position_m: [28.883602149621456, 16.675955476249996, 0.0], rcs_sqm: 4.0, coefficient: [-0.4, 0.7], fluctuation: swerling_2}
+    - {id: 20, position_m: [39.268717529260634, 22.671804636249995, 0.0], velocity_m_s: [2.598076211353316, 1.4999999999999998, 0.0], rcs_sqm: 5.0, coefficient: [0, 1], fluctuation: swerling_3}
+    - {id: 21, position_m: [50.9519723313547, 29.417134941249994, 0.0], velocity_m_s: [5.196152422706632, 2.9999999999999996, 0.0], rcs_sqm: 6.0, coefficient: [-0.5, -0.2], fluctuation: swerling_4}
+platform:
+  position_m: [0.25, -0.125, 0.0]
+  velocity_m_s: [1.0, -0.5, 0.0]
+  attitude: [0.9950041652780258, 0.0, 0.0, 0.09983341664682815]
+radar:
+  collection_id: 7
+  carrier_hz: 77.0e9
+  pulses: 8
+  prf_hz: 20000
+  samples: 64
+  sample_rate_hz: 4.0e6
+  sample_delay_s: 1.0e-6
+  ramp: {duration_s: 2.0e-5, slope_hz_per_s: 3.0e12}
+  tx_antenna: {power_gain: 16.0}
+  rx_antenna: {power_gain: 9.0}
+  array:
+    rx_offsets_body_m: [[0.0, 0.0, 0.0], [0.0, 0.0019467042727272727, 0.0], [0.0, 0.0038934085454545454, 0.0],
+      [0.0, 0.005840112818181818, 0.0], [0.0, 0.007786817090909091, 0.0], [0.0, 0.009733521363636364, 0.0],
+      [0.0, 0.011680225636363636, 0.0], [0.0, 0.01362692990909091, 0.0]]
+    tx_offsets_body_m: [[0.02, -0.01, 0.0]]
+  receiver:
+    gate_s: [2.0e-6, 1.5e-5]
+    system_loss: 2.5
+    phase_error: {quadratic_rad: 0.4, cubic_rad: -0.25}
+    gain: 1.25
+    iq: {gain_i: 1.1, gain_q: 0.9, quadrature_error_rad: 0.15}
+    dc_sqrt_w: [2.0e-9, -3.0e-9]
+    correction: {coefficient: [0.75, -0.4], id: fixed-correction}
+    blanks_s: [[5.5e-6, 6.5e-6]]
+processing:
+  beam: {azimuth_rad: 0.5235987755982988, elevation_rad: 0.0, normalization: unit_noise}
+  cfar: {doppler_train: 1, doppler_guard: 0, range_train: 2, range_guard: 1, fa_prob: 1.0e-3}
+output: {dir: examples/simulation/scenarios/fmcw/point-target/data/output/fmcw-scenario, incident: true}

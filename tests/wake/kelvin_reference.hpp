@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Host FP64 references of the Kelvin checks. Independent numerics written for the tests, from
-// the formulas of docs/physics/wake.md; never from wake code:
+// the formulas of docs/explanation/simulation/physics/wake.md; never from wake code:
 // - the closed-form Kochin function of the parabolic Wigley hull, whole or truncated at a
 //   transom, with the transom step as an exact sheet and its cos^2 closure in closed form;
 // - Michell's wave resistance (lambda form) and the band-limit diagnostic f_drop;
@@ -534,7 +534,7 @@ namespace wake_kelvin {
 
   // Michell C_w of the continuous parabolic Wigley, L = 100 m, unbanded,
   // S = 1487.9063104958386 m^2, computed by the wake study
-  // (examples/maritime/wake-sar/study/kelvin_steady.py).
+  // (examples/simulation/scenarios/maritime/wake-sar/study/kelvin_steady.py).
   inline constexpr double kWigleyWettedArea = 1487.9063104958386;
   inline constexpr std::array<std::pair<double, double>, 6> kWigleyCw{{
       {0.20, 0.0008875624685869428},
@@ -545,8 +545,9 @@ namespace wake_kelvin {
       {0.50, 0.004517248834108064},
   }};
 
-  // examples/maritime/wake-sar/study/reference/wigley_cw_kang1982.csv: Kang, Lee and Hyun (1982)
-  // first-order thin-ship C_w (x 1e-3), 1 sigma 0.002 in Fn and 0.03e-3 in C_w (report only).
+  // examples/simulation/scenarios/maritime/wake-sar/study/reference/wigley_cw_kang1982.csv: Kang,
+  // Lee and Hyun (1982) first-order thin-ship C_w (x 1e-3), 1 sigma 0.002 in Fn and 0.03e-3 in C_w
+  // (report only).
   inline constexpr std::array<std::pair<double, double>, 9> kKang1982{{{0.200, 0.87e-3},
                                                                        {0.221, 0.65e-3},
                                                                        {0.241, 1.36e-3},
@@ -557,8 +558,9 @@ namespace wake_kelvin {
                                                                        {0.370, 1.60e-3},
                                                                        {0.400, 2.69e-3}}};
 
-  // examples/maritime/wake-sar/study/reference/transom_wigley_michell.json (tracked; closed form):
-  // the Wigley L = 100 m truncated at x_T = -25 m; L_wl = 75 m; unbanded R in N.
+  // examples/simulation/scenarios/maritime/wake-sar/study/reference/transom_wigley_michell.json
+  // (tracked; closed form): the Wigley L = 100 m truncated at x_T = -25 m; L_wl = 75 m; unbanded R
+  // in N.
   struct TransomCase {
     double Fn_wl, U, R_closure, R_step;
   };
@@ -571,7 +573,7 @@ namespace wake_kelvin {
       {0.50, 13.56004009949823, 537199.7036263497, 1172459.162165849},
   }};
 
-  // The validity statistics of the tug (examples/maritime/assets/boat) on the stage
+  // The validity statistics of the tug (examples/simulation/assets/boat) on the stage
   // geometry: the kelvin_vessel record of wake.kelvin.real_hulls, frozen as a regression
   // reference. The waterline length is the one in the asset's README.
   struct HullValidity {

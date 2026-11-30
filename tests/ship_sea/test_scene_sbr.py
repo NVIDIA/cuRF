@@ -30,7 +30,7 @@ Checks (names are the ctest groups ship_sea.scene_sbr.<group>):
   keeps the first (and at most the last).
 - diagnostics: diagnostics false writes no diagnostics and changes nothing.
 
-Runs and generated configs land under examples/maritime/ship-sea-sar/data/output/.
+Runs and generated configs land under the ship–sea SAR example's data/output/.
 """
 
 import copy
@@ -50,7 +50,7 @@ import yaml
 from conftest import Run, _runner_and_plugins
 
 ROOT = curf_pipeline.ROOT
-OUTPUT = Path("examples/maritime/ship-sea-sar/data/output")
+OUTPUT = Path("examples/simulation/scenarios/maritime/ship-sea-sar/data/output")
 CONFIG_DIRECTORY = OUTPUT / "scene_sbr" / "configs"
 MESH_DIRECTORY = OUTPUT / "scene_sbr" / "meshes"
 

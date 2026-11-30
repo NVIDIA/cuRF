@@ -5,7 +5,7 @@
  * @brief Billingsley windblown internal clutter motion.
  *
  * Spectrum P(v) = r/(r+1) delta(v) + 1/(r+1) (beta/2) exp(-beta |v|), v the Doppler
- * velocity in m/s. Sources and units: docs/physics/land-clutter.md.
+ * velocity in m/s. Sources and units: docs/explanation/simulation/physics/land-clutter.md.
  */
 #pragma once
 

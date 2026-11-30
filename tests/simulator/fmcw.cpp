@@ -8,17 +8,17 @@
  * in pulse-Doppler, and the cost of a dwell.
  *
  * Each check is one CTest (simulator.fmcw.<check>), selected by its name on the command line:
- * - fmcw.example: examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml and
- *   examples/fmcw-radar/tdm-mimo/tdm-mimo-scenario.yaml expanded and reduced to their
- *   simulation stages (example.hpp) against the Simulator configured for the same radar: the
+ * - fmcw.example: examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml and
+ *   examples/simulation/scenarios/fmcw/tdm-mimo/tdm-mimo-scenario.yaml expanded and reduced to
+ * their simulation stages (example.hpp) against the Simulator configured for the same radar: the
  *   targets on two knots each (their constant-velocity positions 1 ms before and 2 ms after the
  *   epoch), the moving platform on one knot per ramp start (and one at the dwell's start when
  *   the first ramp starts later) with its velocity and constant attitude (the sampled motion
  *   returns a knot's row exactly, so the platform's poses are the scenario's linear
  *   platform's). The comparison (example.hpp) must hold and prints which criterion did;
  *   pulse_info() equals the reference's transmit rows (IDs, sweep law, antenna).
- * - fmcw.sweeps: the plugin-point-target example with a down sawtooth, a triangle with and
- *   without sweep_interval_s, origin_s of +25 us and -10 us and one history ramp (sawtooth and
+ * - fmcw.sweeps: the FMCW point-target example with a down sawtooth, a triangle (pairs every
+ *   2 / prf_hz), origin_s of +25 us and -10 us and one history ramp (sawtooth and
  *   triangle), each against the example's scenario with the same ramp keys, as fmcw.example
  *   compares.
  * - fmcw.dwells: four dwells of a sawtooth, a triangle and a TDM-MIMO radar with receiver noise
@@ -75,7 +75,7 @@
  *   dwells (rebuilt) for the example's size and for 256 ramps of 1024 samples on 8 receive
  *   elements with 10 and 100 targets, next to a pulse-Doppler dwell of the same size re-armed
  *   in place. It prints the figures and asserts only that the dwells run.
- * - fmcw.initial: the plugin-point-target example's targets in SimulatorConfig::targets: the
+ * - fmcw.initial: the FMCW point-target example's targets in SimulatorConfig::targets: the
  *   first dwell runs the pipeline setup() prepared and equals, byte for byte, setup() without
  *   them followed by update_targets(), and the example under the rule of fmcw.example; with the
  *   platform at the origin, dwell 1 after a target update is rebuilt for the dechirped timeline,
@@ -85,12 +85,14 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <limits>
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 
 #include "../processing/sar_test_support.hpp"
 #include "curf/signal/conditioning.hpp"
@@ -108,8 +110,9 @@ namespace {
   using Quat = std::array<double, 4>;
 
   constexpr const char* kPointExample =
-      "examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml";
-  constexpr const char* kTdmExample = "examples/fmcw-radar/tdm-mimo/tdm-mimo-scenario.yaml";
+      "examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml";
+  constexpr const char* kTdmExample =
+      "examples/simulation/scenarios/fmcw/tdm-mimo/tdm-mimo-scenario.yaml";
   constexpr double kPrf = 20000.0;
   constexpr const char* kRampLine = "ramp: {duration_s: 2.0e-5, slope_hz_per_s: 3.0e12}";
   constexpr const char* kDechirped = "a dechirped timeline cannot restart for a next collection";
@@ -132,10 +135,10 @@ namespace {
     return text.insert(at + section.size(), doppler);
   }
 
-  // The ramp starts of one dwell, written from the schedule's rules (docs/plugins/
-  // simulation.md) rather than from the Simulator: a sawtooth at origin + i (1 / prf); a
-  // triangle's pair j at origin + j P and its down ramp L later, L = n / fs with n = round(T
-  // fs), P = sweep_interval_s on the authoring grid or 2 n / fs.
+  // Derive the ramp start times using the schedule rules.
+  // See docs/reference/simulation/plugins/simulation.md. A sawtooth starts at origin + i / prf, and
+  // a triangle's pair j at origin + j P and its down ramp L later, L = n / fs with n = round(T fs),
+  // P = 2 / prf on the authoring grid (prf_hz is the ramp rate for both sweeps).
   struct Starts {
     std::vector<double> times;
     /// The dwell's end: the next ramp's (sawtooth) or the next pair's (triangle) start of the
@@ -155,9 +158,7 @@ namespace {
     const double rate = ramp.author_sample_rate_hz;
     const double samples = std::nearbyint(ramp.duration_s * rate);
     const double support = samples / rate;
-    const double interval_samples = ramp.sweep_interval_s
-                                        ? std::nearbyint(*ramp.sweep_interval_s * rate)
-                                        : 2 * std::nearbyint(support * rate);
+    const double interval_samples = std::nearbyint(2 / prf_hz * rate);
     const double period = interval_samples / rate;
     for (std::int64_t i = 0; i < ramps; ++i)
       result.times.push_back((ramp.origin_s + static_cast<double>(i / 2) * period) +
@@ -183,7 +184,7 @@ namespace {
   }
 
   // ------------------------------------------------------------------------------------------
-  // The plugin-point-target example as a typed configuration.
+  // The FMCW point-target example as a typed configuration.
 
   struct TargetRow {
     std::int64_t id;
@@ -290,7 +291,7 @@ namespace {
     return result;
   }
 
-  // examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml with the ramp `ramp`: the
+  // examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml with the ramp `ramp`: the
   // targets on two knots, the linear platform on one knot per ramp start (the poses the
   // schedule queries), the 8-element array and the receive chain, noise off.
   struct PointExample {
@@ -379,7 +380,7 @@ namespace {
     std::string dropped, ignored;
     for (const std::string& stage : point.dropped) dropped += " " + stage;
     for (const std::string& key : point.ignored) ignored += " " + key;
-    std::printf("plugin-point-target: dropped stages:%s; ignored keys:%s\n",
+    std::printf("FMCW point-target: dropped stages:%s; ignored keys:%s\n",
                 dropped.c_str(),
                 ignored.c_str());
     sim::Ramp ramp;
@@ -447,12 +448,6 @@ namespace {
            r.sweep = sim::Sweep::down;
          }},
         {"triangle", triangle_keys + "}", triangle},
-        {"triangle with sweep_interval_s",
-         triangle_keys + ", sweep_interval_s: 5.0e-5}",
-         [&](sim::Ramp& r) {
-           triangle(r);
-           r.sweep_interval_s = 5.0e-5;
-         }},
         {"origin_s +25 us",
          "ramp: {duration_s: 2.0e-5, slope_hz_per_s: 3.0e12, origin_s: 2.5e-5}",
          [](sim::Ramp& r) { r.origin_s = 2.5e-5; }},
@@ -766,7 +761,7 @@ namespace {
     moving.label = "sawtooth with first_window 100, 93, 1, 5";
     run_dwells(moving, {100, 93, 1, 5});
 
-    // Ramp origins more than one ramp interval (50 us) or pair period (40 us) before the
+    // Ramp origins more than one ramp interval (50 us) or pair period (100 us) before the
     // dwell's start: each dwell lasts its ramps' span, so the dwells do not overlap.
     DwellRadar early;
     early.label = "sawtooth with origin_s -200 us";
@@ -880,7 +875,6 @@ namespace {
         if (triangle) {
           radar.ramp.sweep = sim::Sweep::triangle;
           radar.ramp.author_sample_rate_hz = 2.0e8;
-          radar.ramp.sweep_interval_s = 5.0e-5;
         }
         const std::string label =
             std::string(triangle ? "triangle" : "sawtooth") + ", origin_s " + real(origin);
@@ -1346,24 +1340,27 @@ namespace {
          [](auto& c) { c.ramp.history_ramps = -1; },
          invalid,
          "ramp.history_ramps"},
-        {"a sweep interval with a sawtooth",
-         [](auto& c) { c.ramp.sweep_interval_s = 1.0e-4; },
-         invalid,
-         "ramp.sweep_interval_s"},
-        {"a negative sweep interval",
+        {"a triangle ramp rate above 1 / duration_s (pairs shorter than two ramps)",
          [&](auto& c) {
            triangle(c);
-           c.ramp.sweep_interval_s = -1.0;
+           c.timing.prf_hz = 6.25e4;  // 3200 authoring samples, below the 4000-sample ramp
          },
          invalid,
-         "ramp.sweep_interval_s"},
-        {"a sweep interval shorter than a pair",
+         "timing.prf_hz"},
+        {"a triangle ramp interval off the authoring grid (6000.06 samples)",
          [&](auto& c) {
            triangle(c);
-           c.ramp.sweep_interval_s = 3.0e-5;
+           c.timing.prf_hz = 33333.0;
          },
          invalid,
-         "ramp.sweep_interval_s"},
+         "timing.prf_hz"},
+        {"a triangle ramp off the authoring grid (4000.2 samples)",
+         [&](auto& c) {
+           triangle(c);
+           c.ramp.duration_s = 2.0001e-5;
+         },
+         invalid,
+         "ramp.duration_s"},
         {"a negative transmit antenna",
          [&](auto& c) { c.ramp.tx_sequence = negative; },
          invalid,
@@ -1477,6 +1474,46 @@ namespace {
     require(std::strstr(simulator.last_error().message, "SimulatorConfig::mode") != nullptr,
             "the fmcw family refusal does not name the mode");
     std::printf("%zu FMCW refusals with their codes and paths\n", table.size());
+
+    // A triangle off its authoring grid is refused with the nearest whole counts; each
+    // suggested value, read back from the message, is on the grid (3333 Hz is 60006.0006
+    // samples at 200 MHz, where ten significant digits would land off the grid again). At 4008
+    // samples, 1 / prf_hz rounds just below duration_s; the pair is compared in samples.
+    const auto not_off_grid = [&](sim::SimulatorConfig& config, const std::string& label) {
+      const bool refused = !is_ok(simulator.setup(config));
+      const std::string path = simulator.last_error().path;
+      require(!refused || (path != "timing.prf_hz" && path != "ramp.duration_s"),
+              label + ": refused at " + path + ": " + simulator.last_error().message);
+    };
+    for (const double prf_hz : {3333.0, 33333.0}) {
+      sim::SimulatorConfig config = radar.config(0);
+      triangle(config);
+      config.timing.prf_hz = prf_hz;
+      expect(simulator.setup(config),
+             StatusCode::invalid_argument,
+             simulator,
+             "timing.prf_hz",
+             "a triangle ramp interval off the grid");
+      const std::string message = simulator.last_error().message;
+      std::size_t at = message.find("such as prf_hz ");
+      require(at != std::string::npos, "no suggestion in '" + message + "'");
+      at += std::strlen("such as prf_hz");
+      int count = 0;
+      while (at != std::string::npos) {
+        char* end = nullptr;
+        config.timing.prf_hz = std::strtod(message.c_str() + at + 1, &end);
+        not_off_grid(config, "the suggested prf_hz " + std::to_string(config.timing.prf_hz));
+        ++count;
+        at = message.find(" or ", static_cast<std::size_t>(end - message.c_str()));
+        if (at != std::string::npos) at += 3;
+      }
+      require(count == 2, "two suggestions in '" + message + "'");
+    }
+    sim::SimulatorConfig samples_4008 = radar.config(0);
+    triangle(samples_4008);
+    samples_4008.ramp.duration_s = 20.04e-6;
+    samples_4008.timing.prf_hz = 49900.199600798405;
+    not_off_grid(samples_4008, "a back-to-back triangle of 4008 samples");
 
     // The last ADC sample just before the ramp end (76 samples: 19.75 us of a 20 us ramp) is
     // accepted; 78 samples (the last at 20.25 us) are refused above.
@@ -1850,11 +1887,10 @@ namespace {
       if (triangle) {
         radar.ramp.sweep = sim::Sweep::triangle;
         radar.ramp.author_sample_rate_hz = 2.0e8;
-        radar.ramp.sweep_interval_s = 5.0e-5;
         radar.ramp.ddm_phase_codes_rad = codes;
         radar.ramp_yaml =
             "ramp: {duration_s: 2.0e-5, slope_hz_per_s: 3.0e12, sweep: triangle, "
-            "author_sample_rate_hz: 2.0e8, sweep_interval_s: 5.0e-5, ddm: {num_tx: 2, "
+            "author_sample_rate_hz: 2.0e8, ddm: {num_tx: 2, "
             "phase_codes_rad: " +
             reals_text(codes) + "}}";
       } else {

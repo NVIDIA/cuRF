@@ -18,7 +18,7 @@ set_target_properties(curf_sicd_matx_test PROPERTIES
 target_link_libraries(curf_sicd_matx_test PRIVATE cuRF::sicd cuRF::matx)
 
 set(_sicd_fixture "${cuRF_BINARY_DIR}/sicd-fixtures")
-add_subdirectory("${cuRF_SOURCE_DIR}/examples/sicd" "${CMAKE_CURRENT_BINARY_DIR}/sicd-example")
+add_subdirectory("${cuRF_SOURCE_DIR}/examples/core/sicd" "${CMAKE_CURRENT_BINARY_DIR}/sicd-example")
 add_test(NAME curf.sicd_fixtures COMMAND "${Python3_EXECUTABLE}"
   "${CMAKE_CURRENT_SOURCE_DIR}/sicd_fixture.py" "${_sicd_fixture}")
 set_tests_properties(curf.sicd_fixtures PROPERTIES

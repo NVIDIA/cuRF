@@ -1,0 +1,73 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Settings shared by every review case. A case file (config/<case>.yaml) names the band,
+# incidence, polarization, sea and switches; scripts/sar_case.py combines it with this file,
+# expands the spotlight geometry through the scenario expander (curf-run --expand) and
+# puts the sea, the clutter mechanism and the polarized antennas into the expanded pipeline.
+# The budget arithmetic behind these numbers is in ../README.md ("Scene size and budget").
+
+geometry:
+  altitude_m: 4000.0          # airborne platform, straight and level along +x at y = 0
+  speed_mps: 150.0            # R/V = 33 s at 35 deg incidence
+  look: [0.0, 1.0]            # horizontal look direction (radar to scene): +y, broadside
+  ground_resolution_m: 1.0    # -3 dB width with Hamming windows, range (ground) and azimuth
+  window: hamming
+  hamming_broadening: 1.30    # -3 dB mainlobe width of a Hamming window, in 1/B (rect: 0.886)
+  azimuth_extent_factor: 1.5  # unambiguous azimuth extent / patch region (velocity bunching)
+  delay_margin_m: 40.0        # slant margin of the FD delay support (waves, ship superstructure)
+  delay_guard: 1.25           # unambiguous delay span / delay support
+
+bands:
+  x: {carrier_hz: 9.65e9}     # TerraSAR-X, the XMOD2 frequency
+  c: {carrier_hz: 5.405e9}    # Sentinel-1 / ASAR, the CMOD5.N frequency
+
+patches:
+  region_m: 512.0             # square patch region centered on the scene reference point
+  spacing_m: 1.0              # patch spacing (the sea is band-limited at pi / spacing)
+  seed: 3                     # clutter seed, separate from the sea seed
+
+sea:
+  seed: 7
+  spacing_m: 0.5              # finest sea raster: the sea resolves k < 2 pi, the band join
+  region_margin_m: 64.0       # sea region = patch region + 2 x margin
+  choppiness: 1.0
+  second_order: {enabled: true, rank: 8}
+
+image:
+  pixel_m: 0.5                # 2x oversampled against the 1 m resolution
+  margin_m: 32.0              # image = patch region minus this on every side
+  range_oversample: 8         # back-projection range FFT oversampling
+
+calibration:
+  # One point-target run per geometry: unit-RCS points at the scene center and at
+  # (+-offset, 0) and (0, +-offset) from it give the image's integrated point response,
+  # which turns image intensity into sigma0.
+  offset_fraction: 0.3        # of the patch region: 154 m for 512 m
+  rcs_m2: 1.0
+
+ship:
+  # The container feeder (90 m, waterline z = 0, bow +x; examples/simulation/assets/feeder). PEC.
+  # Shooting and bouncing rays (SBR): PO plus two-bounce paths (README.md, "Ship").
+  obj: examples/simulation/assets/feeder/feeder.obj
+  heading_deg: 30.0           # bow direction, counterclockwise from +x (azimuth)
+  method: sbr                 # po (single bounce) or sbr (PO plus multi-bounce paths)
+  max_tile_m: 1.0
+  max_tiles: 300000           # work-limit allowance per TX row: the feeder has 263,248 tiles at 1 m
+  shadowing: true
+  sbr:                        # sbr only: the complex-scene boat example's discovery
+    max_bounces: 2
+    max_paths_per_row: 65536  # slots; the feeder gives 28,968 candidates (the boat example: 2^20)
+    discovery:
+      grid:
+        launch_nodes: 65536
+        refinement_levels: 2
+
+execution:
+  pulses_per_block: 16
+  device_budget_bytes: 60000000000
+  pinned_budget_bytes: 268435456
+  host_budget_bytes: 1073741824
+  epoch_gps_ns: 1300000000000000000
+  rng: ['0xc5d8c32abc74eca3', '0xfbf577f43cf3541c']
+  provenance_hash: 9007199254740993

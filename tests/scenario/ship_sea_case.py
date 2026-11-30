@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Runs of the ship-sea SAR example as the example's own pipelines, for the Simulator's tests.
 
-The example (examples/maritime/ship-sea-sar) builds each run's pipeline in scripts/ss5.py. This
+The ship–sea SAR example builds each run's pipeline in scripts/ss5.py. This
 script runs the same steps with the example's own functions (ss5.pose_pipeline and
 ss5.sar_pipeline, as scripts/build_run.py does) and writes OUT/pipeline.yaml and OUT/case.json.
 
@@ -18,7 +18,7 @@ ss5.sar_pipeline, as scripts/build_run.py does) and writes OUT/pipeline.yaml and
   clutter's patch region (common.yaml patches.region_m, 512 m). Also writes
   OUT/ship-sea-scenario.yaml: the same collection as a scenario with `sea`, `kinematics` and
   `meshes` (and `sea.hulls`), less the keys the scenario derives (each checked against what it
-  derives). The hull is the feeder (examples/maritime/assets/feeder), which the
+  derives). The hull is the feeder (examples/simulation/assets/feeder), which the
   example's common.yaml names relative to the repository root; ss5.load_common resolves it.
 
 Usage (from the repository root):
@@ -37,7 +37,9 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "examples" / "maritime" / "ship-sea-sar" / "scripts"))
+sys.path.insert(
+    0, str(ROOT / "examples" / "simulation" / "scenarios" / "maritime" / "ship-sea-sar" / "scripts")
+)
 import ss5  # noqa: E402  (the example's own script)
 
 ANTENNA = {"hh": "H", "vv": "V"}

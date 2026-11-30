@@ -18,7 +18,7 @@ def verify_matx_sdk(args, prefix, work, env, *, io=False):
     declaration.write_text(
         "cmake_minimum_required(VERSION 3.30.4)\n"
         "project(OptionalMatX LANGUAGES CXX)\n"
-        "find_package(cuRF CONFIG REQUIRED COMPONENTS processing OPTIONAL_COMPONENTS matx)\n"
+        "find_package(cuRF CONFIG REQUIRED COMPONENTS core OPTIONAL_COMPONENTS matx)\n"
         "if(NOT TARGET cuRF::curf OR cuRF_matx_FOUND OR TARGET cuRF::matx)\n"
         ' message(FATAL_ERROR "Optional MatX absence affected processing discovery")\n'
         "endif()\n"
@@ -35,7 +35,7 @@ def verify_matx_sdk(args, prefix, work, env, *, io=False):
     )
     declaration.write_text(
         declaration.read_text().replace(
-            "COMPONENTS processing OPTIONAL_COMPONENTS matx", "COMPONENTS processing matx"
+            "COMPONENTS core OPTIONAL_COMPONENTS matx", "COMPONENTS core matx"
         )
     )
     missing = subprocess.run(
@@ -80,7 +80,7 @@ def verify_matx_sdk(args, prefix, work, env, *, io=False):
         (invalid / "CMakeLists.txt").write_text(
             "cmake_minimum_required(VERSION 3.30.4)\n"
             "project(MatXFeatureMismatch LANGUAGES CXX)\n"
-            "find_package(cuRF CONFIG REQUIRED COMPONENTS processing matx)\n"
+            "find_package(cuRF CONFIG REQUIRED COMPONENTS core matx)\n"
         )
         result = subprocess.run(
             [
@@ -105,7 +105,7 @@ def verify_matx_sdk(args, prefix, work, env, *, io=False):
     client = work / "matx-consumer"
     client.mkdir(parents=True)
     shutil.copy2(source / "tests/processing/test_matx_interop.cu", client / "client.cu")
-    components = "processing matx cphd" if io else "processing matx"
+    components = "core matx cphd" if io else "core matx"
     extra = (
         "target_link_libraries(client PRIVATE cuRF::cphd)\n"
         "target_compile_definitions(client PRIVATE CURF_TEST_MATX_IO=1)\n"
@@ -155,10 +155,10 @@ def verify_native_matx_sdk(args, prefix, work, env):
     (client / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.30.4)\n"
         "project(NativeCheckedConsumer LANGUAGES CXX CUDA)\n"
-        "find_package(cuRF CONFIG REQUIRED COMPONENTS core processing matx)\n"
+        "find_package(cuRF CONFIG REQUIRED COMPONENTS common core matx)\n"
         "add_executable(client client.cu)\n"
         "set_target_properties(client PROPERTIES CUDA_RUNTIME_LIBRARY Shared)\n"
-        "target_link_libraries(client PRIVATE cuRF::core cuRF::matx)\n"
+        "target_link_libraries(client PRIVATE cuRF::common cuRF::matx)\n"
         "enable_testing()\n"
         "add_test(NAME installed.native_interop COMMAND client)\n"
         "set_tests_properties(installed.native_interop PROPERTIES TIMEOUT 60)\n"

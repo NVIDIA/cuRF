@@ -14,13 +14,13 @@ builds the shared library `curf_scenario` (target `cuRF::scenario`), installed a
 
 ## Layout
 
-- `include/curf/scenario/`: the public header `scenario.hpp`.
+- [`include/curf/simulator/scenario/`](../../../include/curf/simulator/scenario) at repository root: the public header `scenario.hpp`.
 - `src/`: parsing and expansion, one file per section (`radar.cpp`, `pd.cpp`, `fmcw.cpp`, `sar.cpp`, `scene.cpp`, `clutter.cpp`, `execution.cpp`, `simulation.cpp`).
 
 ## Documentation
 
-- [Scenario and pipeline reference](../../../docs/scenario-reference.md): every key.
-- [Architecture](../../../docs/architecture.md): where expansion sits in the chain.
-- [Conventions](../../../docs/conventions.md): units and frames used by the keys.
-- [Examples](../../../docs/examples.md): shipped scenarios.
-- [Command-line reference](../../../docs/cli-reference.md)
+- [Scenario and pipeline reference](../../../docs/reference/simulation/scenario.md): every key.
+- [Architecture](../../../docs/explanation/simulation/architecture.md): where expansion sits in the chain.
+- [Conventions](../../../docs/reference/simulation/conventions.md): units and frames used by the keys.
+- [Examples](../../../docs/how-to/examples/index.md): shipped scenarios.
+- [Command-line reference](../../../docs/reference/simulation/cli.md)

@@ -18,11 +18,43 @@
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <string>
 
+#include "radio/triangle_grid.hpp"
 #include "spec.hpp"
 
 namespace curf::scenario_detail {
   namespace {
+    // Refuses `seconds` at `path` unless it is a whole number of authoring samples
+    // (radio/triangle_grid.hpp: the rule and message the Simulator shares).
+    void require_grid(const std::string& path,
+                      const char* what,
+                      const char* key,
+                      bool as_rate,
+                      double seconds,
+                      double rate_hz) {
+      char message[512];
+      if (!radio::detail::triangle_grid(what,
+                                        key,
+                                        "radar.ramp.author_sample_rate_hz",
+                                        as_rate,
+                                        seconds,
+                                        rate_hz,
+                                        message,
+                                        sizeof(message)))
+        reject(path, message);
+    }
+
+    // The triangle's authoring rate as written, or 0 when it is absent or not a number (the
+    // FMCW waveform then refuses it).
+    double author_rate_hz(const Ramp& ramp) {
+      const Node* rate = ramp.law.find("author_sample_rate_hz");
+      if (rate == nullptr) return 0;
+      if (rate->kind() == Node::Kind::real) return rate->real();
+      if (rate->kind() == Node::Kind::integer) return static_cast<double>(rate->integer());
+      return 0;
+    }
+
     // Fixed-PRF timing for PD and SAR pulses from the scenario epoch.
     Node pulse_timing(const Radar& radar) {
       Node timing = Node::map();
@@ -117,8 +149,8 @@ namespace curf::scenario_detail {
       const double half = 1 / std::numbers::sqrt2;
       if (name == "H") return jones_pair(1, 0, 0, 0);
       if (name == "V") return jones_pair(0, 0, 1, 0);
-      if (name == "RHC") return jones_pair(half, 0, 0, half);
-      if (name == "LHC") return jones_pair(half, 0, 0, -half);
+      if (name == "RHC") return jones_pair(half, 0, 0, -half);
+      if (name == "LHC") return jones_pair(half, 0, 0, half);
       if (name == "explicit") {
         const Node* jones = polarization->find("jones");
         return jones ? *jones : Node();
@@ -174,7 +206,38 @@ namespace curf::scenario_detail {
         fmcw.set("first_ramp_id", radar.first_window);
         fmcw.set("ramp_count", authored(radar.pulses, "$.radar.pulses"));
         fmcw.set("origin_s", 0.0);
-        fmcw.set("interval_s", authored(1 / radar.prf_hz, "$.radar.prf_hz"));
+        // prf_hz is the ramp rate: a sawtooth ramp every 1 / prf_hz, a triangle's up/down
+        // pair every 2 / prf_hz, both whole numbers of authoring samples (checked here).
+        if (radar.ramp.sweep == "triangle") {
+          const double rate_hz = author_rate_hz(radar.ramp);
+          // The pair is shorter than two ramps when the ramp interval is shorter than the
+          // ramp. On the grid this compares the whole sample counts, not the seconds, which
+          // can differ by rounding error when the counts are equal (prf_hz = 1 / duration_s).
+          bool short_pair = 1 / radar.prf_hz < radar.ramp.duration_s;
+          if (rate_hz > 0) {
+            require_grid("$.radar.ramp.duration_s",
+                         "a ramp",
+                         "duration_s",
+                         false,
+                         radar.ramp.duration_s,
+                         rate_hz);
+            require_grid("$.radar.prf_hz",
+                         "a ramp interval 1 / prf_hz",
+                         "prf_hz",
+                         true,
+                         1 / radar.prf_hz,
+                         rate_hz);
+            short_pair = radio::detail::triangle_grid_samples(1 / radar.prf_hz, rate_hz) <
+                         radio::detail::triangle_grid_samples(radar.ramp.duration_s, rate_hz);
+          }
+          if (short_pair)
+            reject("$.radar.prf_hz",
+                   "gives a triangle pair interval 2 / prf_hz shorter than its two ramps: "
+                   "prf_hz is the ramp rate, at most 1 / radar.ramp.duration_s");
+          fmcw.set("sweep_interval_s", authored(2 / radar.prf_hz, "$.radar.prf_hz"));
+        } else {
+          fmcw.set("interval_s", authored(1 / radar.prf_hz, "$.radar.prf_hz"));
+        }
         fmcw.set("history_ramps", 0);
         fmcw.merge(radar.ramp.schedule);
         params.set("fmcw", fmcw);

@@ -10,7 +10,7 @@ and normalization of parameters, the exported JSON schema and the export of the
 generated Python authoring source. They are host checks and produce no physics output.
 
 - `config.validation` is registered with CTest when the SDK is configured with
-  `CURF_BUILD_TESTS=ON`. Build `curf_config_test` and run
+  `CURF_BUILD_TESTS=ON` and `CURF_BUILD_SIMULATOR=ON`. Build `curf_config_test` and run
   `ctest --test-dir <build> -R '^config.validation$' --output-on-failure`.
 - `config.copy_params` and `config.param_tree` are registered with CTest beside
   it (executables `curf_config_copy_test` and `curf_config_tree_test`).

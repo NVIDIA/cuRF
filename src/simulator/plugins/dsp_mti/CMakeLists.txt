@@ -10,7 +10,7 @@ set_target_properties(curf_dsp_mti_stage PROPERTIES
   POSITION_INDEPENDENT_CODE YES)
 target_include_directories(curf_dsp_mti_stage PUBLIC src)
 target_link_libraries(curf_dsp_mti_stage PUBLIC cuRF::runtime
-  PRIVATE cuRF::processing cuRF::internal)
+  PRIVATE cuRF::core cuRF::internal)
 curf_add_plugin(curf_dsp_mti_plugin VERSION "${CURF_SDK_VERSION}"
   PLUGIN_NAME curf.dsp_mti SOURCES plugin_entry.cpp
   LINK_LIBRARIES curf_dsp_mti_stage)

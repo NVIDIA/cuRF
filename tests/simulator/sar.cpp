@@ -6,7 +6,7 @@
  * Simulator, image formation from the Simulator's output and collection description with the
  * processing library, the SAR refusals and the description's lifetime, and several dwells.
  *
- * The reference example is examples/synthetic-aperture-radar/spotlight-sar/config/
+ * The reference example is examples/simulation/scenarios/sar/spotlight/config/
  * sar-td-scenario.yaml (8 LFM pulses at 3 kHz from a platform on a straight line along +x, one
  * point target). The Simulator moves the platform on one knot per pulse time, k * (1 / PRF),
  * with the linear model's position and its velocity given: the sampled motion returns a knot's
@@ -19,7 +19,7 @@
  * - sar.image: the 5000 m/s case through the Simulator, imaged with the processing library's
  *   C API from the dwell's output and Simulator::collection() alone: the fast-time samples are
  *   turned into a range-compression-ready frequency history on the host (the steps of
- *   docs/simulator/embedded-interface.md), then curf_derive_sar_range_sampling,
+ *   docs/how-to/simulation/embed-the-simulator.md), then curf_derive_sar_range_sampling,
  *   curf_sar_range_compress and curf_backproject form a 61 x 61 image of 0.05 m pixels
  *   with the target on pixel (25, 25). The peak must lie within one pixel of it in each axis.
  *   Negative controls: motion compensation with the wrong sign, and the positions of a static
@@ -65,7 +65,7 @@ namespace {
   using Vec3 = std::array<double, 3>;
 
   constexpr const char* kScenario =
-      "examples/synthetic-aperture-radar/spotlight-sar/config/sar-td-scenario.yaml";
+      "examples/simulation/scenarios/sar/spotlight/config/sar-td-scenario.yaml";
   constexpr std::int64_t kSpotlightEpoch = 1300000000000000000;
   constexpr double kPrf = 3000.0;
   constexpr std::int64_t kPulses = 8;

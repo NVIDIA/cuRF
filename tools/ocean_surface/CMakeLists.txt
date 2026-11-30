@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The standalone dump tool: float32 rasters and meta.json for the rendering scripts in
-# examples/maritime/ocean-surface-cpp/scripts.
+# examples/simulation/tools/ocean-surface/scripts.
 add_executable(curf_ocean_dump ocean_dump.cpp)
 set_target_properties(curf_ocean_dump PROPERTIES
   OUTPUT_NAME ocean_dump CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)

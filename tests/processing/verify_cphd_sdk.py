@@ -56,7 +56,7 @@ def main():
     (clients / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.30.4)\n"
         "project(CPHDInstalled LANGUAGES C CXX CUDA)\n"
-        "find_package(cuRF CONFIG REQUIRED COMPONENTS processing cphd)\n"
+        "find_package(cuRF CONFIG REQUIRED COMPONENTS core cphd)\n"
         "find_package(CUDAToolkit REQUIRED)\n"
         "find_package(Threads REQUIRED)\n"
         "enable_testing()\n"
@@ -186,7 +186,7 @@ def main():
     # Build the native CPHD example from its installed sources, outside the repository.
     public_source = work / "public-example"
     shutil.copytree(
-        prefix / args.datadir / "curf/examples/synthetic-aperture-radar/image_formation",
+        prefix / args.datadir / "curf/examples/core/sar",
         public_source,
     )
     assert sorted(
@@ -243,7 +243,7 @@ def main():
         (consumer / "CMakeLists.txt").write_text(
             "cmake_minimum_required(VERSION 3.30.4)\n"
             "project(InstalledSlantPlane LANGUAGES C CXX)\n"
-            "find_package(cuRF CONFIG REQUIRED COMPONENTS processing cphd sicd)\n"
+            "find_package(cuRF CONFIG REQUIRED COMPONENTS core cphd sicd)\n"
             "add_executable(slant slant.c)\n"
             "set_target_properties(slant PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF "
             "C_STANDARD_REQUIRED ON)\n"
@@ -312,9 +312,7 @@ def main():
     exports = subprocess.check_output(["nm", "-D", "--defined-only", str(library)], text=True)
     actual = {line.split()[-1] for line in exports.splitlines()}
     expected = set(
-        re.findall(
-            r"^\s+(curf_\w+);", (source / "cmake/processing/io_exports.map").read_text(), re.M
-        )
+        re.findall(r"^\s+(curf_\w+);", (source / "cmake/core/io_exports.map").read_text(), re.M)
     )
     assert actual == expected, (actual, expected)
     closure = subprocess.check_output(["readelf", "-d", str(library)], text=True)

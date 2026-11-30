@@ -26,7 +26,7 @@ extern "C" {
  * Singleton/empty axes are ignored. This sufficient injectivity rule rejects some
  * injective views (shape [3,2], strides [2,3]); compact/pitched/permuted views that
  * pass it are accepted. Requirements queries apply the same input check without
- * payload access. See docs/processing/tensors.md, "Checked F1 stride rule".
+ * payload access. See docs/reference/core/tensors.md, "Checked F1 stride rule".
  * Generated windows are prepared outside capture; supplied taps may change on replay.
  * Host success reports submission. Caller allocations survive all queued/captured use.
  */

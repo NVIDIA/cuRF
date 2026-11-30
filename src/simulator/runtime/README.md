@@ -14,7 +14,7 @@ run a pipeline.
 
 ## Layout
 
-- `include/curf/runtime/`: public headers (`registry.hpp`, `plugin.hpp`, `composer.hpp`, `executor.hpp`, `session.hpp`, `planning.hpp`, `run_context.hpp`).
+- [`include/curf/simulator/runtime/`](../../../include/curf/simulator/runtime) at repository root: public headers (`registry.hpp`, `plugin.hpp`, `composer.hpp`, `executor.hpp`, `session.hpp`, `planning.hpp`, `run_context.hpp`).
 - `loader/`: plug-in file checks, manifest check and registration.
 - `registry/`: registered stage and model types, looked up by type name.
 - `composer/`: pipeline configuration parsing, slot binding, capacity and layout, run context and sessions.
@@ -22,10 +22,10 @@ run a pipeline.
 
 ## Documentation
 
-- [Architecture](../../../docs/architecture.md): composition, preparation, execution, memory plan and sessions.
-- [Conventions](../../../docs/conventions.md)
-- [Contracts](../../../docs/contracts.md)
-- [Scenario and pipeline reference](../../../docs/scenario-reference.md)
-- [Plug-in packaging](../../../docs/extending/plugin-packaging.md): what the loader checks.
-- [Stage author guide](../../../docs/extending/stage-author-guide.md)
-- [Model author guide](../../../docs/extending/model-author-guide.md)
+- [Architecture](../../../docs/explanation/simulation/architecture.md): composition, preparation, execution, memory plan and sessions.
+- [Conventions](../../../docs/reference/simulation/conventions.md)
+- [Contracts](../../../docs/reference/simulation/contracts.md)
+- [Scenario and pipeline reference](../../../docs/reference/simulation/scenario.md)
+- [Plug-in packaging](../../../docs/how-to/simulation/plugins/package-a-plugin.md): what the loader checks.
+- [Stage author guide](../../../docs/how-to/simulation/plugins/write-a-stage.md)
+- [Model author guide](../../../docs/how-to/simulation/plugins/write-a-model.md)

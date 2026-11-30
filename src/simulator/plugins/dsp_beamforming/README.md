@@ -17,6 +17,6 @@ channels of a pulse-by-range array into one beam with checked `curf_beamform`. I
 
 ## Documentation
 
-- [Plug-in page](../../../../docs/plugins/dsp_beamforming.md)
-- [Waveforms and processing](../../../../docs/physics/waveforms-and-processing.md)
-- [Contracts](../../../../docs/contracts.md)
+- [Plug-in page](../../../../docs/reference/simulation/plugins/dsp_beamforming.md)
+- [Waveforms and processing](../../../../docs/explanation/simulation/physics/waveforms-and-processing.md)
+- [Contracts](../../../../docs/reference/simulation/contracts.md)

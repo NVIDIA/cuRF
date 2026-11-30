@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The frozen X-band calibration correction Delta(theta) of the terrain sigma0 model
-# (docs/physics/terrain.md). The FP64 test reference (sigma0_reference.hpp) reads it.
+# (docs/explanation/simulation/physics/terrain.md). The FP64 test reference (sigma0_reference.hpp) reads it.
 #
-# Source: the output of examples/synthetic-aperture-radar/rural-scene-sar/study/sigma0_run.py,
+# Source: the output of examples/simulation/scenarios/sar/rural-scene/study/sigma0_run.py,
 #   copied here at full precision (no rounding). The coefficients are a least-squares fit to
 #   (reference - model) on the grid points where R1 (ulaby_dobson_x_band_salie2016.csv) exists:
 #   bare soil against the O92 prior mean m_M, grass VV against the water-cloud model at the

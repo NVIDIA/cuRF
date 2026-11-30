@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+# TDM-MIMO FMCW scenario: two transmit antennas that take turns ramp by ramp,
+# four receive elements and three point targets. Writes the dechirped signal
+# of every chirp; the range FFT runs but is not written. From the repository root:
+#   SDK_PREFIX/bin/curf-run examples/simulation/scenarios/fmcw/tdm-mimo/tdm-mimo-scenario.yaml \
+#     --plugin SDK_PREFIX/lib/curf/plugins/libcurf_<name>_plugin.so ...
+# with one --plugin per library: simulation, dsp_fmcw_fft and signal_io.
+curf: {scenario: 1}
+mode: fmcw
+epoch_gps_ns: 1400000000000000000
+scene:
+  targets:
+    - {id: 1, position_m: [12.0, 0.0, 0.0], rcs_sqm: 2.0, coefficient: [1, 0], fluctuation: swerling_0}
+    - {id: 2, position_m: [20.784609690826528, 12.0, 0.0], rcs_sqm: 3.0, coefficient: [1, 0], fluctuation: swerling_0}
+    - {id: 3, position_m: [33.80740392011739, -9.058666578588227, 0.0], velocity_m_s: [2.8977774788672046, -0.7764571353075622, 0.0], rcs_sqm: 5.0, coefficient: [1, 0], fluctuation: swerling_0}
+platform:
+  position_m: [0.0, 0.0, 0.0]
+radar:
+  collection_id: 7
+  carrier_hz: 77.0e9
+  pulses: 16          # 8 ramps per transmit antenna
+  prf_hz: 20000
+  samples: 64
+  sample_rate_hz: 4.0e6
+  sample_delay_s: 1.0e-6
+  # Ramp k (from 0) transmits from antenna tx_sequence[k mod 2].
+  ramp: {duration_s: 2.0e-5, slope_hz_per_s: 3.0e12, tx_sequence: [0, 1]}
+  tx_antenna: {power_gain: 16.0}
+  rx_antenna: {power_gain: 9.0}
+  array:
+    # Four receive elements half a wavelength apart along body +y, and two
+    # transmit antennas four half-wavelengths apart: together a virtual
+    # uniform line array of eight elements.
+    rx_offsets_body_m: [[0.0, 0.0, 0.0], [0.0, 0.0019467042727272727, 0.0],
+      [0.0, 0.0038934085454545454, 0.0], [0.0, 0.005840112818181818, 0.0]]
+    tx_offsets_body_m: [[0.0, 0.0, 0.0], [0.0, 0.007786817090909091, 0.0]]
+output: {dir: examples/simulation/scenarios/fmcw/tdm-mimo/data/output/tdm-mimo-scenario}

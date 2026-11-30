@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Host checks of X-band breaking calibrated at C band (docs/physics/sea-clutter.md,
-// "Calibration to the empirical mean"), on the FP64 reference (sigma0_reference.hpp,
-// Calibration::carried_node):
+// Host checks of X-band breaking calibrated at C band
+// (docs/explanation/simulation/physics/sea-clutter.md, "Calibration to the empirical mean"), on the
+// FP64 reference (sigma0_reference.hpp, Calibration::carried_node):
 //   carried_level     K_X = K_C(U10 clamped to C's HH wind box), q_X = K_C q_T,X with X's own
 //                     k_wb = min(0.1 k_r, 2 pi/0.15), K against the independent numerics;
 //   carried_split     X VV = XMOD2 at every node of its box, the Bragg ratio kept, the carried

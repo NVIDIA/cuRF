@@ -37,7 +37,7 @@ target_include_directories(curf_simulator_objects PRIVATE
 # typed terrain checks call (terrain.cpp). cuRF::runtime and cuRF::simulator_models: a
 # registry with the simulation models, whose seakeeping factory the typed seakeeping checks run
 # on the host (seakeeping.cpp).
-target_link_libraries(curf_simulator_objects PUBLIC cuRF::config cuRF::core
+target_link_libraries(curf_simulator_objects PUBLIC cuRF::config cuRF::common
   PRIVATE cuRF::radio cuRF::land_clutter_core cuRF::terrain_core
           curf_terrain_mechanism curf_terrain_placement cuRF::runtime
           cuRF::simulator_models)
@@ -56,7 +56,7 @@ target_compile_options(curf_simulator_sea_objects PRIVATE -Wall -Wextra -Wpedant
 target_include_directories(curf_simulator_sea_objects PRIVATE
   "${PROJECT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/src/simulator/scenario/src"
   "${PROJECT_SOURCE_DIR}/src/simulation/builtin")
-target_link_libraries(curf_simulator_sea_objects PUBLIC cuRF::config cuRF::core
+target_link_libraries(curf_simulator_sea_objects PUBLIC cuRF::config cuRF::common
   PRIVATE cuRF::ocean_surface_model cuRF::sea_clutter_mechanism cuRF::strict_math)
 
 # The typed mesh checks (meshes.cpp), apart from the objects above because the complex scene's
@@ -79,7 +79,7 @@ target_compile_options(curf_simulator_mesh_objects PRIVATE -Wall -Wextra -Wpedan
 target_include_directories(curf_simulator_mesh_objects PRIVATE
   "${PROJECT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/src/simulator/scenario/src"
   "${PROJECT_SOURCE_DIR}/src/simulation/builtin")
-target_link_libraries(curf_simulator_mesh_objects PUBLIC cuRF::config cuRF::core
+target_link_libraries(curf_simulator_mesh_objects PUBLIC cuRF::config cuRF::common
   PRIVATE cuRF::strict_math)
 if(TARGET cuRF::complex_scene_models)
   target_link_libraries(curf_simulator_mesh_objects PRIVATE cuRF::complex_scene_models)
@@ -99,7 +99,7 @@ target_compile_options(curf_simulator_wake_objects PRIVATE -Wall -Wextra -Wpedan
 target_include_directories(curf_simulator_wake_objects PRIVATE
   "${PROJECT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/src/simulator/scenario/src"
   "${PROJECT_SOURCE_DIR}/src/simulation/builtin")
-target_link_libraries(curf_simulator_wake_objects PUBLIC cuRF::config cuRF::core
+target_link_libraries(curf_simulator_wake_objects PUBLIC cuRF::config cuRF::common
   PRIVATE cuRF::wake_model cuRF::strict_math)
 
 # The Simulator's host arithmetic (the typed checks, the dwell timing, the host poses and the
@@ -129,7 +129,7 @@ target_include_directories(curf_simulator
          "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
   PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/src/simulator/plugins")
 target_link_libraries(curf_simulator
-  PUBLIC cuRF::core cuRF::config
+  PUBLIC cuRF::common cuRF::config
   PRIVATE cuRF::runtime cuRF::simulator_models CUDA::cudart)
 # The same strict floating-point settings as the objects above.
 target_link_libraries(curf_simulator PRIVATE cuRF::strict_math)

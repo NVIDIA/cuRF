@@ -6,6 +6,8 @@ site_url: https://nvidia.github.io/curf/
 theme: mkdocs
 hooks:
   - tools/pages_docs.py
+exclude_docs: |
+  /README.md
 validation:
   links:
     anchors: warn

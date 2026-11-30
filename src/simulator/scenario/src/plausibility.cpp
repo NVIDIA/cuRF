@@ -110,8 +110,15 @@ namespace curf::scenario_detail {
       if (options.transmit_times_s) return *options.transmit_times_s;
       const Radar& radar = scenario.radar;
       double origin_s = 0;
-      if (scenario.mode == Mode::fmcw)
+      if (scenario.mode == Mode::fmcw) {
         origin_s = number_at(radar.ramp.schedule, "origin_s").value_or(0);
+        // A triangle's pairs start every 2 / prf_hz; the last ramp is the down ramp of the
+        // last pair, one ramp after that pair's start.
+        if (radar.ramp.sweep == "triangle" && radar.pulses >= 2)
+          return {origin_s,
+                  origin_s + static_cast<double>(radar.pulses - 2) / radar.prf_hz +
+                      radar.ramp.duration_s};
+      }
       return {origin_s, origin_s + static_cast<double>(radar.pulses - 1) / radar.prf_hz};
     }
 

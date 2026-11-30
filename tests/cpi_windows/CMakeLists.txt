@@ -10,7 +10,7 @@ cmake_path(NORMAL_PATH _curf_repository_root)
 add_executable(curf_cpi_window_weights weights.cu)
 set_target_properties(curf_cpi_window_weights PROPERTIES
   CUDA_STANDARD 20 CUDA_STANDARD_REQUIRED YES)
-target_link_libraries(curf_cpi_window_weights PRIVATE cuRF::dsp cuRF::core)
+target_link_libraries(curf_cpi_window_weights PRIVATE cuRF::dsp cuRF::common)
 
 # Host checks of the blackman and custom tapers and their contract records.
 add_executable(curf_cpi_window_records records.cpp)

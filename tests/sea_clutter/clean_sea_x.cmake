@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# X-band breaking calibrated at C band (docs/physics/sea-clutter.md, "Calibration to the
+# X-band breaking calibrated at C band (docs/explanation/simulation/physics/sea-clutter.md, "Calibration to the
 # empirical mean"). Included at the end of tests/sea_clutter/CMakeLists.txt:
 #   include(${CMAKE_CURRENT_SOURCE_DIR}/clean_sea_x.cmake)
 # Host checks on the FP64 reference (no GPU), and GPU checks of the tables (RESOURCE_LOCK

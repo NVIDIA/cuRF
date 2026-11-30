@@ -6,7 +6,7 @@ include_guard(GLOBAL)
 function(curf_validate_cccl_headers)
   # Recreate dependency targets in a standalone project. Source-file probes
   # export imported target interfaces but miss CCCL's internal Thrust aliases.
-  # The project uses core's actual link order and selected package directories.
+  # The project uses Common's actual link order and selected package directories.
   file(REAL_PATH "${CUDAToolkit_BIN_DIR}/.." probe_cuda_root)
   # One probe build per probe source: a consumer build reconfigured against an SDK at
   # another prefix must not reuse a probe cache that names the old source directory.

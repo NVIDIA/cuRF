@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// sea_clutter.wake_film.mechanism.<check> (docs/physics/wake.md):
+// sea_clutter.wake_film.mechanism.<check> (docs/explanation/simulation/physics/wake.md):
 // curf.sea_clutter.ocean over a sea that also provides the wake fields
 // (kEnvFilmElasticity, kEnvBubbleFraction, kEnvFoamCoverage). WakeSea wraps the TestSea and
 // appends the wake columns (EnvField bit order: after the base columns), with values set per

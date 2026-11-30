@@ -6,8 +6,8 @@
  * (example.hpp).
  *
  * Each check is one CTest (simulator.<unit>.<check>), selected by its name on the command line:
- * - example.pd_ideal: examples/pulse-doppler-radar/receiver-hardware/ideal.yaml (an X-band
- *   pulse-Doppler radar, LFM pulses, isotropic antennas, thermal noise, a static platform and
+ * - example.pd_ideal: examples/simulation/scenarios/pulse-doppler/receiver-hardware/ideal.yaml (an
+ * X-band pulse-Doppler radar, LFM pulses, isotropic antennas, thermal noise, a static platform and
  *   two constant-velocity point targets) expanded and reduced to its simulation stages,
  *   against the Simulator configured for the same radar with the targets on two knots each
  *   (their positions at the epoch and 10 ms later, with their velocities). The comparison
@@ -29,8 +29,8 @@
 namespace {
   using namespace simtest;
 
-  // examples/pulse-doppler-radar/receiver-hardware/ideal.yaml as a typed configuration, with
-  // storage for its spans.
+  // examples/simulation/scenarios/pulse-doppler/receiver-hardware/ideal.yaml as a typed
+  // configuration, with storage for its spans.
   struct Ideal {
     std::vector<double> times{0.0, 0.01};
     std::vector<std::array<double, 3>> near_position{{300.0, 0.0, 0.0}, {300.15, 0.0, 0.0}},
@@ -102,8 +102,8 @@ namespace {
   }
 
   void pd_ideal() {
-    const Example example =
-        example_from_scenario("examples/pulse-doppler-radar/receiver-hardware/ideal.yaml");
+    const Example example = example_from_scenario(
+        "examples/simulation/scenarios/pulse-doppler/receiver-hardware/ideal.yaml");
     std::string dropped, ignored;
     for (const std::string& stage : example.dropped) dropped += " " + stage;
     for (const std::string& key : example.ignored) ignored += " " + key;

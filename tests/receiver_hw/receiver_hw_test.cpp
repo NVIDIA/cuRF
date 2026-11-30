@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * @file
- * @brief Receiver hardware effects (docs/physics/receiver-hardware.md).
+ * @brief Receiver hardware effects (docs/explanation/simulation/physics/receiver-hardware.md).
  *
  * Each check is one ctest (receiver_hw.<check>). The effects are created through their
  * registered schemas and factories, described, prepared and applied to small GPU blocks; FP64

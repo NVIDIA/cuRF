@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// FP64 host reference of the sea-clutter sigma0 model (docs/physics/sea-clutter.md):
+// FP64 host reference of the sea-clutter sigma0 model
+// (docs/explanation/simulation/physics/sea-clutter.md):
 //   - the physics engine: the KHCC 2003 short-wave spectrum (Kudryavtsev, Hauser, Caudal and
 //     Chapron 2003, JGR 108(C3) 8054) as the root of its energy balance, eq. (13), with the
 //     breaking source of short waves of Kudryavtsev et al. (2005, eq. 5) beside the parasitic

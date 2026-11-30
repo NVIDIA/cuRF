@@ -1,8 +1,13 @@
+<!--
+SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # SAR workflow regression compositions
 
-These retained C++20 regression consumers use the installed cuRF API without Holoscan, MatX or parent-repository headers. The application owns history, output storage, grid choices and completion. They preserve the six-workflow numerical checks alongside the C11/C++20 CPHD regression consumers. The two public CPHD examples cover [standalone image formation and midpoint autofocus](../../../../examples/synthetic-aperture-radar/image_formation/README.md).
+These retained C++20 regression consumers use the installed cuRF API without Holoscan, MatX or parent-repository headers. The application owns history, output storage, grid choices and completion. They preserve the six-workflow numerical checks alongside the C11/C++20 CPHD regression consumers. The two public CPHD examples cover [standalone image formation and midpoint autofocus](../../../../examples/core/sar/README.md).
 
-Enable `CURF_BUILD_PROCESSING_TESTS` in the standalone project, or build the copied `tests/consumers` directory against an installed SDK. Each workflow accepts a midpoint backend name. The default is `block_taylor_fast`. For the autofocus regression, this selects the final formation backend. Unsupported selectors return an error.
+Enable `CURF_BUILD_CORE_TESTS` in the standalone project, or build the copied `tests/processing/consumers` directory against an installed SDK. Each workflow accepts a midpoint backend name. The default is `block_taylor_fast`. For the autofocus regression, this selects the final formation backend. Unsupported selectors return an error.
 
 Pass `explicit_tx_rx` to spotlight, independent images, video, tiled strip or continuous strip to use direct Tx/Rx. The first four also exercise `block_taylor_two_leg_fp64` on fixed grids. Continuous strip uses direct Tx/Rx for scrolling.
 

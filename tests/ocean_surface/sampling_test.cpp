@@ -3,7 +3,7 @@
 /**
  * @file
  * @brief Dispatch of the checks of the device-only sampling contract of the
- * curf.ocean_surface.sea model (docs/plugins/ocean_surface.md), created by the
+ * curf.ocean_surface.sea model (docs/reference/simulation/plugins/ocean_surface.md), created by the
  * registered factory of the built plug-in.
  *
  * Arguments: the check name and the absolute path of the plug-in; ctest registers each check as

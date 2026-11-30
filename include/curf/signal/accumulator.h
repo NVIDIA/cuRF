@@ -120,8 +120,8 @@ curf_backprojection_accumulator_defer_close(curf_backprojection_accumulator** ow
  * calls/close/replacement/scroll are refused. Serialize all launches/clones sharing its image.
  * Retire every graph/executable/clone, then wait for CAPTURE_REFERENCES to clear before close.
  * CUDA release callbacks are asynchronous even after graph destruction. PGA and geometry
- * transitions stay outside capture; installed share/curf/docs/processing/sar.md describes the
- * matrix.
+ * transitions stay outside capture; installed share/curf/docs/reference/core/sar.md describes
+ * the matrix.
  * @param[in,out] owner Live accumulator handle; host calls on it must be serialized.
  * @param[in] profiles Borrowed complex [P,K] range profiles in sample precision.
  * @param[in] tx_or_center Borrowed real [P,3] transmit or midpoint positions in metres.

@@ -3,7 +3,7 @@
 /**
  * @file
  * @brief Dispatch of the GPU checks of curf.sea_clutter.ocean
- * (docs/physics/sea-clutter.md).
+ * (docs/explanation/simulation/physics/sea-clutter.md).
  *
  * Expected values come from closed-form theory, the FP64 references (sigma0_reference.hpp,
  * mechanism_reference.hpp) and published values; never from C++ output. Arguments: the check

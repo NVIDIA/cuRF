@@ -45,35 +45,11 @@ MatX 1.1.0 asks for CCCL 3.3.0 by default; its supported RAPIDS override
 disconnected, so the build uses only the checked sources. A few example study scripts use CuPy,
 which the image does not include; install it in a private environment to run them.
 
-## Build the image
+## Build, launch, and verify
 
-Fetching the pinned sources and the Ubuntu snapshot needs network access.
+Use [Build in the development container](../docs/how-to/install/use-the-container.md) for the commands. Building needs network access to the pinned sources and Ubuntu snapshot.
 
-```bash
-docker build --platform linux/amd64 \
-  --file container/Dockerfile \
-  --tag curf-dev:latest \
-  --build-arg BUILD_JOBS=4 \
-  --build-arg 'CUDA_ARCHITECTURES=80;86;87;89;90;100;120' \
-  --iidfile build/image.id \
-  container
-```
-
-The architectures are build inputs for the dependencies; they do not prove that each GPU was
-tested. Do not use `native`: an image build does not need a GPU.
-
-## Create a container
-
-```bash
-GPU=0
-bash container/launch.sh \
-  --checkout "$PWD" \
-  --name curf-dev \
-  --image "$(cat build/image.id)" \
-  --gpu "$GPU"
-```
-
-The helper refuses an existing name and a second container for the same checkout; it never
+`launch.sh` refuses an existing name and a second container for the same checkout; it never
 removes, stops or replaces a container. It labels the container `curf.workload=dev` and
 `curf.checkout=<checkout>`, and mounts the checkout read/write at `/workspace/curf`, plus
 read-only at its host path so Git can follow absolute worktree paths. The container gets private
@@ -85,15 +61,7 @@ IPC, a bridge network, 1 GiB shared memory, 32 CPUs and 64 GiB memory.
 `HOST_UID` and `HOST_GID` map the container's `dev` account at startup. The entrypoint changes
 ownership only in `/home/dev`, never on the source mount, then runs the command as `dev`.
 
-## Verify the image
-
-```bash
-docker exec --user dev --workdir /workspace/curf \
-  --env CUDA_DEVICE_ORDER=PCI_BUS_ID --env CUDA_VISIBLE_DEVICES="$GPU" \
-  curf-dev bash /opt/curf/image/verify.sh /workspace/curf/build/image-check
-```
-
-The script logs tool versions, records installed packages, and builds and runs the smoke targets
+`verify.sh` logs tool versions, records installed packages, and builds and runs the smoke targets
 for the visible GPU's compute capability: yaml-cpp, OpenSSL and spdlog on the host, and on the GPU
 one visible device, a CUDA kernel, MatX, CCCL, cuFFT, cuBLAS, the OptiX headers, and OptiX driver
 initialization and device-context creation. OptiX 9.0 requires an R570 or newer driver

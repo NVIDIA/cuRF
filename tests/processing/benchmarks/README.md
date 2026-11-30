@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # cuRF diagnostic benchmarks
 
 Enable `CURF_BUILD_BENCHMARKS=ON` in the configured standalone build. Benchmarks have no timing pass/fail thresholds and do not
@@ -5,7 +10,7 @@ run in the ordinary test suite. `curf_sar_benchmark` measures formation/compress
 
 ## ECEF/ENU transforms
 
-Run from `curf/`:
+Run from the repository root:
 
 ```bash
 cmake --build build --parallel 2 --target curf_transform_benchmark
@@ -13,7 +18,7 @@ mkdir -p build/benchmark-results
 build/curf_transform_benchmark component build/benchmark-results/component.csv
 # Rebuild the numerical implementation under comparison, without changing the public contract.
 build/curf_transform_benchmark point build/benchmark-results/point.csv
-python3 tests/benchmarks/compare_transforms.py \
+python3 tests/processing/benchmarks/compare_transforms.py \
   build/benchmark-results/component.csv build/benchmark-results/point.csv
 ```
 
@@ -54,7 +59,7 @@ values and status before timing; host reference checks are not independent numer
 ## Compression resources: unmodified MatX versus cuRF
 
 Build `curf_compression_resources` with the same benchmark option. It uses the unchanged pinned
-MatX dependency, not the experimental workspace patch. From `curf/`:
+MatX dependency, not the experimental workspace patch. From the repository root:
 
 ```bash
 cmake --build build --parallel 2 --target curf_compression_resources
@@ -106,7 +111,7 @@ For the example's named stages, export the report and summarize actual kernel du
 nsys export --type sqlite --force-overwrite=true \
   -o build/benchmark-results/image-formation.sqlite \
   build/benchmark-results/image-formation.nsys-rep
-python3 tests/benchmarks/workflow_profile.py \
+python3 tests/processing/benchmarks/workflow_profile.py \
   build/benchmark-results/image-formation.sqlite \
   > build/benchmark-results/image-formation-stages.csv
 ```
@@ -327,7 +332,7 @@ before warmed measurements. It does not alter library defaults or CUDA's applica
 pool. Compare warmed values; this control intentionally prepares before the first reported call.
 Retained device memory is the cost of avoiding regrowth, and may be substantial for prime FFTs.
 
-## F1 spectral and conditioning resources
+## Spectral and conditioning resources
 
 `curf_fmcw_resources` measures float 64x1024 and 128x2048, then double 64x1024,
 using separate range, Doppler, real-half, clutter, notch, elementwise power and
@@ -371,7 +376,7 @@ The retention option changes the default pool release threshold only in the
 benchmark process and restores it at successful exit. It diagnoses eager MatX
 allocation costs; the SDK does not change the application's default pool policy.
 Use alternating runs of a known baseline and candidate for native comparisons.
-See the [F1 record](../../../docs/processing/f1-qualification.md) for the measured
+See the [spectral qualification](../../../docs/validation/processing/spectral-and-conditioning-qualification.md) for the measured
 local profile and limits. No fixed timing threshold determines acceptance.
 
 ## Conventional pulse compression
@@ -414,7 +419,7 @@ Build and run `curf_mimo_resources` with `CURF_BUILD_BENCHMARKS=ON`.
   sparse TDM gathering. The sparse fixture checks the corrected complex tone.
 - `geometry` measures host-only virtual channel counting by assembly policy.
 
-The [F2 record](../../../docs/processing/f2-qualification.md) documents the
+The [scheduled TDM qualification](../../../docs/validation/processing/scheduled-tdm-qualification.md) documents the
 fixture sizes, staging trace and timing methodology.
 
 ## Historical SAR benchmark results

@@ -20,5 +20,5 @@ apply no acceptance threshold; the calling test decides pass or fail. It builds 
 
 ## Documentation
 
-- [Validation](../../../docs/validation.md): what was validated, against what and by which test.
-- [Conventions](../../../docs/conventions.md)
+- [Validation](../../../docs/explanation/simulation/validation.md): what was validated, against what and by which test.
+- [Conventions](../../../docs/reference/simulation/conventions.md)

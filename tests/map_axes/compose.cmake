@@ -11,7 +11,7 @@ set(plugins)
 foreach(plugin IN LISTS plugin_files)
   list(APPEND plugins --plugin "${plugin}")
 endforeach()
-set(config "examples/fmcw-radar/plugin-point-target/pipeline-rdm.yaml")
+set(config "examples/simulation/scenarios/fmcw/point-target/pipeline-rdm.yaml")
 
 # Run --validate with optional --set overrides; return exit code and stderr.
 function(validate code_variable stderr_variable)

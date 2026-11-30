@@ -236,8 +236,8 @@ CURF_API curf_status curf_backproject_points_requirements(const DLTensor* sample
  * @param[out] error Optional disjoint submission diagnostics, cleared on success.
  * @pre Output is disjoint from inputs; payload storage survives queued GPU completion.
  * @return Host validation/submission status; observe asynchronous CUDA completion separately.
- * @note The installed share/curf/docs/processing/sar.md describes capture support and lifetime
- * restrictions.
+ * @note The installed share/curf/docs/reference/core/sar.md describes capture support and
+ * lifetime restrictions.
  */
 CURF_API curf_status curf_sar_range_compress(const DLTensor* phase_history,
                                              const DLTensor* window_coefficients,
@@ -294,7 +294,8 @@ CURF_API curf_status curf_sar_range_compress(const DLTensor* phase_history,
  * @param[in] stream CUDA stream receiving work; no completion wait is performed.
  * @param[out] error Optional disjoint submission diagnostics, cleared on success.
  * @return Host validation/submission status; CUDA completion and image validity are separate.
- * @note See installed share/curf/docs/processing/sar.md for capture and replay restrictions.
+ * @note See installed share/curf/docs/reference/core/sar.md for capture and replay
+ * restrictions.
  */
 CURF_API curf_status curf_backproject(const DLTensor* profiles,
                                       const DLTensor* positions,

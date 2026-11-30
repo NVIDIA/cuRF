@@ -7,7 +7,7 @@
  * A region's reflectivity (a terrain preset, a constant gamma, or a user table) is
  * built on the host at prepare into a trivially copyable ReflectivityTable. The patch
  * kernels evaluate it with sigma0(), which is the same code on host and device.
- * Definitions: docs/physics/land-clutter.md.
+ * Definitions: docs/explanation/simulation/physics/land-clutter.md.
  *
  * Not modeled: a quasi-specular or near-nadir term. Presets (above their low-angle
  * floor) and constant-gamma regions use gamma sin(psi) up to 90

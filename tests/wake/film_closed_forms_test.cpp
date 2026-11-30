@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// wake.film checks against closed forms (docs/physics/wake.md):
+// wake.film checks against closed forms (docs/explanation/simulation/physics/wake.md):
 // - width_law: the dark-wake FWHM against the frozen width law and RM02's 2.5 B (x/L)^(1/5);
 // - point_source, slender: the 1 % peak-relative bound against the moving point source (K0) and the
 // slender form,

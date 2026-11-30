@@ -30,7 +30,7 @@ The reference uses the power formula for alpha, and the stage uses expm1(-log(Pf
 The test allows one f32 ulp in the stored ratio and reports the closest f64 ratio to the
 threshold to show how far every decision is from it.
 
-Runs write beneath the simulate-data example's data/output/physics and are deleted when
+Runs write beneath the pulse-Doppler point-target example's data/output/physics and are deleted when
 every test passes.
 """
 

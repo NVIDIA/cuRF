@@ -4,7 +4,7 @@
  * @file
  * @brief curf.simulation.platform.seakeeping: heave, roll and pitch of a hull driven by the
  * bound sea's linear waves, added to a bound base motion
- * (docs/physics/ship-motion-and-ship-sea.md).
+ * (docs/explanation/simulation/physics/ship-motion-and-ship-sea.md).
  *
  * prepare evaluates the sea under the hull on the GPU over the run plus a spin-up, copies
  * the result to the host once, integrates the wave-follower modes in FP64 (or takes the RAO
@@ -64,7 +64,7 @@ namespace curf::scene::detail {
     // and list its waves (IWaveComponents); the timeline must be bounded.
     Status bind(const ModelBindings&) noexcept override;
     // Builds the response table over the timeline's windows
-    // (docs/physics/ship-motion-and-ship-sea.md).
+    // (docs/explanation/simulation/physics/ship-motion-and-ship-sea.md).
     Status prepare(const RunContext&) noexcept override;
     std::uint64_t entity_id() const noexcept override { return id_; }
     // Host poses of the center of gravity; invalid_argument outside the prepared span.

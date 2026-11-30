@@ -13,8 +13,9 @@
 namespace curf::wake::kelvin {
   namespace {
     // Coefficients [c0, a, b, c] of the panel-count fit made by the wake study
-    // (examples/maritime/wake-sar/study/kelvin_spectral.py, item rule2) on the Wigley hull and
-    // three study hulls whose meshes are not distributed; the study's refit is not this rule.
+    // (examples/simulation/scenarios/maritime/wake-sar/study/kelvin_spectral.py, item rule2) on the
+    // Wigley hull and three study hulls whose meshes are not distributed; the study's refit is not
+    // this rule.
     constexpr double kPanelsX[4] = {0.735051599039903,
                                     1.3577548563786623,
                                     -0.3509416274192164,

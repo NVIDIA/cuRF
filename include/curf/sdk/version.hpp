@@ -9,7 +9,7 @@
 #include <curf/sdk/build_config.hpp>
 
 #if defined(_WIN32)
-#if defined(CURF_CORE_BUILD)
+#if defined(CURF_COMMON_BUILD)
 #define CURF_CORE_EXPORT __declspec(dllexport)
 #else
 #define CURF_CORE_EXPORT __declspec(dllimport)

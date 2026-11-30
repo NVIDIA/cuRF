@@ -17,7 +17,7 @@ Modes:
   reverses windows, a block past the CPI's end and a run that stops before the CPI ends;
   a CPI that does not fit the device budget fails at planning, naming its length and bytes.
 
-Runs write beneath the simulate-data example's data/output and are deleted on success.
+Runs write beneath the pulse-Doppler point-target example's data/output and are deleted on success.
 
 Usage: check_cpi.py SDK_PREFIX REPOSITORY_ROOT MODE
 """
@@ -40,7 +40,7 @@ SAMPLES = 128
 SAMPLE_RATE_HZ = 1.0e8
 BARKER13 = np.array([1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1], dtype=complex)
 COMPRESSION_SCALE = 0.8739
-EXAMPLE_OUTPUT = "examples/pulse-doppler-radar/simulate-data/data/output"
+EXAMPLE_OUTPUT = "examples/simulation/scenarios/pulse-doppler/point-target/data/output"
 DETECTION_ROLES = ("rdmap", "power", "noise_estimate", "rdmap_detects")
 
 # Swerling-0 point targets on +x. Each round-trip delay stays inside one sample interval

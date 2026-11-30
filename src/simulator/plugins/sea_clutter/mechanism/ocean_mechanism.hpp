@@ -37,11 +37,11 @@ namespace curf::sea_clutter {
   inline constexpr std::int64_t kDefaultTimeStepCap_ns = 50000000;
   inline constexpr std::int64_t kDerivedTimeStep = -1;  // OceanSettings::time_step_ns: derive it
 
-  // The a-priori bound on the knot step (docs/physics/sea-clutter.md): the 4-knot Lagrange
-  // cubic errs by at most (3/128) dt^4 max|x''''|. For a sea band-limited at cut_k (deep water,
-  // omega_c^2 = g cut_k) the LOS position's fourth time derivative has the deviation sigma_4 <=
-  // g^2 cut_k sigma_s, sigma_s^2 the resolved slope variance; times 4 for the harmonics to
-  // 2 omega_c that sampling at fixed points and the second order add, and 6 sigma for the
+  // The a-priori bound on the knot step (docs/explanation/simulation/physics/sea-clutter.md): the
+  // 4-knot Lagrange cubic errs by at most (3/128) dt^4 max|x''''|. For a sea band-limited at cut_k
+  // (deep water, omega_c^2 = g cut_k) the LOS position's fourth time derivative has the deviation
+  // sigma_4 <= g^2 cut_k sigma_s, sigma_s^2 the resolved slope variance; times 4 for the harmonics
+  // to 2 omega_c that sampling at fixed points and the second order add, and 6 sigma for the
   // maximum. The LOS error (9/16) g^2 cut_k sigma_s dt^4 <= wavelength / 100 gives
   //   dt_bound = (4 wavelength / (225 g^2 cut_k sigma_s))^(1/4), s; infinite when sigma_s = 0.
   double sea_time_step_bound_s(double wavelength_m,

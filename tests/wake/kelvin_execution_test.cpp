@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// wake.kelvin checks of evaluation and configuration (docs/physics/wake.md): determinism,
-// graph capture with the Kelvin field on, one sea on the wake's own vessels, the schema, region
-// and diagnostics, and superposition with a real sea and ISeaCurrent.
+// wake.kelvin checks of evaluation and configuration (docs/explanation/simulation/physics/wake.md):
+// determinism, graph capture with the Kelvin field on, one sea on the wake's own vessels, the
+// schema, region and diagnostics, and superposition with a real sea and ISeaCurrent.
 
 #include <cuda_runtime.h>
 

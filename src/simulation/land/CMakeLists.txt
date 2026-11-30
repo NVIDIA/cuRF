@@ -13,7 +13,7 @@ add_library(curf_land_physics STATIC
   ${PROJECT_SOURCE_DIR}/src/simulation/land/src/internal_motion.cpp)
 add_library(cuRF::land_physics ALIAS curf_land_physics)
 target_include_directories(curf_land_physics PUBLIC "${PROJECT_SOURCE_DIR}/include")
-target_link_libraries(curf_land_physics PUBLIC cuRF::core CUDA::cudart)
+target_link_libraries(curf_land_physics PUBLIC cuRF::common CUDA::cudart)
 target_compile_options(curf_land_physics PRIVATE
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic>")
 set_target_properties(curf_land_physics PROPERTIES

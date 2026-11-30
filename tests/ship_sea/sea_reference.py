@@ -10,8 +10,8 @@ taken from implementation code or C++ output:
 - Fresnel reflection in the scalar convention Gamma_H -> -1 and Gamma_V -> +1 as |eps| -> oo;
 - the coherent roughness factors (Ament, Miller-Brown);
 - the polarization of a reflection sequence, anchored to the complex_scene sign convention
-  (docs/physics/complex-scene-scattering.md: PEC plate +, PEC dihedral - for E along the
-  fold and + across it, PEC trihedral -);
+  (docs/explanation/simulation/physics/complex-scene-scattering.md: PEC plate +, PEC dihedral -
+  for E along the fold and + across it, PEC trihedral -);
 - the retro-reflecting apertures of the calm-sea shapes (image theory, exact for flat faces);
 - closed solids on a rectilinear grid (boundary faces of filled cells: closed by construction);
 - the explicit-component Gaussian seas of the Monte Carlo and the anchoring check, and the exact
@@ -29,7 +29,9 @@ from scipy import integrate, special
 
 ROOT = Path(__file__).resolve().parents[2]
 COEFFICIENTS = (
-    ROOT / "examples/maritime/ship-sea-sar/study/reference/meissner_wentz_coefficients.json"
+    ROOT
+    / "examples/simulation/scenarios/maritime/ship-sea-sar/study/reference"
+    / "meissner_wentz_coefficients.json"
 )
 C0 = 299792458.0
 G = 9.80665

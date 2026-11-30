@@ -9,4 +9,4 @@ cmake_path(NORMAL_PATH _curf_repository_root)
 
 add_test(NAME source_rules.model_casts
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_model_casts.py
-    ${_curf_repository_root}/src/simulator/plugins ${_curf_repository_root}/src/simulation ${_curf_repository_root}/examples/plugins)
+    ${_curf_repository_root}/src/simulator/plugins ${_curf_repository_root}/src/simulation ${_curf_repository_root}/examples/simulation/plugins)

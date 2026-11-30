@@ -128,7 +128,7 @@ CURF_API curf_status curf_normalize_window_requirements(const DLTensor* coeffici
  * @brief Conjugate complex float/double samples without changing shape or scale.
  * Arbitrary-rank separated-positive-stride views and exact primary alias are supported.
  * F1 conjugate/dechirp/gains/power/clutter layouts follow the sufficient stride rule
- * documented by curf_windowed_spectrum and docs/processing/tensors.md. This is
+ * documented by curf_windowed_spectrum and docs/reference/core/tensors.md. This is
  * narrower than general injectivity; metadata-only requirements preflight input views.
  * Partial overlap is rejected. Host success reports submission, not completion.
  */

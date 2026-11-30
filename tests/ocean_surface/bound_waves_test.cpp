@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Host checks of the second-order kernels and oracles (docs/physics/ocean-surface.md,
-// "Second-order bound waves"): the deep-water kernels of second_order/bound_kernels.hpp against
-// two transcriptions and their limits, the FP64 oracle bound_elevation_exact and
-// choppy_mean_drop_m of bound_exact.hpp, and the test's Eulerian oracle on one wave
-// against Stokes. The low-rank correction is checked in the low_rank_*_test.cpp files.
-// The first argument names the check; ctest registers each as ocean_surface.bound_waves.<check>.
+// Host checks of the second-order kernels and oracles
+// (docs/explanation/simulation/physics/ocean-surface.md, "Second-order bound waves"): the
+// deep-water kernels of second_order/bound_kernels.hpp against two transcriptions and their limits,
+// the FP64 oracle bound_elevation_exact and choppy_mean_drop_m of bound_exact.hpp, and the test's
+// Eulerian oracle on one wave against Stokes. The low-rank correction is checked in the
+// low_rank_*_test.cpp files. The first argument names the check; ctest registers each as
+// ocean_surface.bound_waves.<check>.
 
 #include <array>
 #include <cmath>

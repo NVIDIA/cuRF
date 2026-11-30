@@ -7,13 +7,12 @@
  * re-armed and rebuilt, the per-platform and per-side update calls, the knot coverage of both
  * platforms and the refusals.
  *
- * The examples are examples/pulse-doppler-radar/bistatic/{static-receiver, moving-receiver,
- * moving-direct-path, forward-scatter}.yaml and forward-scatter-off, which bistatic.py derives
- * from forward-scatter.yaml by dropping its forward_scatter keys (derived here the same way).
- * The Simulator moves each example's linear motion on
- * knots: the static transmitter (and a static receiver) on two equal knots 1 s apart with zero
- * velocity, a moving receiver and every target on one knot per pulse time k * (1 / PRF) at
- * p + t v with the velocity given.
+ * The examples are examples/simulation/scenarios/pulse-doppler/bistatic/{static-receiver,
+ * moving-receiver, moving-direct-path, forward-scatter}.yaml and forward-scatter-off, which
+ * bistatic.py derives from forward-scatter.yaml by dropping its forward_scatter keys (derived here
+ * the same way). The Simulator moves each example's linear motion on knots: the static transmitter
+ * (and a static receiver) on two equal knots 1 s apart with zero velocity, a moving receiver and
+ * every target on one knot per pulse time k * (1 / PRF) at p + t v with the velocity given.
  *
  * Each check is one CTest (simulator.bistatic.<check>), selected by its name on the command line:
  * - bistatic.example: each of the five examples expanded and reduced to its simulation stages
@@ -106,7 +105,7 @@ namespace {
   using Vec3 = std::array<double, 3>;
   using Quat = std::array<double, 4>;
 
-  constexpr const char* kDirectory = "examples/pulse-doppler-radar/bistatic/";
+  constexpr const char* kDirectory = "examples/simulation/scenarios/pulse-doppler/bistatic/";
   constexpr double kPrf = 10000.0;
   constexpr std::int64_t kPulses = 64;
 

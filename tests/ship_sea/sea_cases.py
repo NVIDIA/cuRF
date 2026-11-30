@@ -17,7 +17,7 @@ configs, the readers of the written carriers, the image-theory classes of the ca
 extent rule, the ray counting of the apertures and the finite-range PO leak. test_clutter.py,
 test_surfaces.py, test_terrain.py and test_wake_one_sea.py build on them.
 
-Runs and generated configs land under examples/maritime/ship-sea-sar/data/output/ (physics/ and
+Runs and generated configs land under the ship–sea SAR example's data/output/ (physics/ and
 sea/).
 """
 
@@ -41,11 +41,11 @@ import test_scene_sbr as sbr_tests  # noqa: E402
 import test_seakeeping as seakeeping_tests  # noqa: E402
 
 ROOT = curf_pipeline.ROOT
-OUTPUT = Path("examples/maritime/ship-sea-sar/data/output")
+OUTPUT = Path("examples/simulation/scenarios/maritime/ship-sea-sar/data/output")
 CONFIG_DIRECTORY = OUTPUT / "sea" / "configs"
 MESH_DIRECTORY = OUTPUT / "sea" / "meshes"
 SUMMARY_DIRECTORY = OUTPUT / "sea" / "summaries"
-STUDY = ROOT / "examples/maritime/ship-sea-sar/study"
+STUDY = ROOT / "examples/simulation/scenarios/maritime/ship-sea-sar/study"
 
 SCENE_SBR = "curf.complex_scene.scene_sbr"
 COMPONENTS = "curf.ocean_surface.components"

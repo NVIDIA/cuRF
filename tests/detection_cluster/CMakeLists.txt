@@ -21,7 +21,7 @@ set_target_properties(curf_detection_cluster_blocks_test PROPERTIES
 install(TARGETS curf_detection_cluster_blocks_test
   RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/curf/test-bin")
 set(_cluster_plugins "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/curf/plugins")
-set(_cluster_example "${_curf_repository_root}/examples/plugins/custom-cfar")
+set(_cluster_example "${_curf_repository_root}/examples/simulation/plugins/custom-cfar")
 add_test(NAME detection_cluster.multi_block
   COMMAND "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/curf/test-bin/cluster_blocks"
     "${_cluster_example}/config/baseline.yaml"

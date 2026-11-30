@@ -45,7 +45,9 @@ namespace curf {
                                               BsaBasis& out) noexcept;
   /**
    * Circular pattern vector. Pattern vectors are reciprocal antenna vectors:
-   * for exp(+j*omega*t), right = (H + jV)/sqrt(2) and left = (H - jV)/sqrt(2).
+   * for exp(+j*omega*t), right = (H + jV)/sqrt(2) and left = (H - jV)/sqrt(2) on the BSA
+   * basis (look toward the sensor): the IEEE Std 145 senses of the transmitted wave. On an
+   * antenna's pattern basis (outgoing direction) the same states are (H - jV) and (H + jV).
    * Receive projection uses the transpose.
    */
   CURF_CONTRACTS_EXPORT JonesVector circular_jones(CircularSense sense) noexcept;

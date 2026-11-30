@@ -1,0 +1,71 @@
+{
+ "description": "Transom check T1 reference: Michell's wave resistance (thin ship, rho 1025 kg/m3, g 9.80665 m/s2) of the parabolic Wigley truncated at a transom, from closed-form x and z integrals; lambda by quadrature (lambda = cosh u, u uniform on [0, arccosh 4000], 200001 trapezoid nodes). R_step: the exact boundary term (instant closure at the transom). R_closure: the virtual closure Y_T(z) (1 + cos(pi xi/l))/2 behind the transom, l = (pi/2) U^2/g. Checker numerics, not cuRF output.",
+ "source": "checker script examples/simulation/scenarios/maritime/wake-sar/study/checks/transom_michell.py; its parent hull reproduces the Wigley transcription check (Cw 1.0639e-3 at Fn 0.25, 2.1417e-3 at 0.30); the derivative form with the step delta and the integration-by-parts Y form agree to 2e-16; the closure's closed form agrees with 4000-node Gauss quadrature to 2.4e-12",
+ "hull": "parabolic Wigley L 100 m, B 10 m, T 6.25 m, truncated at x_T = -25 m (transom); hull x in [-25, 50] m",
+ "Y_T": "0.75 (B/2)(1 - (z/T)^2), T_T = 6.25 m, B_T = 7.5 m, A_T = 31.25 m2",
+ "S_sides_m2": 1147.120484817463,
+ "L_wl_m": 75.0,
+ "error": "quadrature: lambda truncation at 4000 (tail below 1e-7 relative); otherwise closed form",
+ "cases": [
+  {
+   "Fn_wl": 0.2,
+   "U_mps": 5.424016039799293,
+   "Fn_T": 0.6928203230275509,
+   "closure_length_m": 4.712388980384691,
+   "R_closure_N": 233540.6801407494,
+   "R_without_step_term_N": 8461.949358793829,
+   "R_step_N": 374049.6407388245,
+   "Cw_step": 0.02162640872639783
+  },
+  {
+   "Fn_wl": 0.25,
+   "U_mps": 6.780020049749115,
+   "Fn_T": 0.8660254037844386,
+   "closure_length_m": 7.363107781851078,
+   "R_closure_N": 319334.872846144,
+   "R_without_step_term_N": 17828.222342850324,
+   "R_step_N": 517445.9166374568,
+   "Cw_step": 0.019146972026328833
+  },
+  {
+   "Fn_wl": 0.3,
+   "U_mps": 8.136024059698938,
+   "Fn_T": 1.0392304845413263,
+   "closure_length_m": 10.602875205865551,
+   "R_closure_N": 293414.36347617785,
+   "R_without_step_term_N": 51874.0558393008,
+   "R_step_N": 602557.0833927746,
+   "Cw_step": 0.015483560762682792
+  },
+  {
+   "Fn_wl": 0.35,
+   "U_mps": 9.492028069648761,
+   "Fn_T": 1.212435565298214,
+   "closure_length_m": 14.431691252428111,
+   "R_closure_N": 315691.86943705304,
+   "R_without_step_term_N": 46732.72261194682,
+   "R_step_N": 573912.4652324404,
+   "Cw_step": 0.01083489544811307
+  },
+  {
+   "Fn_wl": 0.4,
+   "U_mps": 10.848032079598585,
+   "Fn_T": 1.3856406460551018,
+   "closure_length_m": 18.849555921538762,
+   "R_closure_N": 220406.8558829499,
+   "R_without_step_term_N": 125199.67222490911,
+   "R_step_N": 615161.5519232624,
+   "Cw_step": 0.008891690905236588
+  },
+  {
+   "Fn_wl": 0.5,
+   "U_mps": 13.56004009949823,
+   "Fn_T": 1.7320508075688772,
+   "closure_length_m": 29.452431127404314,
+   "R_closure_N": 537199.7036263497,
+   "R_without_step_term_N": 338667.0183758801,
+   "R_step_N": 1172459.162165849,
+   "Cw_step": 0.010846081715111467
+  }
+ ]
+}

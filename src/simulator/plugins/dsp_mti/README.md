@@ -19,6 +19,6 @@ plug-in name `curf.dsp_mti`).
 
 ## Documentation
 
-- [Plug-in page](../../../../docs/plugins/dsp_mti.md)
-- [Waveforms and processing](../../../../docs/physics/waveforms-and-processing.md)
-- [Contracts](../../../../docs/contracts.md)
+- [Plug-in page](../../../../docs/reference/simulation/plugins/dsp_mti.md)
+- [Waveforms and processing](../../../../docs/explanation/simulation/physics/waveforms-and-processing.md)
+- [Contracts](../../../../docs/reference/simulation/contracts.md)

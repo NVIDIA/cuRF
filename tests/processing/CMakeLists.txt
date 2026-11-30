@@ -5,7 +5,7 @@
 if(CURF_BUILD_BENCHMARKS)
     add_subdirectory(benchmarks)
 endif()
-if(NOT CURF_BUILD_PROCESSING_TESTS)
+if(NOT CURF_BUILD_CORE_TESTS)
     return()
 endif()
 
@@ -360,7 +360,7 @@ add_test(NAME curf.matx_interop COMMAND curf_matx_interop_tests)
 
 # Compose native lease-backed views with the checked argument boundary.
 add_executable(curf_native_interop_tests test_native_interop.cu)
-target_link_libraries(curf_native_interop_tests PRIVATE cuRF::core cuRF::matx)
+target_link_libraries(curf_native_interop_tests PRIVATE cuRF::common cuRF::matx)
 set_target_properties(curf_native_interop_tests PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
 add_test(NAME curf.native_interop COMMAND curf_native_interop_tests)
 set_tests_properties(curf.native_interop PROPERTIES TIMEOUT 60)
@@ -429,7 +429,7 @@ endforeach()
 # The processing libraries load without an NVIDIA driver: libcuda.so.1 is not among their required
 # libraries (readelf -d), so the host tests that load them run on a machine with no GPU.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_READELF)
-  set(_driverless_libraries "$<TARGET_FILE:curf_processing>" "$<TARGET_FILE:curf_sar>")
+  set(_driverless_libraries "$<TARGET_FILE:curf_core>" "$<TARGET_FILE:curf_sar>")
   if(CURF_BUILD_CPHD)
     list(APPEND _driverless_libraries "$<TARGET_FILE:curf_cphd>")
   endif()
@@ -565,7 +565,7 @@ target_include_directories(curf_eigensystem_recovery PRIVATE "${cuRF_SOURCE_DIR}
 target_compile_features(curf_eigensystem_recovery PRIVATE cxx_std_20)
 target_compile_options(curf_eigensystem_recovery PRIVATE -Wall -Wextra -Werror -pedantic-errors)
 target_link_libraries(curf_eigensystem_recovery PRIVATE
-    cuRF::processing CUDA::cudart CUDA::cusolver ${CMAKE_DL_LIBS})
+    cuRF::core CUDA::cudart CUDA::cusolver ${CMAKE_DL_LIBS})
 add_test(NAME curf.eigensystem_recovery COMMAND curf_eigensystem_recovery)
 set_tests_properties(curf.eigensystem_recovery PROPERTIES
     LABELS "processing;gpu" RESOURCE_LOCK curf_gpu TIMEOUT 180)
@@ -593,7 +593,7 @@ add_executable(curf_mimo_preflight test_mimo_preflight.cpp)
 target_include_directories(curf_mimo_preflight PRIVATE "${cuRF_SOURCE_DIR}")
 target_compile_features(curf_mimo_preflight PRIVATE cxx_std_20)
 target_compile_options(curf_mimo_preflight PRIVATE -Wall -Wextra -Werror -pedantic-errors)
-target_link_libraries(curf_mimo_preflight PRIVATE cuRF::processing CUDA::cudart ${CMAKE_DL_LIBS})
+target_link_libraries(curf_mimo_preflight PRIVATE cuRF::core CUDA::cudart ${CMAKE_DL_LIBS})
 add_test(NAME curf.mimo_preflight COMMAND curf_mimo_preflight)
 set_tests_properties(curf.mimo_preflight PROPERTIES LABELS "processing;gpu"
     RESOURCE_LOCK curf_gpu TIMEOUT 180)
@@ -662,7 +662,7 @@ add_executable(curf_detection_c test_detection_c.c)
 set_target_properties(curf_detection_c PROPERTIES
   C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_compile_options(curf_detection_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
-target_link_libraries(curf_detection_c PRIVATE cuRF::processing)
+target_link_libraries(curf_detection_c PRIVATE cuRF::core)
 add_test(NAME curf.detection_c COMMAND curf_detection_c --host)
 set_tests_properties(curf.detection_c PROPERTIES LABELS "processing;host")
 

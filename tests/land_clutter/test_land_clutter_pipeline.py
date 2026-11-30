@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Pipeline checks of curf.land_clutter.clutter through curf-run.
 
-Every config is derived from examples/pulse-doppler-radar/simulate-data/config/pd.yaml
+Every config is derived from examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml
 and written beneath that example's data/output/physics/: noise off, the processing
 stages removed, a static platform at (0, 0, 20 m), isotropic gains of 1000 and
 Barker-13 with 10 ns chips. CURF_SDK names the installed SDK (ctest sets it).
@@ -17,7 +17,7 @@ Barker-13 with 10 ns chips. CURF_SDK names the installed SDK (ctest sets it).
 - Composition refusals carry $.models.clutter.params... paths.
 - PD receive history: a large point batch summed by recurrence once per look-back
   source equals the direct sum of its two halves within the SAR large-batch bound.
-- FMCW with time-division transmit antennas (the fmcw-radar/ground-clutter scenario,
+- FMCW with time-division transmit antennas (the short-range FMCW land-clutter scenario,
   clutter only, static): every ramp equals that ramp of a single-antenna run whose
   transmit offset is the ramp's antenna, bitwise.
 """
@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/common/pi
 import curf_pipeline as pipeline  # noqa: E402
 
 ROOT = pipeline.ROOT
-BASE = ROOT / "examples/pulse-doppler-radar/simulate-data/config/pd.yaml"
+BASE = ROOT / "examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml"
 
 C = 299792458.0
 CARRIER_HZ = 10.0e9
@@ -719,7 +719,7 @@ def test_field_storage_is_planned():
 # FMCW with time-division transmit antennas
 # ---------------------------------------------------------------------------
 
-FMCW_CLUTTER = ROOT / "examples/fmcw-radar/ground-clutter/fmcw-ground-clutter.yaml"
+FMCW_CLUTTER = ROOT / "examples/simulation/scenarios/land-clutter/fmcw/fmcw-ground-clutter.yaml"
 # Two transmit antennas a few wavelengths apart at 77 GHz (lambda = 3.9 mm), and two
 # receive elements half a wavelength apart.
 TDM_TX_OFFSETS_M = [[0.01, -0.004, 0.0], [0.03, 0.0078, -0.01]]
@@ -834,12 +834,11 @@ def test_fmcw_ddm_triangle_capture_across_one_ramp_blocks():
     scenario = pipeline.load_yaml(FMCW_CLUTTER)
     scenario.pop("clutter")
     radar = scenario["radar"]
-    radar.update(pulses=4, first_window=9, prf_hz=20000)
+    radar.update(pulses=4, first_window=9, prf_hz=40000)  # pairs every 2 / prf_hz = 50 us
     radar["ramp"].update(
         sweep="triangle",
         slope_hz_per_s=3.0e12,
         author_sample_rate_hz=2.0e8,
-        sweep_interval_s=5.0e-5,
         ddm={"num_tx": 1, "doppler_offsets": [0.25]},
     )
     scenario["execution"] = {"pulses_per_block": 1}

@@ -7,9 +7,9 @@ ship_sea tests build their configs here: a canonical example config with its poi
 stage bound to an curf.complex_scene mechanism (points, po or sbr) over a mesh model; the
 procedural PEC plates, spheres, dihedrals and trihedrals with their poses and tile counts; the
 PO mesh cases; and readers of the carriers the writers record. Generated configs land under
-the complex-scene-cpp example's data/output/physics. The models are described in
-docs/physics/complex-scene-scattering.md and the parameters in
-docs/plugins/complex_scene.md.
+the complex-scene example's data/output/physics. The models are described in
+docs/explanation/simulation/physics/complex-scene-scattering.md and the parameters in
+docs/reference/simulation/plugins/complex_scene.md.
 """
 
 import copy
@@ -27,7 +27,7 @@ import yaml
 from radar_physics import SPEED_OF_LIGHT_MPS
 
 ROOT = curf_pipeline.ROOT
-VARIANT_DIRECTORY = "examples/synthetic-aperture-radar/complex-scene-cpp/data/output/physics"
+VARIANT_DIRECTORY = "examples/simulation/scenarios/sar/complex-scene/data/output/physics"
 
 SCATTER = "curf.simulation.stage.scatter"
 COMPLEX_MECHANISM = "curf.complex_scene."  # + points, po or sbr
@@ -212,7 +212,7 @@ def build_variant(config: dict, targets: list[dict]) -> dict:
 
 
 def write_config(config: dict, name: str, source: str) -> str:
-    """Write a generated config beneath complex-scene-cpp; return its repo path.
+    """Write a generated config beneath complex-scene; return its repo path.
 
     The file is regenerated on every run; each run directory keeps its own
     copy of the config it ran, so nothing of an earlier run is lost.

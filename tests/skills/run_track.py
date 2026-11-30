@@ -110,7 +110,9 @@ def main():
         assert steps["iq"]["iq_relative"] <= result["tolerances"]["iq_relative"], steps["iq"]
         assert steps["iq"]["plugin_peak_sqrt_w"] > 0, steps["iq"]
 
-    example = args.repository / "examples/pulse-doppler-radar/simulate-data/config/pd.yaml"
+    example = (
+        args.repository / "examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml"
+    )
     output = run(
         [
             python,

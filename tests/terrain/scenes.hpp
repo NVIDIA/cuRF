@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// curf.terrain.surface parameters as YAML (docs/plugins/terrain.md), and the frozen
-// test scenes.
+// curf.terrain.surface parameters as YAML (docs/reference/simulation/plugins/terrain.md), and the
+// frozen test scenes.
 
 #pragma once
 

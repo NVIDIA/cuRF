@@ -15,7 +15,7 @@ carriers the SAR writer records must be identical.
 Refusal checks run variants that must be rejected: curf-run exits
 non-zero with a recognizable message and writes no signal.
 
-Variant configs and runs land under the complex-scene-cpp example's
+Variant configs and runs land under the complex-scene example's
 data/output; baselines land under their own example's data/output.
 """
 

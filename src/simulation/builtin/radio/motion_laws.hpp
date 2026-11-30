@@ -7,7 +7,7 @@
  *        angular velocity of a pose table. Header-only and free of model state, so
  *        each law can be evaluated and checked on its own.
  *
- * The laws are described in docs/physics/ship-motion-and-ship-sea.md.
+ * The laws are described in docs/explanation/simulation/physics/ship-motion-and-ship-sea.md.
  */
 #pragma once
 

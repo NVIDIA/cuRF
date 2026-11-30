@@ -24,7 +24,7 @@ cmake_path(GET CMAKE_BINARY_DIR FILENAME _curf_build_name)
 add_test(NAME curf_run.schema_conformance
   COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/schema_conformance.py"
     "${CMAKE_INSTALL_PREFIX}" "${_curf_repository_root}"
-    "${_curf_repository_root}/examples/plugins/custom-cfar/data/output/ctest-${_curf_build_name}/install/lib/curf/plugins"
+    "${_curf_repository_root}/examples/simulation/plugins/custom-cfar/data/output/ctest-${_curf_build_name}/install/lib/curf/plugins"
     "${CMAKE_CURRENT_BINARY_DIR}/schema_conformance")
 set_tests_properties(curf_run.schema_conformance PROPERTIES
   FIXTURES_REQUIRED "physics_sdk;custom_cfar_plugin" TIMEOUT 300)
@@ -41,7 +41,7 @@ set_tests_properties(curf_run.interrupt PROPERTIES
 add_test(NAME curf_run.validate_custom_cfar
   COMMAND "${CMAKE_COMMAND}" "-DSDK=${CMAKE_INSTALL_PREFIX}" "-DROOT=${_curf_repository_root}"
     "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/validate_custom_cfar" "-DCASE=validate_custom_cfar"
-    "-DEXAMPLE_PLUGINS=${_curf_repository_root}/examples/plugins/custom-cfar/data/output/ctest-${_curf_build_name}/install/lib/curf/plugins"
+    "-DEXAMPLE_PLUGINS=${_curf_repository_root}/examples/simulation/plugins/custom-cfar/data/output/ctest-${_curf_build_name}/install/lib/curf/plugins"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/check.cmake")
 set_tests_properties(curf_run.validate_custom_cfar PROPERTIES
   FIXTURES_REQUIRED "physics_sdk;custom_cfar_plugin" TIMEOUT 120)

@@ -22,7 +22,7 @@ Variants (sea A: the consumer's sea; sea B: another sea):
 - seakeeping-on-wake (scene_sbr only): seakeeping's sea is wake(A): refused, "base sea".
 
 Groups (ctest wake.one_sea.<group>): setup (host only: the premise and every config),
-scene_sbr, sea_clutter. Configs and OBJ files land under examples/maritime/wake-sar/data/output/
+scene_sbr, sea_clutter. Configs and OBJ files land under the wake SAR example's data/output/
 wake_one_sea/, runs under .../data/output/physics/.
 """
 
@@ -44,7 +44,7 @@ import test_clutter as clutter_tests  # noqa: E402
 import test_seakeeping as seakeeping_tests  # noqa: E402
 
 ROOT = curf_pipeline.ROOT
-OUTPUT = Path("examples/maritime/wake-sar/data/output")
+OUTPUT = Path("examples/simulation/scenarios/maritime/wake-sar/data/output")
 CONFIG_DIRECTORY = OUTPUT / "wake_one_sea" / "configs"
 MESH_DIRECTORY = OUTPUT / "wake_one_sea" / "meshes"
 

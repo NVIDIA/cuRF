@@ -10,7 +10,7 @@ both include orders, and compares float/double GPU FFTs with a long-double DFT.
 It uses the same installed MatX 1.1.0 / CCCL 3.3.4 profile and active-header
 feature probe as the SDK: 64-bit indices and `MATX_DISABLE_CUB_CACHE` enabled.
 It fetches nothing. Provision dependencies with the
-[dependency recipe](../../../docs/getting-started.md#getting-the-dependencies) or
+[dependency recipe](../../../docs/how-to/install/build-and-install.md#requirements) or
 [locked development image](../../../container/README.md).
 
 ```sh
@@ -22,7 +22,7 @@ ctest --test-dir /tmp/curf-matx-probe --output-on-failure
 ```
 
 The main SDK builds the two include-order probes when
-`CURF_BUILD_PROCESSING_TESTS=ON`. Its `curf.dependency_contract` test
+`CURF_BUILD_CORE_TESTS=ON`. Its `curf.dependency_contract` test
 also rejects real packages with the required cache definition removed or
 32-bit indices enabled. Relocated installed tests repeat those negative checks
 for explicit `cuRF::matx` consumers. Ordinary C11/C++20 processing consumers
@@ -31,7 +31,7 @@ disable MatX/CCCL discovery and do not need their headers.
 The former `dependency_packages` fixture targeted CCCL 3.3.0 and an obsolete
 MatX source layout. Use the maintained dependency recipe instead. Source
 versions and archive hashes live in
-[dependencies.json](../../../cmake/processing/dependencies.json) and the image
+[dependencies.json](../../../cmake/core/dependencies.json) and the image
 [source lock](../../../container/sources.lock.tsv). A version match alone does
 not identify the installed source commit.
 
@@ -72,5 +72,5 @@ allocation behavior but never replays the invalidated graphs. The context probe 
 reuse; it does not execute a cached FFT in a second context. Primary-context numerical execution
 and the context-key inspection pass memcheck with zero leaks/errors and racecheck with zero hazards.
 This does not qualify secondary-context FFT teardown or revise its earlier outstanding report.
-See the [SAR replay qualification](../../../docs/processing/validation.md#sar-graph-replay-qualification)
+See the [SAR replay qualification](../../../docs/explanation/core/validation.md#sar-graph-replay-qualification)
 for cuRF's independently tested capture behavior.

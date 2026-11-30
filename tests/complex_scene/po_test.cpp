@@ -3,9 +3,9 @@
 
 // Single-bounce PO checks against closed-form physics (flat plate, plate sinc^2
 // pattern, sphere), the phase and amplitude convention of
-// docs/physics/complex-scene-scattering.md, the triangle amplitude against the PO
-// integral by quadrature, and the CUDA path against the host reference. The first argument names
-// the check; ctest registers each as complex_scene.po.<check>.
+// docs/explanation/simulation/physics/complex-scene-scattering.md, the triangle amplitude against
+// the PO integral by quadrature, and the CUDA path against the host reference. The first argument
+// names the check; ctest registers each as complex_scene.po.<check>.
 
 #include <cstdlib>
 #include <curf/core/constants.hpp>
@@ -931,11 +931,12 @@ namespace {
     return {point[0], c * point[1] - s * point[2], s * point[1] + c * point[2]};
   }
 
-  // H and V are radar axes, not face axes (docs/physics/complex-scene-scattering.md): the radar
-  // looks along -x from +x with the scene vertical z, so H = y. A small dielectric triangle
-  // whose normal is 50 deg off the line of sight, tilted up in the xz plane (psi = 0), is
-  // rolled about the line of sight by psi. Rolling the face is the same as rolling the scene
-  // vertical the other way, so both are checked. With a = -Gamma_h and b = Gamma_v of the face,
+  // H and V are radar axes, not face axes
+  // (docs/explanation/simulation/physics/complex-scene-scattering.md): the radar looks along -x
+  // from +x with the scene vertical z, so H = y. A small dielectric triangle whose normal is 50 deg
+  // off the line of sight, tilted up in the xz plane (psi = 0), is rolled about the line of sight
+  // by psi. Rolling the face is the same as rolling the scene vertical the other way, so both are
+  // checked. With a = -Gamma_h and b = Gamma_v of the face,
   //   S_HH / S_PEC = a cos^2 psi + b sin^2 psi,  S_VV / S_PEC = a sin^2 psi + b cos^2 psi:
   // HH and VV swap at 90 deg and are equal at 45 deg. PEC does not depend on psi.
   int polarization_basis_rotation() {

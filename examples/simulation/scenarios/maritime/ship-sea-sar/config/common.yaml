@@ -1,0 +1,114 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Settings shared by every review run. scripts/ss5.py holds the case matrix and builds each run's pipeline from
+# these settings: the collection is sea-clutter-sar's stepped-frequency spotlight
+# (scripts/sar_case.py there), the sea, clutter and calibration are sea-clutter-sar's, and every
+# ship is the container feeder (examples/simulation/assets/feeder), used in place and read-only.
+
+collection:
+  carrier_hz: 9.65e9          # X band
+  altitude_m: 4000.0
+  speed_mps: 150.0            # straight and level along +x at y = 0, looking +y
+  ground_resolution_m: 1.0    # -3 dB width with Hamming windows, both axes
+  window: hamming
+  hamming_broadening: 1.30
+  unambiguous_azimuth_m: 768.0  # standard collection: 1.5 x the 512 m clutter region
+  delay_margin_m: 40.0        # slant margin of the FD delay support (sea-clutter-sar)
+  delay_guard: 1.25
+  pulses_per_block: 16
+  wide:                       # a run whose G10 azimuth envelope (+30 m) exceeds 0.4 X_u
+    trigger_fraction: 0.4
+    envelope_margin_m: 30.0
+    xu_factor: 2.5            # X_u = 2.5 x the envelope half-width, rounded up to 256 m
+    xu_step_m: 256.0
+    image_margin_m: 30.0      # image azimuth = envelope +- 30 m
+
+grazing_deg: [30, 10]         # incidence 60 and 80 deg
+
+image:
+  pixel_m: 0.5
+  extent_m: 448.0             # standard image, 448 m x 448 m (region minus 2 x 32 m)
+  range_oversample: 8
+
+patches:                      # sea clutter (sea-clutter-sar's)
+  region_m: 512.0
+  spacing_m: 1.0
+  seed: 3
+  max_block_rows: 16
+
+sea:                          # curf.ocean_surface.sea (sea-clutter-sar's): one model per run
+  seed: 7
+  spacing_m: 0.5
+  region_m: 640.0
+  choppiness: 1.0
+  second_order: {enabled: true, rank: 8}
+  # Wave travel direction (deg, counterclockwise from +x) per heading: upwind = toward
+  # the radar (-y), crosswind = along the flight direction (+x). sea-clutter-sar's.
+  direction_deg: {upwind: 270.0, crosswind: 0.0}
+  presets:
+    ss3: {sea_state: 3, overrides: {}}
+    ss5: {sea_state: 5, overrides: {}}
+    swell: {sea_state: 3, overrides: {tp_s: 14.0, gamma: 7.0, spreading_s_max: 75.0, wind_speed_mps: 3.0}}
+
+ships:                        # particulars: study/ships.py FEEDER, in ss5_reference.json "particulars"
+  heading_rad: 3.141592653589793   # sailing -x, port toward the radar
+  speed_mps: 7.0              # Froude number 0.24 on the 86.03 m waterline
+  # Alongside: two feeders, waterline sides 10 m apart (also 10 m between the 13.2 m overall
+  # beams: the sides are vertical amidships), midships abreast.
+  alongside_gap_m: 10.0
+  meshes:                     # obj relative to the repository root; one hull, two mesh ids
+    feeder:
+      obj: examples/simulation/assets/feeder/feeder.obj
+      id: 1
+    feeder2:                  # the second feeder of the alongside scene, on the first one's starboard side
+      obj: examples/simulation/assets/feeder/feeder.obj
+      id: 2
+
+scene_sbr:
+  max_bounces: 3
+  max_tile_m: 1.0             # every scene; the feeder has 263,248 tiles at 1 m
+  shadowing: true
+  # With the sea bound, scene_sbr's own defaults apply: max_paths_per_row 2^23 with
+  # the per-row union of the two bracketing anchors, 2^21 launch nodes, refinement 2, one facet
+  # seed ray and the receiver's launches; the runs set neither. Without a sea max_paths_per_row
+  # is required: those runs use the same discovery, so the variants differ by the sea alone.
+  sea_default_paths_per_row: 8388608
+  nosea_discovery:
+    grid: {launch_nodes: 2097152, refinement_levels: 2}
+    facet_seeds: {rays: 1}
+    from_receiver: true
+  # max_paths_per_row without a sea: run_review.sh starts at this value and doubles it after a
+  # work_limit refusal (the smallest power of two the run accepts).
+  nosea_paths_per_row: 131072
+  diagnostics: true
+
+seakeeping:
+  method: wave_follower
+  step_s: 0.05
+  waterplane: {shape: rectangle, points: [64, 16]}
+  diagnostics: true
+
+pose:                         # the motion observable: four body targets per ship
+  record_s: 1800.0
+  record_rate_hz: 10.0
+  dense_rate_hz: 100.0
+  dense_margin_s: 1.0         # the aperture +- 1 s at 100 Hz
+  arm_m: 10.0
+  pulses_per_block: 256
+  # The pose run's timeline starts this long before the SAR epoch. The first pulse (900 s before
+  # mid-aperture) must come within the seakeeping table's lead of that start: the feeder's spin-up,
+  # 13.75 roll periods = 134.4 s. 950 s puts it about 51 s after the start.
+  epoch_lead_s: 950
+
+calibration:
+  offset_fraction: 0.3        # cal5: sea-clutter-sar's five unit-RCS points, 154 m from the SRP
+  rcs_m2: 1.0
+
+execution:
+  epoch_gps_ns: 1300000000000000000
+  device_budget_bytes: 88000000000   # H100 NVL, 95.8 GB; the 10-degree sea rows need > 60 GB at 16 rows
+  pinned_budget_bytes: 268435456
+  host_budget_bytes: 4294967296
+  rng: ['0xc5d8c32abc74eca3', '0xfbf577f43cf3541c']
+  provenance_hash: 9007199254740993

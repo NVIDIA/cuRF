@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// wake.kelvin checks of the time-dependent Kelvin field (docs/physics/wake.md): the
-// impulsive start, a turning ship, the six fields against the FP64 reference, the linear
-// superposition of two ships, current advection and frozen evaluation.
+// wake.kelvin checks of the time-dependent Kelvin field
+// (docs/explanation/simulation/physics/wake.md): the impulsive start, a turning ship, the six
+// fields against the FP64 reference, the linear superposition of two ships, current advection and
+// frozen evaluation.
 
 #include <algorithm>
 #include <array>

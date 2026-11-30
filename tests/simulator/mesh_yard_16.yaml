@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
-# The diffuse-yard example (examples/synthetic-aperture-radar/complex-scene-cpp,
+# The diffuse-yard example (examples/simulation/scenarios/sar/complex-scene,
 # config/diffuse-yard-fd-sbr.yaml) at test size, as a scenario: the same yard mesh with its
 # materials, the same SBR controls with diffuse scattering on, the same platform height, speed,
 # PRF, carrier, waveform, scene reference point and delay support, but 16 pulses (two blocks of
@@ -36,10 +36,10 @@ radar:
 meshes:
   yard:
     mesh:
-      obj: examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/diffuse-yard.obj
+      obj: examples/simulation/scenarios/sar/complex-scene/assets/diffuse-yard/diffuse-yard.obj
       id: 1
-      materials: examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/materials.json
-      material_map: examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/material_map.json
+      materials: examples/simulation/scenarios/sar/complex-scene/assets/diffuse-yard/materials.json
+      material_map: examples/simulation/scenarios/sar/complex-scene/assets/diffuse-yard/material_map.json
     position_m: [0.0, 2457.4561328669756, 0.0]
     scattering:
       method: sbr

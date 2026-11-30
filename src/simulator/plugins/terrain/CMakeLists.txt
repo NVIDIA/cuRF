@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Terrain plugin (docs/plugins/terrain.md): procedural rural terrain on raster layers,
+# Terrain plugin (docs/reference/simulation/plugins/terrain.md): procedural rural terrain on raster layers,
 # registered as the IEnvironmentModel curf.terrain.surface. It links only the public SDK
 # targets, cudart, cuFFT, the shared land physics and the complex-scene mesh occlusion.
 
@@ -28,7 +28,7 @@ list(APPEND _terrain_core_sources
 curf_add_plugin(curf_terrain_plugin VERSION "${CURF_SDK_VERSION}"
   PLUGIN_NAME curf.terrain
   SOURCES "${PROJECT_SOURCE_DIR}/src/simulator/plugins/terrain/plugin_entry.cpp"
-  LINK_LIBRARIES cuRF::core cuRF::contracts cuRF::runtime)
+  LINK_LIBRARIES cuRF::common cuRF::contracts cuRF::runtime)
 target_include_directories(curf_terrain_plugin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(curf_terrain_plugin PRIVATE
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Wno-missing-field-initializers>")
@@ -42,7 +42,7 @@ add_library(curf_terrain_core STATIC ${_terrain_core_sources}
 add_library(cuRF::terrain_core ALIAS curf_terrain_core)
 target_include_directories(curf_terrain_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(curf_terrain_core
-  PUBLIC cuRF::core cuRF::contracts cuRF::runtime cuRF::land_physics
+  PUBLIC cuRF::common cuRF::contracts cuRF::runtime cuRF::land_physics
          cuRF::internal CUDA::cudart CUDA::cufft)
 # No contraction or FTZ, as in the ocean-surface core: the device sampling rounds like an FP64
 # host evaluation. Public so tests built against the core evaluate alike.

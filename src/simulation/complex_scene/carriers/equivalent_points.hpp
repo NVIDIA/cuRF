@@ -121,14 +121,14 @@ namespace curf::complex_scene {
                                      std::size_t carrier_count,
                                      cudaStream_t stream) noexcept;
 
-  // The rigid pose of the mesh at one TX row (docs/physics/ship-motion-and-ship-sea.md):
-  // a mesh point x is at rotation * x + origin_m in the scene and moves at
-  // velocity_m_s + angular_velocity x (scene point - body_origin_m). origin_m is the
-  // mesh origin in the scene (m), rotation the mesh-to-scene rotation, body_origin_m the
-  // body origin (the rotation center) in the scene (m), velocity_m_s its velocity and
-  // angular_velocity the scene-frame rate (rad/s). radar_local_m is the radar in the mesh
-  // frame (m), up_local the scene vertical in the mesh frame (unit; read on the host by
-  // SBR), carrier_hz the row's carrier frequency (Hz).
+  // The rigid pose of the mesh at one TX row
+  // (docs/explanation/simulation/physics/ship-motion-and-ship-sea.md): a mesh point x is at
+  // rotation * x + origin_m in the scene and moves at velocity_m_s + angular_velocity x (scene
+  // point - body_origin_m). origin_m is the mesh origin in the scene (m), rotation the
+  // mesh-to-scene rotation, body_origin_m the body origin (the rotation center) in the scene (m),
+  // velocity_m_s its velocity and angular_velocity the scene-frame rate (rad/s). radar_local_m is
+  // the radar in the mesh frame (m), up_local the scene vertical in the mesh frame (unit; read on
+  // the host by SBR), carrier_hz the row's carrier frequency (Hz).
   struct MeshRowPose {
     double origin_m[3];
     double rotation[3][3];

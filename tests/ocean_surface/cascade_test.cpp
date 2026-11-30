@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Host checks of the cascade plan: every cascade rule (docs/physics/ocean-surface.md,
-// "Cascade") on the automatic plans for 2, 10 and 20 km scenes, the band and captured variances
-// against independent quadrature and bin sums, and the rejection of explicit plans that break a
-// rule. The first argument names the check; ctest registers each as
-// ocean_surface.cascade.<check>.
+// Host checks of the cascade plan: every cascade rule
+// (docs/explanation/simulation/physics/ocean-surface.md, "Cascade") on the automatic plans for 2,
+// 10 and 20 km scenes, the band and captured variances against independent quadrature and bin sums,
+// and the rejection of explicit plans that break a rule. The first argument names the check; ctest
+// registers each as ocean_surface.cascade.<check>.
 
 #include <algorithm>
 #include <cmath>

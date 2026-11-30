@@ -13,7 +13,7 @@ exports JSON Schema and Pydantic source. It builds the shared library `curf_conf
 
 ## Layout
 
-- `include/curf/simulator/config/`: public headers (`schema.hpp` schemas and the config API,
+- [`include/curf/simulator/config/`](../../../include/curf/simulator/config) at repository root: public headers (`schema.hpp` schemas and the config API,
   `params.hpp` parameter accessors and literal builders, `tree.hpp` the owning `ParamTree`).
 - `src/`: implementation (`schema.cpp`).
 
@@ -38,8 +38,8 @@ A caller that does not start from YAML text builds its parameters in memory:
 
 ## Documentation
 
-- [Scenario and pipeline reference](../../../docs/scenario-reference.md): the config format and the units accepted.
-- [Command-line reference](../../../docs/cli-reference.md): `--describe`, `--validate` and overrides.
-- [Conventions](../../../docs/conventions.md)
-- [Stage author guide](../../../docs/extending/stage-author-guide.md): declaring a schema.
-- [Model author guide](../../../docs/extending/model-author-guide.md)
+- [Scenario and pipeline reference](../../../docs/reference/simulation/scenario.md): the config format and the units accepted.
+- [Command-line reference](../../../docs/reference/simulation/cli.md): `--describe`, `--validate` and overrides.
+- [Conventions](../../../docs/reference/simulation/conventions.md)
+- [Stage author guide](../../../docs/how-to/simulation/plugins/write-a-stage.md): declaring a schema.
+- [Model author guide](../../../docs/how-to/simulation/plugins/write-a-model.md)

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# wake.kelvin.*: Kelvin waves on the GPU (docs/physics/wake.md). Included at the end
+# wake.kelvin.*: Kelvin waves on the GPU (docs/explanation/simulation/physics/wake.md). Included at the end
 # of tests/wake/CMakeLists.txt, after its check that the wake contracts exist.
 #
 # - wake.kelvin.reference: host only; validates the FP64 references (kelvin_reference.hpp) against the
@@ -22,8 +22,8 @@ set_target_properties(curf_wake_kelvin_reference_test PROPERTIES CXX_STANDARD 20
 add_test(NAME wake.kelvin.reference COMMAND curf_wake_kelvin_reference_test "${_wake_kelvin_data}")
 set_tests_properties(wake.kelvin.reference PROPERTIES TIMEOUT 600 LABELS wake)
 
-# The hull of the real-hull checks: the tug (examples/maritime/assets/boat).
-set(_wake_kelvin_assets "${PROJECT_SOURCE_DIR}/examples/maritime/assets/boat")
+# The hull of the real-hull checks: the tug (examples/simulation/assets/boat).
+set(_wake_kelvin_assets "${PROJECT_SOURCE_DIR}/examples/simulation/assets/boat")
 
 add_executable(curf_wake_kelvin_test
   kelvin_test.cpp

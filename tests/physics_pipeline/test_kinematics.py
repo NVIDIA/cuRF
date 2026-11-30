@@ -5,7 +5,7 @@
 The polarized PD example's radar platform is replaced by each new or changed
 IKinematics model, and the block writer's TX poses (TxPos, TxVel, TxAtt) are
 compared with an independent numpy evaluation of the laws in
-docs/physics/ship-motion-and-ship-sea.md:
+docs/explanation/simulation/physics/ship-motion-and-ship-sea.md:
 - curf.simulation.platform.track, constant turn rate: a circle about the center to port;
 - curf.simulation.platform.oscillation on a turning track: R = R_track Rz Ry Rx and
   v = v_b + w_b x (R_b d) + R_b d';
@@ -24,7 +24,7 @@ import pytest
 import yaml
 
 ROOT = curf_pipeline.ROOT
-POLARIZED = "examples/pulse-doppler-radar/simulate-data/config/pd-polarized.yaml"
+POLARIZED = "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-polarized.yaml"
 EPOCH_NS = 1300000000000000000
 REFERENCE_NS = EPOCH_NS + 125_000_000  # tracks referenced 0.125 s after the epoch
 OSCILLATION_REFERENCE_NS = EPOCH_NS - 300_000_000  # the oscillation's own time origin

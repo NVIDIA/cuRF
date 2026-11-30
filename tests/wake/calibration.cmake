@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# wake.calibration.*: the global Kelvin amplitude calibration (docs/physics/wake.md).
+# wake.calibration.*: the global Kelvin amplitude calibration (docs/explanation/simulation/physics/wake.md).
 # Included at the end of tests/wake/CMakeLists.txt, after kelvin.cmake, whose helpers
 # (kelvin_support.hpp, calm_sea.cu) and asset path it reuses:
 #   include(${CMAKE_CURRENT_SOURCE_DIR}/calibration.cmake)

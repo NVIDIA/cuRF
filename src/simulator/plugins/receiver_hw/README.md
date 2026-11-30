@@ -19,6 +19,6 @@ This directory contains the optional receiver hardware models for the time-domai
 
 ## Documentation
 
-- [Plug-in page](../../../../docs/plugins/receiver_hw.md)
-- [Receiver hardware](../../../../docs/physics/receiver-hardware.md)
-- [Model author guide](../../../../docs/extending/model-author-guide.md)
+- [Plug-in page](../../../../docs/reference/simulation/plugins/receiver_hw.md)
+- [Receiver hardware](../../../../docs/explanation/simulation/physics/receiver-hardware.md)
+- [Model author guide](../../../../docs/how-to/simulation/plugins/write-a-model.md)

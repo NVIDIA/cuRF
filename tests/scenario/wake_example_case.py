@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """One case of the wake SAR example as the example's own pipeline and as a wake scenario.
 
-The example (examples/maritime/wake-sar) builds each run's pipeline in scripts/w5.py: it expands
+The wake SAR example builds each run's pipeline in scripts/w5.py: it expands
 sea-clutter-sar's point-target FD spotlight scenario and adds the sea, each ship's track and hull
 mesh, the wake over the sea and the sea clutter on the wake. This script runs the same steps
 with the example's own functions (w5.load_config and w5.pipeline, as scripts/build_run.py does)
@@ -39,7 +39,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE = ROOT / "examples" / "maritime" / "wake-sar"
+EXAMPLE = ROOT / "examples" / "simulation" / "scenarios" / "maritime" / "wake-sar"
 sys.path.insert(0, str(EXAMPLE / "scripts"))
 import w5  # noqa: E402  (the example's own script)
 

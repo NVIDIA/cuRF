@@ -156,7 +156,7 @@ int main(int argc, char** argv) {
     }
   }
   // The finite history and the far field against the wake study's evaluator
-  // (examples/maritime/wake-sar/study/kelvin_spectral.py).
+  // (examples/simulation/scenarios/maritime/wake-sar/study/kelvin_spectral.py).
   {
     const double U = 0.3 * std::sqrt(kG * 100.0);
     std::vector<Row> finite, far;

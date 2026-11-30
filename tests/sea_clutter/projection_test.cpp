@@ -3,7 +3,8 @@
 
 // Host checks of the closed-form projections that the diagonal-carrier pipeline test
 // (tests/physics_pipeline/test_diagonal_carriers.py) expects:
-//   closed_form   r^T S t written out for H/H, V/V, slant 45/45, 45/135, RHC/RHC, H/V and the
+//   closed_form   r^T S t written out for H/H, V/V, slant 45/45, 45/135, RHC/RHC, H/V,
+//                 RHC/45, LHC/45 and the
 //                 scalar cases equals the contracts' expand_matrix + project, so the coefficient
 //                 order [S_hh, S_vv] and the transpose (no conjugate) are those of the contract;
 //   bsa_sign      the monostatic BSA basis is the antenna H/V basis with H negated on both legs,
@@ -73,8 +74,9 @@ namespace {
   const Jones kSlant135{"slant 135",
                         std::cos(3 * std::numbers::pi / 4),
                         std::sin(3 * std::numbers::pi / 4)};
-  const Jones kRhc{"RHC", kHalf, Complex(0.0, kHalf)};
-  const Jones kLhc{"LHC", kHalf, Complex(0.0, -kHalf)};
+  // IEEE senses on the antenna pattern basis (outgoing direction): RHC = (H - jV)/sqrt2.
+  const Jones kRhc{"RHC", kHalf, Complex(0.0, -kHalf)};
+  const Jones kLhc{"LHC", kHalf, Complex(0.0, kHalf)};
 
   // The pipeline test's coefficients.
   const Complex kHh(0.8, -0.3);
@@ -94,6 +96,8 @@ namespace {
         {"diagonal", kSlant45, kSlant135, 0.5 * (kVv - kHh)},
         {"diagonal", kRhc, kRhc, 0.5 * (kHh - kVv)},
         {"diagonal", kH, kV, 0.0},
+        {"diagonal", kRhc, kSlant45, 0.5 * (kHh - Complex(0.0, 1.0) * kVv)},
+        {"diagonal", kLhc, kSlant45, 0.5 * (kHh + Complex(0.0, 1.0) * kVv)},
         {"scalar", kH, kH, 1.0},
         {"scalar", kSlant45, kSlant45, 1.0},
         {"scalar", kRhc, kRhc, 0.0},

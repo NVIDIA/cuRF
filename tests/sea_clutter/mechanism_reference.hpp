@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// FP64 host references of the sea-clutter mechanism checks (docs/physics/sea-clutter.md).
-// Built on the sigma0 reference (sigma0_reference.hpp); production code never includes this
-// header.
+// FP64 host references of the sea-clutter mechanism checks
+// (docs/explanation/simulation/physics/sea-clutter.md). Built on the sigma0 reference
+// (sigma0_reference.hpp); production code never includes this header.
 //   - published: CDOP (Mouche et al. 2012, IEEE TGRS 50(7) 2901, Fig. 1(a, c)) digitized;
 //   - the mechanism's rules in closed form: the breaker pool (binomial tail), the speckle
 //     coherence time, the breaker velocity (Y19 eq. 5 with 1/4), the forward-face breaking

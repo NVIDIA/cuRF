@@ -4,7 +4,7 @@
 curf_add_plugin(curf_sdk_smoke_plugin SOURCES plugin.cu VERSION 0.1.0
                    PLUGIN_NAME curf.sdk_smoke INSTALL_DESTINATION lib/curf/test-plugins)
 add_executable(curf_sdk_smoke_loader loader.cpp)
-target_link_libraries(curf_sdk_smoke_loader PRIVATE cuRF::core "${CMAKE_DL_LIBS}")
+target_link_libraries(curf_sdk_smoke_loader PRIVATE cuRF::common "${CMAKE_DL_LIBS}")
 target_compile_options(curf_sdk_smoke_loader PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME sdk.build_metadata COMMAND curf_sdk_smoke_loader)
 add_test(NAME sdk.plugin_build_load_cuda

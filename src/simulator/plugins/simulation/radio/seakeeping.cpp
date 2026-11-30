@@ -232,7 +232,7 @@ namespace curf::scene::detail {
                 "seakeeping hull.gm_t_m and hull.gm_l_m must be positive");
         // Box-hull heave with added mass equal to the mass, roll gyradius 0.35 B, pitch
         // gyradius 0.25 L with added inertia equal to the inertia
-        // (docs/physics/ship-motion-and-ship-sea.md).
+        // (docs/explanation/simulation/physics/ship-motion-and-ship-sea.md).
         out.natural_period_s = {
             2 * curf::kPi * std::sqrt(2 * out.draft_m / curf::kStandardGravity),
             2 * curf::kPi * 0.35 * out.beam_m / std::sqrt(curf::kStandardGravity * gm_t_m),

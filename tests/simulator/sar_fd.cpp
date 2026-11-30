@@ -8,7 +8,7 @@
  * dwells, a curved platform path, the ideal_fd waveform, the delay support and the geometry
  * pre-checks, explicit pulse times, and the refusals.
  *
- * The reference example is examples/synthetic-aperture-radar/spotlight-sar/config/
+ * The reference example is examples/simulation/scenarios/sar/spotlight/config/
  * sar-fd-scenario.yaml (8 LFM pulses at 3 kHz, 33 frequency steps of 6.25 MHz about 10 GHz,
  * the platform along +x at 50 m/s, one target on the scene reference point (0, 1000, 0)).
  *
@@ -91,9 +91,9 @@ namespace {
   using Vec3 = std::array<double, 3>;
 
   constexpr const char* kScenario =
-      "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml";
+      "examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml";
   constexpr const char* kPipeline =
-      "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd.yaml";
+      "examples/simulation/scenarios/sar/spotlight/config/sar-fd.yaml";
   constexpr std::int64_t kSpotlightEpoch = 1300000000000000000;
   constexpr double kPrf = 3000.0;
   constexpr std::int64_t kPulses = 8, kSteps = 33;

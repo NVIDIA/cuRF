@@ -12,14 +12,14 @@ if(NOT CUDAToolkit_VERSION_MAJOR EQUAL 13)
   return()
 endif()
 # Determine dependencies from exported components. An unknown component must not
-# turn a processing-only lookup into a native MatX dependency lookup.
+# turn a Core-only lookup into a native MatX dependency lookup.
 include("${CMAKE_CURRENT_LIST_DIR}/cuRFTargets.cmake")
 set(_curf_native_dependencies FALSE)
 if(NOT cuRF_FIND_COMPONENTS)
   set(_curf_native_dependencies TRUE)
 endif()
 foreach(component IN LISTS cuRF_FIND_COMPONENTS)
-  if(TARGET "cuRF::${component}" AND NOT component MATCHES "^(processing|signal|bootstrap|curf|cphd|sicd|matx)$")
+  if(TARGET "cuRF::${component}" AND NOT component MATCHES "^(core|signal|bootstrap|curf|cphd|sicd|matx)$")
     set(_curf_native_dependencies TRUE)
   endif()
 endforeach()

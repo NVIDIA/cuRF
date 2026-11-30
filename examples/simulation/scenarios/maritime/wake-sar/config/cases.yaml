@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Wake SAR review: the case list, in machine-readable form for the run builder. Distances in m,
+# speeds in m/s, angles in degrees unless a key says otherwise.
+
+common:
+  geometry:
+    slant_range_m: 23035.0        # every incidence: R/V = 92.1 s
+    speed_mps: 250.0
+    look: [0.0, 1.0]              # flight +x, look +y, flat Earth
+    window: hamming
+    hamming_broadening: 1.30
+    azimuth_extent_factor: 1.5    # X_u / patch-region azimuth extent
+    delay_margin_m: 40.0
+    delay_guard: 1.25
+    image_margin_rule: "max(32 m, 8 delta, 3 sigma_x)"
+    range_oversample: 8
+  bands: {x: 9.65e9, c: 5.405e9}
+  sea:                            # curf.ocean_surface.sea
+    seed: 7
+    spacing_m: 0.5
+    region_margin_m: 64.0
+    choppiness: 1.0
+    second_order: {enabled: true, rank: 8}
+  clutter:                        # curf.sea_clutter.ocean; no hulls slot except in the close-up
+    seed: 3
+    max_block_rows: 16
+    diagnostics: true
+  wake:                           # curf.wake.vessels
+    components: {kelvin: true, film: true, bubbles: true, foam: true}
+    evaluation: per_pulse
+    diagnostics: true
+  bubble_beta0: 0.10              # bubble_source_m = beta0 sqrt(2 pi) s0 B
+  foam_void_fraction: 0.90        # scene_sbr surface_patch.foam_void_fraction (close-up)
+
+scenes:                           # square patch regions centered on the SRP
+  fdr:  {spacing_m: 1.0, cells: 1024}
+  t512: {spacing_m: 1.5, cells: 512}    # the one-at-a-time variations
+  near: {spacing_m: 0.75, cells: 512}
+
+environments:                     # waves (and wind) toward -y: upwind look
+  u3: {sea_state: 1, wind_speed_mps: 3.0, direction_deg: -90.0}
+  u7: {sea_state: 3, wind_speed_mps: 7.0, direction_deg: -90.0}
+
+hulls:                            # the container feeder (its README has the dimensions); L_wl and B measured at z = 0
+  fdr: {obj: examples/simulation/assets/feeder/feeder.obj, L_wl: 86.03, B: 13.20, bubble_source_m: 3.824}
+
+tracks:
+  # 8 m/s with a 96 s period: a yaw swing of +-20 degrees (amplitude x 2 pi / wavelength = 0.364)
+  serpentine: {kind: serpentine, speed_m_s: 8.0, heading_deg: 90, lateral_amplitude_m: 44.5, wavelength_m: 768.0, phase_rad: 1.5707963267948966}
+  # Sampled kinematics: 7 m/s along +y from t_ref - 40000 s, linear deceleration to 0 over
+  # [t_ref - 180, t_ref - 120] s (knots every 1 s there), then stopped at the straight placement.
+  stop: {kind: sampled_stop, speed_m_s: 7.0, start_s: -40000.0, decel_s: [-180.0, -120.0], heading_deg: 90}
+
+# The feeder sails at 7 m/s (Fn 0.24, Kelvin wavelength 31 m) and at 9 m/s (Fn 0.31, 52 m), its
+# service speed range; the serpentine track is at 8 m/s (Fn 0.28).
+# Straight-track placement (default): heading +y, stern at y = +0.35 E at t_ref (body origin at
+# y = 0.35 E + L_wl / 2), x = 0. "twin" names the shared no-wake run (plain sea, no wake model).
+# Batches run in order; make_review.py runs after each.
+batches:
+  1-core:
+    calibrations: [cal-fdr-x30]
+    cases:
+      - {name: sea-fdr-u3-xvv30, scene: fdr, env: u3, band: x, pol: vv, inc: 30, ships: []}
+      - {name: sea-fdr-u7-xvv30, scene: fdr, env: u7, band: x, pol: vv, inc: 30, ships: []}
+      - {name: fdr9-u3-xvv30, scene: fdr, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 9}], twin: sea-fdr-u3-xvv30}   # first: the projection run
+      - {name: fdr9-u7-xvv30, scene: fdr, env: u7, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 9}], twin: sea-fdr-u7-xvv30}
+      - {name: fdr7-u3-xvv30, scene: fdr, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 7}], twin: sea-fdr-u3-xvv30}
+      - {name: fdr7-u7-xvv30, scene: fdr, env: u7, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 7}], twin: sea-fdr-u7-xvv30}
+  2-specials:
+    cases:
+      - {name: fdr8s-u3-xvv30,    scene: fdr, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, track: serpentine}], twin: sea-fdr-u3-xvv30}
+      - {name: fdr7stop-u3-xvv30, scene: fdr, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, track: stop}],       twin: sea-fdr-u3-xvv30}
+      - {name: cross-u3-xvv30,    scene: fdr, env: u3, band: x, pol: vv, inc: 30, twin: sea-fdr-u3-xvv30,
+         ships: [{hull: fdr, speed: 9}, {hull: fdr, speed: 7, heading_deg: 150, crossed_center_s_before_tref: 60}]}
+      - {name: fdr9-u7-xvv30-az, scene: fdr, env: u7, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 9, heading_deg: 0, placement: azimuth}], twin: sea-fdr-u7-xvv30}
+      # Aft windows: stern 12.6 km / 25.2 km ahead of the scene center along +y (7 m/s x 1800 s
+      # and x 3600 s); Kelvin off
+      - {name: fdr7-u3-xvv30-age1800, scene: fdr, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 7, stern_y_m: 12600.0}], twin: sea-fdr-u3-xvv30, components: {kelvin: false}}
+      - {name: fdr7-u3-xvv30-age3600, scene: fdr, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 7, stern_y_m: 25200.0}], twin: sea-fdr-u3-xvv30, components: {kelvin: false}}
+  3-variations:                   # 512^2 at 1.5 m; each against its own twin
+    calibrations: [cal5-fdr-x30, cal5-fdr-c30, cal5-fdr-x60, cal5-fdr-x80]
+    cases:
+      - {name: sea5-fdr-u3-xvv30, scene: t512, env: u3, band: x, pol: vv, inc: 30, ships: []}
+      - {name: sea5-fdr-u3-xhh30, scene: t512, env: u3, band: x, pol: hh, inc: 30, ships: []}
+      - {name: sea5-fdr-u3-cvv30, scene: t512, env: u3, band: c, pol: vv, inc: 30, ships: []}
+      - {name: sea5-fdr-u3-chh30, scene: t512, env: u3, band: c, pol: hh, inc: 30, ships: []}
+      - {name: sea5-fdr-u7-xvv60, scene: t512, env: u7, band: x, pol: vv, inc: 60, ships: []}
+      - {name: sea5-fdr-u7-xvv80, scene: t512, env: u7, band: x, pol: vv, inc: 80, ships: []}
+      - {name: fdr7-u3-xhh30, scene: t512, env: u3, band: x, pol: hh, inc: 30, ships: [{hull: fdr, speed: 7}], twin: sea5-fdr-u3-xhh30}
+      - {name: fdr7-u3-cvv30, scene: t512, env: u3, band: c, pol: vv, inc: 30, ships: [{hull: fdr, speed: 7}], twin: sea5-fdr-u3-cvv30}
+      - {name: fdr7-u3-chh30, scene: t512, env: u3, band: c, pol: hh, inc: 30, ships: [{hull: fdr, speed: 7}], twin: sea5-fdr-u3-chh30}
+      - {name: fdr9-u7-xvv60, scene: t512, env: u7, band: x, pol: vv, inc: 60, ships: [{hull: fdr, speed: 9}], twin: sea5-fdr-u7-xvv60}
+      - {name: fdr9-u7-xvv80, scene: t512, env: u7, band: x, pol: vv, inc: 80, ships: [{hull: fdr, speed: 9}], twin: sea5-fdr-u7-xvv80}
+      - {name: fdr9-u3-xvv30-kelvin, scene: t512, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 9}], twin: sea5-fdr-u3-xvv30, components: {kelvin: true,  film: false, bubbles: false, foam: false}}
+      - {name: fdr9-u3-xvv30-film,   scene: t512, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 9}], twin: sea5-fdr-u3-xvv30, components: {kelvin: false, film: true,  bubbles: false, foam: false}}
+      # Film source split; S0 and S1 computed by the builder with study/film_common.py
+      - {name: fdr7-u3-xvv30-phis0, scene: t512, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 7, phi_s: 0}], twin: sea5-fdr-u3-xvv30}
+      - {name: fdr7-u3-xvv30-phis1, scene: t512, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 7, phi_s: 1}], twin: sea5-fdr-u3-xvv30}
+      # Frozen option and determinism on one per-pulse serpentine base
+      - {name: fdr8s5-u3-xvv30,        scene: t512, env: u3, band: x, pol: vv, inc: 30, ships: [{hull: fdr, track: serpentine}], twin: sea5-fdr-u3-xvv30}
+      - {name: fdr8s5-u3-xvv30-frozen, like: fdr8s5-u3-xvv30, evaluation: frozen}
+      - {name: fdr8s5-u3-xvv30-repeat, like: fdr8s5-u3-xvv30}
+  4-closeup:                      # scene_sbr (ship-sea-sar settings) and clutter with hulls in one scatter stage;
+                                  # the feeder at 7 m/s, heading +y, origin over the SRP at t_ref, track only
+    calibrations: [cal-near-x30]
+    cases:
+      - {name: near-fdr7-u7-xvv30,        scene: near, env: u7, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 7, placement: center}], scene_sbr: true, wake: true,  foam_void_fraction: 0.90}
+      - {name: near-fdr7-u7-xvv30-nowake, scene: near, env: u7, band: x, pol: vv, inc: 30, ships: [{hull: fdr, speed: 7, placement: center}], scene_sbr: true, wake: false}
+      - {name: near-refused, like: near-fdr7-u7-xvv30, foam_void_fraction: null, expect: {refused: invalid_argument, message_contains: foam_void_fraction}}

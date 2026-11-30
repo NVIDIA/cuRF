@@ -176,7 +176,7 @@ def build_points_config(mode: str) -> dict:
 
 
 def build_composite_config(mode: str, method: str) -> dict:
-    """The complex-scene-cpp example: point reflectors plus a boat mesh in one SAR scene.
+    """The complex-scene example: point reflectors plus a boat mesh in one SAR scene.
 
     The scale collection: spotlight SAR, SRP (0, 1000, 0) m, platform on the scene x axis at
     1000 m/s, 8 pulses at 3 kHz, 10 GHz, rectangular windows; FD (`mode` "fd") steps 33

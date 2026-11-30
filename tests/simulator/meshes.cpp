@@ -20,7 +20,7 @@
  *   byte for byte.
  * - meshes.example_boat: the four boat-and-reflectors pipelines (PO and SBR, both domains)
  *   against the Simulator ([points] in scatter, the boat in mesh_scatter feeding carrier_1),
- *   byte for byte. The boat is the tug (examples/maritime/assets/boat).
+ *   byte for byte. The boat is the tug (examples/simulation/assets/boat).
  * - meshes.variants: procedural meshes against their scenarios, byte for byte: each scattering
  *   method (po, sbr, mesh_scene with two meshes), each placement (the linear keys, a kinematics
  *   body, a terrain object), a body transform, a mesh that does not scatter (a sea hull),
@@ -73,8 +73,8 @@ namespace {
   constexpr std::int64_t kEpoch = 1300000000000000000;
   constexpr const char* kYard = "tests/simulator/mesh_yard_16.yaml";
   constexpr const char* kAssets =
-      "examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/";
-  constexpr const char* kConfigs = "examples/synthetic-aperture-radar/complex-scene-cpp/config/";
+      "examples/simulation/scenarios/sar/complex-scene/assets/diffuse-yard/";
+  constexpr const char* kConfigs = "examples/simulation/scenarios/sar/complex-scene/config/";
   constexpr double kSrpY = 2457.4561328669756;
   constexpr double kSpeed = 562.1108587499999;
   constexpr double kHeight = 1720.7293090531382;
@@ -401,7 +401,7 @@ namespace {
   // meshes.example_boat: the boat-and-reflectors pipelines.
 
   void example_boat() {
-    const std::string obj = repository_path("examples/maritime/assets/boat/boat.obj");
+    const std::string obj = repository_path("examples/simulation/assets/boat/boat.obj");
     std::printf("the boat: %s\n", obj.c_str());
     for (const bool fd : {false, true})
       for (const bool sbr : {false, true}) {

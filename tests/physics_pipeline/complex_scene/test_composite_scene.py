@@ -15,7 +15,7 @@ and a mesh-only run of the same scene, so:
   and imaging are linear);
 - the boat's image energy lies in its footprint and its brightest-1 % mean agrees
   between FD and TD within the bound set by model scenes under both range responses.
-The boat is the tug of examples/maritime/assets/boat.
+The boat is the tug of examples/simulation/assets/boat.
 """
 
 import functools
@@ -753,7 +753,7 @@ def test_composite_case_setup():
 def test_composite_runs_complete_within_budget(composite_runs, case):
     """Every run completes its 4 blocks within its declared budgets; timing is recorded.
 
-    The complete final image is written under the complex-scene-cpp example's data/output.
+    The complete final image is written under the complex-scene example's data/output.
     """
     measured = composite_runs(case.mode, case.scene, case.method)
     execution = case.config()["execution"]
@@ -762,7 +762,7 @@ def test_composite_runs_complete_within_budget(composite_runs, case):
     assert plan is not None, "curf-run --memory-plan wrote no plan"
     assert plan["device_required"] <= execution["device_budget_bytes"], plan
     assert plan["pinned_required"] <= execution["pinned_budget_bytes"], plan
-    example_output = ROOT / "examples/synthetic-aperture-radar/complex-scene-cpp/data/output"
+    example_output = ROOT / "examples/simulation/scenarios/sar/complex-scene/data/output"
     assert measured.run.directory.is_relative_to(example_output), measured.run.directory
     picture = test_sar.Image(measured.run)  # asserts one complete final image
     assert picture.magnitude.shape == SCALE_GRID_SHAPE

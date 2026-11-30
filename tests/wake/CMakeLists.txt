@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# Vessel wakes (docs/physics/wake.md, docs/plugins/wake.md).
+# Vessel wakes (docs/explanation/simulation/physics/wake.md, docs/reference/simulation/plugins/wake.md).
 #
 # wake.contract.* and wake.model.*: the contract additions (host only), and curf.wake.vessels made
 # by the built plug-in's registered factory over curf.ocean_surface.sea: the pass-through,

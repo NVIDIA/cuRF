@@ -5,8 +5,8 @@
 # The collection, the sea and its clutter are tests/simulator/sea_x_ss3_32m.yaml (the
 # sea-clutter SAR example's case x-ss3-upwind-vv with a 32 m patch region, derived from the
 # example's own scripts by tests/scenario/sea_example_case.py; its header gives the recipe),
-# unchanged. Added, as the wake-sar example builds a `wake` case (examples/maritime/wake-sar,
-# scripts/w5.py) with the procedural hull of docs/plugins/wake.md ("How to enable") in place of
+# unchanged. Added, as the wake-sar example builds a `wake` case (examples/simulation/scenarios/maritime/wake-sar,
+# scripts/w5.py) with the procedural hull of docs/reference/simulation/plugins/wake.md ("How to enable") in place of
 # the example's hull mesh:
 # - the hull: a closed 60 m x 10 m x 8 m box (mesh id 1) that does not scatter, riding a
 #   constant-velocity track at 7 m/s along +x whose position at the collection epoch puts the

@@ -3,9 +3,9 @@
 
 // Host helpers for the one-tile tests: the FFT-order tile layout, band membership of a bin, sea
 // parameters for a test case, the Philox words that key a bin's draw
-// (docs/physics/ocean-surface.md, "Initial spectrum"), the evolved spectrum h~(k, t), and a
-// small deterministic generator for hand-built spectra. Expected values never come from the
-// plugin.
+// (docs/explanation/simulation/physics/ocean-surface.md, "Initial spectrum"), the evolved spectrum
+// h~(k, t), and a small deterministic generator for hand-built spectra. Expected values never come
+// from the plugin.
 
 #pragma once
 

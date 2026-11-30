@@ -119,7 +119,7 @@ namespace curf::io {
           return invalid(
               "detection writer input has no Doppler axis: the Doppler stage publishes it (PD "
               "range-Doppler, or the FMCW Doppler FFT with its timeline and waveform bound and "
-              "uniform_pri)");
+              "uniformly spaced selected chirps)");
         if (axes.geometry != LinkGeometry::monostatic && axes.geometry != LinkGeometry::bistatic)
           return invalid("detection writer input axes have an unknown geometry");
         if (!std::isfinite(axes.range_origin_m) || !std::isfinite(axes.range_bin_spacing_m) ||

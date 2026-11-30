@@ -1,14 +1,14 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 # The sea-clutter mechanism places its breakers by the ambient sea's slope (kEnvAmbientSlope)
-# when the sea provides it (docs/physics/wake.md). Included at the end of
+# when the sea provides it (docs/explanation/simulation/physics/wake.md). Included at the end of
 # tests/sea_clutter/CMakeLists.txt, after wake_film.cmake (whose harness wake_film_support.hpp it reuses):
 #   include(${CMAKE_CURRENT_SOURCE_DIR}/ambient_slope.cmake)
 # Like every sea_clutter.* GPU test these hold RESOURCE_LOCK curf_gpu.
 
 _sea_clutter_test_executable(curf_sea_clutter_ambient_slope_mechanism_test ambient_slope_mechanism_test.cu)
 target_link_libraries(curf_sea_clutter_ambient_slope_mechanism_test PRIVATE
-  curf_sea_clutter_mechanism curf_sea_clutter_physics cuRF::runtime cuRF::core)
+  curf_sea_clutter_mechanism curf_sea_clutter_physics cuRF::runtime cuRF::common)
 target_include_directories(curf_sea_clutter_ambient_slope_mechanism_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(curf_sea_clutter_ambient_slope_mechanism_test PROPERTIES CUDA_STANDARD 20 CUDA_STANDARD_REQUIRED YES)
 # Check and its runtime budget in seconds.

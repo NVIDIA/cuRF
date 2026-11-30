@@ -25,6 +25,16 @@ first-party files. Retain third-party license headers, copyright and attribution
 notices; do not replace them with the first-party template. Keep required notices
 in `LICENSE`, `NOTICE` and `third_party/notices/` intact.
 
+## Documentation
+
+Follow the [documentation style guide](docs/style-guide.md) when editing user-facing docs.
+
+## Dependencies
+
+Obtain maintainer approval before recording a new third-party dependency in the
+approval file. Follow the
+[dependency approval process](CONTRIBUTING.md#dependency-approval).
+
 ## auto
 
 Use `auto` as the C++ Core Guidelines describe in

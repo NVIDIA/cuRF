@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+# Land-clutter benchmark, stationary PD: an X-band radar on a 20 m mast over a
+# 90 degree sector of K clutter in a 10 m/s wind, one CPI of 64 pulses (one block: PD
+# processing needs the whole collection in one block).
+# The default sector (500 m to 5376 m on the automatic 15 m grid) holds about 100,000
+# patches; benchmark.py writes the 25k and 400k variants by changing the outer range.
+# Run it with
+#   python examples/simulation/scenarios/land-clutter/pulse-doppler/benchmark/benchmark.py --sdk SDK_PREFIX --run RUN_NAME
+curf: {scenario: 1}
+mode: pd
+epoch_gps_ns: 1400000000000000000
+platform: {position_m: [0, 0, 20]}
+radar:
+  carrier_hz: 9.5e9
+  peak_power_w: 10000
+  pulses: 64
+  prf_hz: 2000
+  samples: 2048
+  sample_rate_hz: 2.0e7
+  waveform: {family: lfm, duration: 1.0e-6, bandwidth: 1.0e7}
+  antenna: {power_gain: 1000}
+  receiver:
+    noise: {temperature_k: 290, noise_factor: 2, bandwidth_hz: 2.0e7}
+clutter:
+  max_patches: 101000
+  regions:
+    - shape: {annulus: {center_m: [0, 0], range_m: [500, 5376], azimuth_deg: [-45, 45]}}
+      terrain: {gamma_db: -20}
+      distribution: {family: k, shape: 1.0}
+      wind_mps: 10
+      patch_spacing_m: auto
+      seed: 11
+output: {dir: examples/simulation/scenarios/land-clutter/pulse-doppler/data/output/benchmark}
+execution: {device_budget_bytes: 8589934592}

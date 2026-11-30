@@ -25,7 +25,7 @@ Checks (names are the ctest groups ship_sea.surfaces.<group>):
 - refusals: every refusal case with its control.
 - calls: the mixin is called at prepare only.
 
-Runs land under examples/maritime/ship-sea-sar/data/output/physics/surfaces-*, configs under
+Runs land under the ship–sea SAR example's data/output/physics/surfaces-*, configs under
 .../data/output/surfaces/configs.
 """
 
@@ -54,7 +54,7 @@ import test_clutter as clutter_tests  # noqa: E402
 import test_scene_sbr as sbr_tests  # noqa: E402
 
 ROOT = curf_pipeline.ROOT
-OUTPUT = Path("examples/maritime/ship-sea-sar/data/output")
+OUTPUT = Path("examples/simulation/scenarios/maritime/ship-sea-sar/data/output")
 CONFIG_DIRECTORY = OUTPUT / "surfaces" / "configs"
 PLUGIN_ENV = "CURF_TEST_SURFACE_PLUGINS"
 PLUGIN_FILE = "libcurf_ship_sea_test_surfaces.so"

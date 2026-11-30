@@ -8,7 +8,7 @@
  * Dobson et al. 1985 soil, and the water-cloud classes over it) in dB over (incidence, moisture,
  * ln rms height), water in dB over incidence, the soil permittivity over moisture and the canopy
  * volume terms. sigma0(), coherent_reflectivity() and canopy_terms() read them without host work.
- * The models and their parameters are in docs/physics/terrain.md.
+ * The models and their parameters are in docs/explanation/simulation/physics/terrain.md.
  */
 #pragma once
 

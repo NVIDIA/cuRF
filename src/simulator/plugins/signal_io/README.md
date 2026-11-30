@@ -20,6 +20,6 @@ the plug-in `curf_signal_io_plugin`
 
 ## Documentation
 
-- [Plug-in page](../../../../docs/plugins/signal_io.md)
-- [Contracts](../../../../docs/contracts.md)
-- [Getting started](../../../../docs/getting-started.md): reading the output files.
+- [Plug-in page](../../../../docs/reference/simulation/plugins/signal_io.md)
+- [Contracts](../../../../docs/reference/simulation/contracts.md)
+- [Getting started](../../../../docs/tutorials/simulation/first-scenario.md#read-what-it-writes): reading the output files.

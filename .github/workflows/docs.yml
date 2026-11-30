@@ -28,7 +28,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install documentation dependencies
-        run: python -m pip install --require-hashes --only-binary=:all: -r tools/requirements-docs.txt
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r tools/requirements-docs.txt
       - name: Build the site
         env:
           DOCS_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}

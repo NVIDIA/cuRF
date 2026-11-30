@@ -719,7 +719,8 @@ namespace curf::simulator_detail {
    * The FMCW ramp law of `ramp` and its schedule under `timing`, resolved by the functions the
    * FMCW waveform and the dechirped timeline call (radio::prepare_fmcw_chirp and
    * radio::prepare_fmcw_schedule) with the values the scenario gives them: the ramp interval
-   * 1 / prf_hz, the triangle's support L and authoring rate, and the first ramp ID 0 (a ramp's
+   * 1 / prf_hz (a triangle's pair interval 2 / prf_hz), the triangle's support L and authoring
+   * rate, and the first ramp ID 0 (a ramp's
    * start depends only on its index). invalid_argument when the models would refuse them.
    */
   Status fmcw_chirp(const RampData& ramp, radio::FmcwChirp& out) noexcept;

@@ -9,7 +9,7 @@
  * reflectivity tables. It lives in one caller-owned device allocation of
  * storage_bytes() (the model takes it from the executor's setup pool).
  * launch_rows() writes one scalar carrier per patch and source TX row. The signal model
- * is described in docs/physics/land-clutter.md.
+ * is described in docs/explanation/simulation/physics/land-clutter.md.
  */
 #pragma once
 

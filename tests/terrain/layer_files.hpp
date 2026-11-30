@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// The terrain layer format on the host (docs/physics/terrain.md): an independent JSON
-// reader and writer, the manifest, the raw little-endian layer files and the instance table.
-// The tests read what the model exports and write the crafted directories they import; nothing
-// here calls the plug-in.
+// The terrain layer format on the host (docs/explanation/simulation/physics/terrain.md): an
+// independent JSON reader and writer, the manifest, the raw little-endian layer files and the
+// instance table. The tests read what the model exports and write the crafted directories they
+// import; nothing here calls the plug-in.
 
 #pragma once
 

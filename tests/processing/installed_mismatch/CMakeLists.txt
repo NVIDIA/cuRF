@@ -6,7 +6,7 @@ if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES AND "$ENV{CUDAARCHS}" STREQUAL "")
     set(CMAKE_CUDA_ARCHITECTURES native)
 endif()
 project(cuRFInstalledMismatch LANGUAGES C CXX CUDA)
-find_package(cuRF CONFIG REQUIRED COMPONENTS processing bootstrap)
+find_package(cuRF CONFIG REQUIRED COMPONENTS core bootstrap)
 
 add_executable(mismatch_c mismatch.c)
 set_target_properties(mismatch_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)

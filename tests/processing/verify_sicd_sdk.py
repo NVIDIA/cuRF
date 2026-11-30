@@ -33,7 +33,7 @@ def verify(args, work):
     assert "sicd" in info["capabilities"]
     library = prefix / args.libdir / "libcurf_sicd.so"
     symbols = run("nm", "-D", "--defined-only", "--format=posix", library)
-    entries = (source / "cmake/processing/sicd_exports.map").read_text()
+    entries = (source / "cmake/core/sicd_exports.map").read_text()
     assert {line.split()[0] for line in symbols.splitlines()} == set(
         re.findall(r"^\s*(curf_sicd_\w+);", entries, re.MULTILINE)
     )
@@ -100,7 +100,7 @@ def verify(args, work):
     run(
         args.cmake,
         "-S",
-        prefix / args.datadir / "curf/examples/sicd",
+        prefix / args.datadir / "curf/examples/core/sicd",
         "-B",
         example,
         f"-DCMAKE_PREFIX_PATH={prefix}",

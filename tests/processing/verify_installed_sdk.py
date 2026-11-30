@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from verify_matx_sdk import verify_matx_sdk, verify_native_matx_sdk
@@ -25,31 +26,7 @@ def run(arguments, env, *, expect_failure=False):
     return result.stdout + result.stderr
 
 
-INTERNAL_TRACKER = re.compile(
-    r"gitlab-master|(?<![\w&/`\"(#])#\d{1,3}\b|(?<!\w)!\d{1,3}\b"
-    r"|\bM\d{1,2}[a-z]?\b|\bMR\b|[Mm]erge request|\bGitLab\b|\b[Ii]ssues? \d"
-    r"|\b[Pp]ipelines? \d{5,}"
-)
-# Commit hashes: 7-40 hex digits with letters, not a decimal mantissa such as 380649e.
-# A line naming a public upstream project may cite that project's commits.
-UPSTREAM_PROJECT = re.compile(r"\b(MatX|CCCL|TinyXML2|tinyxml2)\b")
-COMMIT_HASH = re.compile(r"(?<![\w.-])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}(?![\w.-])")
-
-
-def internal_reference(line):
-    """Return an internal tracker item or commit hash named on a published line."""
-    found = INTERNAL_TRACKER.search(line)
-    if found:
-        return found.group(0)
-    if UPSTREAM_PROJECT.search(line):
-        return None
-    for found in COMMIT_HASH.finditer(line):
-        if not re.fullmatch(r"\d+e\d*", found.group(0)):
-            return found.group(0)
-    return None
-
-
-def verify_contract(prefix, datadir):
+def verify_contract(prefix, datadir, source):
     """Verify the installed C fingerprint, capabilities and required notices."""
     include = prefix / "include"
     manifest = (prefix / datadir / "curf/contract-manifest.txt").read_text()
@@ -81,7 +58,7 @@ def verify_contract(prefix, datadir):
     assert info["contract_digest"] == digest
     assert info["semantic_revision"] == revision
     capabilities = info["capabilities"]
-    assert capabilities[:3] == ["processing", "bootstrap", "simulation"]
+    assert capabilities[:3] == ["core", "bootstrap", "simulation"]
     assert capabilities[3:] == [name for name in ("cphd", "sicd") if name in capabilities]
     assert info["numerical_backend"] == "MatX / CUDA / cuFFT" and info["library_cuda_kernels"]
     assert info["processing_profile"] == [
@@ -181,33 +158,26 @@ def verify_contract(prefix, datadir):
     assert (dsp_license.parent / "privatekernels.cuh").is_file()
     docs = prefix / datadir / "curf/docs"
     for name in (
-        "processing/sar.md",
-        "processing/backprojection.md",
-        "processing/detection.md",
-        "validation.md",
+        "reference/core/sar.md",
+        "reference/core/backprojection.md",
+        "reference/core/detection.md",
+        "explanation/simulation/validation.md",
     ):
         assert (docs / name).is_file(), name
-    # Maintainer notes stay in the repository (CURF_UNINSTALLED_DOCS).
-    for name in ("validation", "internal"):
+    # Maintainer notes stay in the repository outside the site allowlist.
+    for name in ("validation", "internal", "planning", "style-guide.md"):
         assert not (docs / name).exists(), docs / name
-    examples = prefix / datadir / "curf/examples"
-    for document in [
-        prefix / datadir / "curf/README.md",
-        *docs.rglob("*.md"),
-        *examples.rglob("*.md"),
-    ]:
-        text = document.read_text()
-        for target in re.findall(r"\]\(([^)\s]+)\)", text):
-            path = target.split("#", 1)[0]
-            if path and not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", path):
-                assert (document.parent / path).exists(), (document, target)
-        # Published docs name no internal tracker items (issues, merge requests,
-        # milestones, pipelines, the internal host) and no commit hashes, which the
-        # public history does not have. Links to public upstream trackers stay.
-        public = re.sub(r"\[[^\]\n]*\]\(https://(?!gitlab-master)[^)\s]+\)", "", text)
-        for line in public.splitlines():
-            found = internal_reference(line)
-            assert not found, (document, found, line)
+    subprocess.run(
+        [
+            sys.executable,
+            str(Path(source) / "tools/check_processing_docs.py"),
+            "--root",
+            str(prefix / datadir / "curf"),
+            "--links-only",
+            "--published",
+        ],
+        check=True,
+    )
     return digest
 
 
@@ -260,6 +230,38 @@ def verify_detection_sdk(args, prefix, work, env):
     )
 
 
+def verify_processing_examples(args, prefix, work, env):
+    """Build and run the installed examples without discovering optional components."""
+    examples = prefix / args.datadir / "curf/examples/core"
+    expected_outputs = {
+        "pulse-doppler": "Range 149.90 m, Doppler -187.50 Hz, radial velocity +2.81 m/s",
+        "fmcw-range-doppler": "Range 7.49 m, Doppler -3750.00 Hz, radial velocity +7.30 m/s",
+    }
+    for name, expected in expected_outputs.items():
+        consumer = work / f"example-source-{name}"
+        shutil.copytree(examples / name, consumer)
+        build = work / f"example-{name}"
+        run(
+            [
+                args.cmake,
+                "-S",
+                str(consumer),
+                "-B",
+                str(build),
+                f"-DCMAKE_PREFIX_PATH={prefix}",
+                "-DCMAKE_DISABLE_FIND_PACKAGE_MatX=ON",
+                "-DCMAKE_DISABLE_FIND_PACKAGE_CCCL=ON",
+                "-DCMAKE_DISABLE_FIND_PACKAGE_tinyxml2=ON",
+                "-DCMAKE_DISABLE_FIND_PACKAGE_holoscan=ON",
+                "-DCMAKE_DISABLE_FIND_PACKAGE_HDF5=ON",
+            ],
+            env,
+        )
+        run([args.cmake, "--build", str(build)], env)
+        output = run([str(build / name.replace("-", "_"))], env)
+        assert output.strip() == expected, (name, output)
+
+
 def main():
     """Run the verify installed sdk qualification."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -292,16 +294,18 @@ def main():
     run([args.cmake, "--install", str(build), "--prefix", str(original)], env)
     original.rename(relocated)
     assert not original.exists()
-    digest = verify_contract(relocated, args.datadir)
+    digest = verify_contract(relocated, args.datadir, args.source)
     verify_matx_sdk(args, relocated, work, env)
     verify_native_matx_sdk(args, relocated, work, env)
     verify_detection_sdk(args, relocated, work, env)
+    verify_processing_examples(args, relocated, work, env)
 
-    library = next(
-        path
-        for path in (relocated / args.libdir).glob("libcurf_processing.so.*")
-        if not path.is_symlink()
-    )
+    installed_libdir = relocated / args.libdir
+    build_info = json.loads((relocated / args.datadir / "curf/build-info.json").read_text())
+    library = (installed_libdir / "libcurf_core.so").resolve(strict=True)
+    assert library.name == f"libcurf_core.so.{build_info['version']}"
+    assert (installed_libdir / "libcurf_common.so.1").is_file()
+    assert not list(installed_libdir.glob("libcurf_processing.so*"))
     symbols = run(["nm", "--dynamic", "--defined-only", "--format=posix", str(library)], env)
     assert {row.split()[0] for row in symbols.splitlines()} == {
         "curf_contract_digest",
@@ -612,12 +616,12 @@ def main():
         "curf_backprojection_accumulator_scroll_rows",
     }
     dynamic = run(["readelf", "--dynamic", str(library)], env)
+    assert re.search(r"\(SONAME\).*\[libcurf_core\.so\.1\]", dynamic)
     assert str(build) not in dynamic and str(source) not in dynamic
     assert "$ORIGIN" in dynamic and "NODELETE" in dynamic
     assert not any(name in dynamic.lower() for name in ("holoscan", "matx", "hdf5", "tinyxml"))
     dependencies = run(["ldd", str(library)], env)
     assert "not found" not in dependencies.lower()
-    installed_libdir = relocated / args.libdir
     (sar,) = (
         Path(line.split(" => ", 1)[1].rsplit(" (", 1)[0])
         for line in dependencies.splitlines()
@@ -661,7 +665,7 @@ def main():
     (tensor_source / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.30.4)\n"
         "project(TensorConsumer LANGUAGES C)\n"
-        "find_package(cuRF CONFIG REQUIRED COMPONENTS processing)\n"
+        "find_package(cuRF CONFIG REQUIRED COMPONENTS core)\n"
         "add_executable(tensor_consumer test_tensor.c)\n"
         "set_target_properties(tensor_consumer PROPERTIES "
         "C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)\n"
@@ -682,7 +686,7 @@ def main():
     (cpp_source / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.30.4)\n"
         "project(TensorCppConsumer LANGUAGES CXX)\n"
-        "find_package(cuRF CONFIG REQUIRED COMPONENTS processing)\n"
+        "find_package(cuRF CONFIG REQUIRED COMPONENTS core)\n"
         "add_executable(tensor_cpp_consumer test_tensor_cpp.cpp)\n"
         "target_compile_features(tensor_cpp_consumer PRIVATE cxx_std_20)\n"
         "set_target_properties(tensor_cpp_consumer PROPERTIES CXX_EXTENSIONS OFF)\n"
@@ -707,7 +711,7 @@ def main():
     (epoch_source / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.30.4)\n"
         "project(EpochConsumers LANGUAGES C CXX)\n"
-        "find_package(cuRF CONFIG REQUIRED COMPONENTS processing)\n"
+        "find_package(cuRF CONFIG REQUIRED COMPONENTS core)\n"
         "add_executable(epoch_c test_epoch.c)\n"
         "set_target_properties(epoch_c PROPERTIES "
         "C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)\n"
@@ -739,7 +743,7 @@ def main():
     (anchor_source / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.30.4)\n"
         "project(AnchorConsumers LANGUAGES C CXX)\n"
-        "find_package(cuRF CONFIG REQUIRED COMPONENTS processing)\n"
+        "find_package(cuRF CONFIG REQUIRED COMPONENTS core)\n"
         "add_executable(anchor_c tests/processing/test_anchor.c)\n"
         "set_target_properties(anchor_c PROPERTIES "
         "C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)\n"
@@ -769,7 +773,7 @@ def main():
     (coordinate_source / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.30.4)\n"
         "project(CoordinateConsumer LANGUAGES C CXX)\n"
-        "find_package(cuRF CONFIG REQUIRED COMPONENTS processing)\n"
+        "find_package(cuRF CONFIG REQUIRED COMPONENTS core)\n"
         "add_executable(coordinates test_coordinates.c test_coordinates.cpp)\n"
         "target_compile_features(coordinates PRIVATE cxx_std_20)\n"
         "set_target_properties(coordinates PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON "
@@ -823,7 +827,7 @@ def main():
     (sar_source / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.30.4)\n"
         "project(SarConsumer LANGUAGES C CXX CUDA)\n"
-        "find_package(cuRF CONFIG REQUIRED COMPONENTS processing)\n"
+        "find_package(cuRF CONFIG REQUIRED COMPONENTS core)\n"
         "add_library(test_gate OBJECT tests/processing/stream_gate.cu)\n"
         "target_compile_features(test_gate PRIVATE cuda_std_20)\n"
         "target_include_directories(test_gate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})\n"
@@ -918,29 +922,31 @@ def main():
     )
     run([args.cmake, "--build", str(header_build), "--parallel", "2"], env)
 
-    # A processing-only install must refuse the optional CPHD component explicitly.
-    build_info = json.loads((relocated / args.datadir / "curf/build-info.json").read_text())
-    unavailable_components = []
-    if "sicd" not in build_info["capabilities"]:
-        unavailable_components.append("sicd")
-        assert not list((relocated / args.libdir).glob("libcurf_sicd.so*"))
-    if "cphd" not in build_info["capabilities"]:
-        unavailable_components.append("cphd")
-        assert not list((relocated / args.libdir).glob("libcurf_cphd.so*"))
-    for component in unavailable_components:
-        missing = work / f"missing-{component}"
+    # Distinguish an unknown component from a native component missing its dependencies.
+    rejected_components = {
+        "processing": "Required cuRF component unavailable: processing.",
+        "common": "CMAKE_DISABLE_FIND_PACKAGE_CCCL",
+    }
+    for component in ("sicd", "cphd"):
+        if component not in build_info["capabilities"]:
+            rejected_components[f"core {component}"] = (
+                f"Required cuRF component unavailable: {component}."
+            )
+            assert not list(installed_libdir.glob(f"libcurf_{component}.so*"))
+    for components, expected in rejected_components.items():
+        missing = work / f"missing-{components.replace(' ', '-')}"
         missing.mkdir()
         (missing / "CMakeLists.txt").write_text(
             "cmake_minimum_required(VERSION 3.30.4)\n"
             "project(MissingComponent LANGUAGES CXX)\n"
-            f"find_package(cuRF CONFIG REQUIRED COMPONENTS processing {component})\n"
+            f"find_package(cuRF CONFIG REQUIRED COMPONENTS {components})\n"
         )
         failure = run(
             [args.cmake, "-S", str(missing), "-B", str(missing / "build"), *common],
             env,
             expect_failure=True,
         )
-        assert f"Required cuRF component unavailable: {component}." in " ".join(failure.split())
+        assert expected in " ".join(failure.split())
 
     mismatched = work / "mismatched-prefix"
     shutil.copytree(relocated, mismatched, symlinks=True)

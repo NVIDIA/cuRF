@@ -6,10 +6,10 @@
  *        on the GPU: face sequences discovered once at anchor geometries, then every
  *        candidate evaluated exactly at every pulse.
  *
- * Amplitudes follow the convention of docs/physics/complex-scene-scattering.md: a PEC
- * plate facing the radar is +sqrt(4 pi) A / lambda, and the propagation phase exp(-jkL)
- * is left to synthesis through the equivalent point at L/2. The validated host
- * evaluation that the GPU path is checked against is in
+ * Amplitudes follow the convention of
+ * docs/explanation/simulation/physics/complex-scene-scattering.md: a PEC plate facing the radar is
+ * +sqrt(4 pi) A / lambda, and the propagation phase exp(-jkL) is left to synthesis through the
+ * equivalent point at L/2. The validated host evaluation that the GPU path is checked against is in
  * tests/complex_scene/reference/sbr_host_reference.hpp.
  */
 #pragma once

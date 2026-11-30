@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// sea_clutter.ambient_slope.mechanism.<check> (docs/physics/wake.md):
+// sea_clutter.ambient_slope.mechanism.<check> (docs/explanation/simulation/physics/wake.md):
 // curf.sea_clutter.ocean over a sea that provides kEnvAmbientSlope.
 // AmbientSea wraps the TestSea and builds its slope and its ambient slope separately, so
 // each check states which slope the breakers must follow; the expected values are closed forms of

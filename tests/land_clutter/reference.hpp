@@ -3,8 +3,8 @@
 
 // FP64 host reference for the land-clutter physics checks, independent of the plug-in
 // library: its own transcription of the tables and laws
-// (docs/physics/land-clutter.md) and its own evaluation in degrees. Expected values
-// never come from the plug-in.
+// (docs/explanation/simulation/physics/land-clutter.md) and its own evaluation in degrees. Expected
+// values never come from the plug-in.
 
 #pragma once
 

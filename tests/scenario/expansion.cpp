@@ -9,6 +9,7 @@
  * examples is checked separately through curf-run --validate.
  */
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -133,6 +134,22 @@ output: {dir: out}
     return text.find(part) != std::string::npos;
   }
 
+  // The values a triangle grid refusal suggests ("such as <key> A (N samples) or B (N + 1
+  // samples)"), as written in the message.
+  std::vector<std::string> suggestions(const std::string& message) {
+    std::vector<std::string> values;
+    std::size_t at = message.find("such as ");
+    if (at == std::string::npos) return values;
+    at = message.find(' ', at + 8);  // past the key
+    while (at != std::string::npos) {
+      const std::size_t end = message.find(' ', at + 1);
+      values.push_back(message.substr(at + 1, end - at - 1));
+      at = message.find(" or ", end);
+      if (at != std::string::npos) at += 3;
+    }
+    return values;
+  }
+
   // One clutter region in the scenario spelling; `extra` adds region keys.
   std::string clutter_section(const std::string& extra = "",
                               const std::string& terrain = "forest_low_relief") {
@@ -251,7 +268,7 @@ output: {dir: out}
                    "    max_bytes: 33554432\n"),
           "no clutter keeps the default work limits");
     const std::string fmcw =
-        read_file(root + "/examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml");
+        read_file(root + "/examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml");
     const Expansion fmcw_history =
         expand(fmcw, {{"clutter", clutter_section()}, {"radar.ramp.history_ramps", "3"}});
     check(is_ok(fmcw_history.status) &&
@@ -430,9 +447,10 @@ output: {dir: out}
                 "must be at least 0");
 
     // The examples expand.
-    for (const char* path : {"examples/pulse-doppler-radar/ground-clutter/surveillance-pd.yaml",
-                             "examples/pulse-doppler-radar/ground-clutter/airborne-pd.yaml",
-                             "examples/fmcw-radar/ground-clutter/fmcw-ground-clutter.yaml"}) {
+    for (const char* path :
+         {"examples/simulation/scenarios/land-clutter/pulse-doppler/surveillance-pd.yaml",
+          "examples/simulation/scenarios/land-clutter/pulse-doppler/airborne-pd.yaml",
+          "examples/simulation/scenarios/land-clutter/fmcw/fmcw-ground-clutter.yaml"}) {
       const Expansion example = expand(read_file(root + "/" + path));
       check(is_ok(example.status) && !clutter_model(example.yaml).empty(),
             std::string(path) + ": expands with clutter (" + example.error.path + ": " +
@@ -450,7 +468,7 @@ output: {dir: out}
                                      const char* key) {
     const Expansion result = expand(
         read_file(root +
-                  "/examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml"),
+                  "/examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml"),
         sets);
     check(is_ok(result.status), "FD scenario expands for the setup work limits");
     if (!is_ok(result.status)) return -1;
@@ -547,6 +565,81 @@ output: {dir: out}
                 "must select a ramp of the collection");
     check(is_ok(expand(triangle, {{"processing", "{doppler: {chirps: 1}}"}}).status),
           "one selected triangle chirp has only one direction");
+    // prf_hz is the ramp rate for a triangle too: its pairs start every 2 / prf_hz (F05: the
+    // pair interval used to ignore prf_hz and run the pairs back to back).
+    const Expansion paced =
+        expand(triangle, {{"processing", "{doppler: {first_chirp: 0, chirp_stride: 2}}"}});
+    check(is_ok(paced.status), "a paced triangle expands");
+    check(contains(paced.yaml, "sweep_interval_s: 8.0e-05") ||
+              contains(paced.yaml, "sweep_interval_s: 8e-05"),
+          "a triangle at 25 kHz pairs every 2 / prf_hz = 80 us:\n" + paced.yaml);
+    check(!contains(paced.yaml, " interval_s:"), "a triangle writes no sawtooth interval_s");
+    const std::pair<std::string, std::string> one_direction{
+        "processing",
+        "{doppler: {first_chirp: 0, chirp_stride: 2}}"};
+    // 62.5 kHz is 3200 authoring samples per ramp interval: on the grid, but shorter than the
+    // 4000-sample ramp.
+    check_error("triangle ramp rate above 1 / duration_s",
+                triangle,
+                {{"radar.prf_hz", "62500"}, one_direction},
+                "$.radar.prf_hz",
+                "triangle");
+    // A triangle is drawn on its authoring grid: the ramp and the ramp interval 1 / prf_hz are
+    // whole numbers of samples, or refused with the nearest whole counts, never rounded.
+    check_error("triangle ramp interval off the authoring grid",
+                triangle,
+                {{"radar.prf_hz", "33333"}, one_direction},
+                "$.radar.prf_hz",
+                "6000.060001 samples of radar.ramp.author_sample_rate_hz 200000000; a triangle is "
+                "drawn on that grid, so it must be a whole number of samples, such as prf_hz "
+                "33333.333333333336 (6000 samples) or 33327.77870354941 (6001 samples)");
+    check_error("triangle ramp off the authoring grid",
+                replace(triangle, "duration_s: 2.0e-5", "duration_s: 2.0001e-5"),
+                {one_direction},
+                "$.radar.ramp.duration_s",
+                "gives a ramp of 4000.2 samples of radar.ramp.author_sample_rate_hz 200000000; "
+                "a triangle is drawn on that grid, so it must be a whole number of samples, such "
+                "as duration_s 2e-05 (4000 samples) or 2.0005e-05 (4001 samples)");
+    // Each suggested value, copied from the refusal into the scenario, expands: the
+    // suggestions read back as the doubles that were checked. 3333 Hz is 60006.0006 samples,
+    // where ten significant digits (3333.000033) would land off the grid again.
+    for (const auto& [key, path, value] : std::vector<std::array<std::string, 3>>{
+             {"radar.prf_hz", "$.radar.prf_hz", "3333"},
+             {"radar.prf_hz", "$.radar.prf_hz", "33333"},
+             {"radar.ramp.duration_s", "$.radar.ramp.duration_s", "2.0001e-5"}}) {
+      const Expansion refused = expand(triangle, {{key, value}, one_direction});
+      const std::string message = refused.error.message;
+      check(!is_ok(refused.status) && refused.error.path == path,
+            key + " " + value + " is refused at " + path);
+      const std::vector<std::string> suggested = suggestions(message);
+      check(suggested.size() == 2, key + " " + value + ": two suggestions in '" + message + "'");
+      for (const std::string& suggestion : suggested) {
+        const Expansion accepted = expand(triangle, {{key, suggestion}, one_direction});
+        check(is_ok(accepted.status),
+              key + " " + suggestion + ", suggested for " + value + ", expands (" +
+                  std::string(accepted.error.path) + ": " + accepted.error.message + ")");
+      }
+    }
+    // Rounding error is not off the grid: fs / 6000 written to 17 digits, and the back-to-back
+    // rate 1 / duration_s, both expand. At 4008 samples, 1 / prf_hz rounds just below
+    // duration_s, so the pair is compared in whole samples, not seconds.
+    check(is_ok(expand(triangle, {{"radar.prf_hz", "33333.333333333336"}, one_direction}).status),
+          "a triangle ramp interval of 6000 samples to rounding error expands");
+    check(is_ok(expand(triangle, {{"radar.prf_hz", "50000"}, one_direction}).status),
+          "a back-to-back triangle (prf_hz = 1 / duration_s) expands");
+    const Expansion samples_4008 =
+        expand(replace(triangle, "duration_s: 2.0e-5", "duration_s: 20.04e-6"),
+               {{"radar.prf_hz", "49900.199600798405"}, one_direction});
+    check(is_ok(samples_4008.status),
+          "a back-to-back triangle of 4008 samples expands (" +
+              std::string(samples_4008.error.path) + ": " + samples_4008.error.message + ")");
+    check_error("retired triangle sweep_interval_s",
+                replace(triangle,
+                        "author_sample_rate_hz: 200.0e6",
+                        "author_sample_rate_hz: 200.0e6, sweep_interval_s: 5.0e-5"),
+                {{"processing", "{doppler: {first_chirp: 0, chirp_stride: 2}}"}},
+                "$.radar.ramp.sweep_interval_s",
+                "");
     // The ADC samples within each ramp: a sample delay below 0 is refused at its key; 0 runs.
     check_error("negative fmcw sample delay",
                 fmcw,
@@ -583,7 +676,7 @@ output: {dir: out}
     ids += "]";
     const Expansion result = expand(
         read_file(root +
-                  "/examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml"),
+                  "/examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml"),
         {{"platform.position_m", "[-65.71493754133404, -5999.999999999999, 6000]"},
          {"platform.velocity_m_s", "[120, 0, 0]"},
          {"processing.image.center_m", "[0, 0, 0]"},
@@ -1095,8 +1188,8 @@ output: {dir: out}
         "  transmission_ids: [7000000001, 7000000012, 7000000023, "
         "7000000034, 7000000045, 7000000056, 7000000067, 7000000078]\n";
     for (const char* path :
-         {"examples/synthetic-aperture-radar/spotlight-sar/config/sar-td-scenario.yaml",
-          "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml"}) {
+         {"examples/simulation/scenarios/sar/spotlight/config/sar-td-scenario.yaml",
+          "examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml"}) {
       const std::string source = read_file(root + "/" + path);
       const Expansion authored = expand(source);
       check(is_ok(authored.status) && contains(source, spaced) &&
@@ -1230,7 +1323,7 @@ void check_nominal_jones(const std::string& root) {
 
   // FMCW follows the same rules: its dechirped timeline takes the reference too.
   const std::string fmcw =
-      read_file(root + "/examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml");
+      read_file(root + "/examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml");
   const std::string v = "      nominal_rx_jones: [[0.0, 0.0], [1.0, 0.0]]\n";
   const Expansion fmcw_scalar = expand(fmcw);
   check(is_ok(fmcw_scalar.status) && !contains(fmcw_scalar.yaml, "nominal_rx_jones"),
@@ -1398,7 +1491,7 @@ void check_error_origins(const std::string& root) {
 
   // FMCW ramp: the law's own keys and the waveform model's checks.
   const std::string fmcw =
-      read_file(root + "/examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml");
+      read_file(root + "/examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml");
   check_located("ramp slope",
                 fmcw,
                 "$.models.waveform.params.slope_hz_per_s",
@@ -1407,8 +1500,8 @@ void check_error_origins(const std::string& root) {
   check_located("ramp timing", fmcw, "$.models.timeline.models", "$.radar");
 
   // Land clutter regions keep their authored index.
-  const std::string clutter =
-      read_file(root + "/examples/pulse-doppler-radar/ground-clutter/surveillance-pd.yaml");
+  const std::string clutter = read_file(
+      root + "/examples/simulation/scenarios/land-clutter/pulse-doppler/surveillance-pd.yaml");
   check_located("clutter shape",
                 clutter,
                 "$.models.clutter.params.regions[0].shape.annulus.range_m",
@@ -1423,8 +1516,8 @@ void check_error_origins(const std::string& root) {
                 "$.clutter.regions[0]");
 
   // SAR image keys.
-  const std::string sar = read_file(
-      root + "/examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml");
+  const std::string sar =
+      read_file(root + "/examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml");
   check_located("sar image", sar, "$.stages.process.params.nx", "$.processing.image.nx");
   check_located("sar image dx", sar, "$.stages.process.params.dx", "$.processing.image.dx_m");
   check_located("sar image section",
@@ -1797,9 +1890,9 @@ namespace {
 
     // No example scenario's expansion has a sea.
     for (const char* path :
-         {"examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml",
-          "examples/pulse-doppler-radar/ground-clutter/airborne-pd.yaml",
-          "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml",
+         {"examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml",
+          "examples/simulation/scenarios/land-clutter/pulse-doppler/airborne-pd.yaml",
+          "examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml",
           "tests/simulator/terrain_rural_64m.yaml"}) {
       const Expansion example = expand(read_file(root + "/" + path));
       check(is_ok(example.status) && !contains(example.yaml, "curf.ocean_surface") &&
@@ -2364,8 +2457,8 @@ namespace {
 
     // No repository scenario has meshes.
     for (const char* path :
-         {"examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml",
-          "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml",
+         {"examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml",
+          "examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml",
           "tests/simulator/terrain_rural_64m.yaml",
           "tests/simulator/sea_x_ss3_32m.yaml"}) {
       const Expansion example = expand(read_file(root + "/" + path));
@@ -2461,7 +2554,7 @@ namespace {
     if (boat) {
       text +=
           "meshes:\n  boat:\n    mesh: {obj: "
-          "examples/maritime/assets/boat/boat.obj, id: 1}\n"
+          "examples/simulation/assets/boat/boat.obj, id: 1}\n"
           "    position_m: [0.0, 1000.0, 0.0]\n    attitude: [0.7071067811865476, 0.0, 0.0, "
           "-0.7071067811865476]\n    scattering: {method: " +
           std::string(sbr ? "sbr" : "po") + ", max_tile_m: 1.17, shadowing: true" +
@@ -2476,10 +2569,10 @@ namespace {
           std::string(fd ? "" : ", frequency_count: 65, first_bin: -32") + "}\n";
     } else {
       text +=
-          "meshes:\n  yard:\n    mesh: {obj: examples/synthetic-aperture-radar/complex-scene-cpp/"
+          "meshes:\n  yard:\n    mesh: {obj: examples/simulation/scenarios/sar/complex-scene/"
           "assets/diffuse-yard/diffuse-yard.obj, id: 1, materials: "
-          "examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/materials.json, "
-          "material_map: examples/synthetic-aperture-radar/complex-scene-cpp/assets/diffuse-yard/"
+          "examples/simulation/scenarios/sar/complex-scene/assets/diffuse-yard/materials.json, "
+          "material_map: examples/simulation/scenarios/sar/complex-scene/assets/diffuse-yard/"
           "material_map.json}\n    position_m: [0.0, 2457.4561328669756, 0.0]\n    scattering: "
           "{method: sbr, max_tile_m: 3.01, shadowing: true, max_bounces: 2, "
           "max_paths_per_row: 65536, diffuse: {enabled: " +
@@ -2507,7 +2600,7 @@ namespace {
     return text;
   }
 
-  // Each example's pipeline (config/*.yaml of complex-scene-cpp, generated by the Python helpers
+  // Each example's pipeline (config/*.yaml of complex-scene, generated by the Python helpers
   // of tests/physics_pipeline/complex_scene) against the expansion of the scenario of the same
   // case, under the example's run identity, with the example's names mapped to the scenario's
   // (timing -> timeline, tx_pattern and rx_pattern -> tx_antenna and rx_antenna, noise ->
@@ -2547,7 +2640,7 @@ namespace {
                           {"boat-and-reflectors-fd-po.yaml", true, true, false, false},
                           {"boat-and-reflectors-fd-sbr.yaml", true, true, true, false}};
     for (const Case& c : cases) {
-      const std::string label = std::string("complex-scene-cpp/config/") + c.file;
+      const std::string label = std::string("complex-scene/config/") + c.file;
       const std::string name = c.boat ? "boat" : "yard";
       const std::string method = c.sbr ? "sbr" : "po";
       std::vector<std::pair<std::string, std::string>> names = common;
@@ -2566,7 +2659,7 @@ namespace {
       ParamTree ours = parse_tree(std::string(yaml.data, yaml.size), label);
       scenario::destroy_text(output);
       ParamTree theirs = parse_tree(
-          read_file(root + "/examples/synthetic-aperture-radar/complex-scene-cpp/config/" + c.file),
+          read_file(root + "/examples/simulation/scenarios/sar/complex-scene/config/" + c.file),
           label);
       theirs = without_keys(theirs, {"plugins"});
       theirs.set("models", renamed_models(*theirs.find("models"), names));
@@ -2965,8 +3058,8 @@ namespace {
 
     // No example scenario's expansion has a wake.
     for (const char* path :
-         {"examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml",
-          "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml",
+         {"examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml",
+          "examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml",
           "tests/simulator/sea_x_ss3_32m.yaml",
           "tests/simulator/mesh_yard_16.yaml"}) {
       const Expansion example = expand(read_file(root + "/" + path));
@@ -3193,8 +3286,8 @@ namespace {
 
     // No example scenario's expansion has a seakeeping model.
     for (const char* path :
-         {"examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml",
-          "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml",
+         {"examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml",
+          "examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml",
           "tests/simulator/sea_x_ss3_32m.yaml"}) {
       const Expansion example = expand(read_file(root + "/" + path));
       check(is_ok(example.status) && !contains(example.yaml, "platform.seakeeping"),
@@ -3236,10 +3329,10 @@ int main(int argc, char** argv) {
 
   check_example(
       root,
-      "examples/pulse-doppler-radar/simulate-data/config/pd-array-scenario.yaml",
+      "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-array-scenario.yaml",
       {"schedule", "receive", "raw", "compress", "beam", "doppler", "cfar", "detections"});
   check_example(root,
-                "examples/pulse-doppler-radar/simulate-data/config/pd-scenario.yaml",
+                "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-scenario.yaml",
                 {"schedule",
                  "scatter",
                  "synthesize",
@@ -3251,34 +3344,35 @@ int main(int argc, char** argv) {
                  "detections"});
   check_example(
       root,
-      "examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml",
+      "examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml",
       {"schedule", "receive", "raw", "incident", "range", "beam", "doppler", "cfar", "detections"});
   check_example(root,
-                "examples/fmcw-radar/tdm-mimo/tdm-mimo-scenario.yaml",
+                "examples/simulation/scenarios/fmcw/tdm-mimo/tdm-mimo-scenario.yaml",
                 {"schedule", "receive", "raw", "range"});
   for (const char* variant :
        {"static-receiver", "moving-receiver", "moving-direct-path", "forward-scatter"})
-    check_example(root,
-                  std::string("examples/pulse-doppler-radar/bistatic/") + variant + ".yaml",
-                  {"schedule",
-                   "scatter",
-                   "synthesize",
-                   "receive",
-                   "raw",
-                   "compress",
-                   "doppler",
-                   "cfar",
-                   "detections"});
+    check_example(
+        root,
+        std::string("examples/simulation/scenarios/pulse-doppler/bistatic/") + variant + ".yaml",
+        {"schedule",
+         "scatter",
+         "synthesize",
+         "receive",
+         "raw",
+         "compress",
+         "doppler",
+         "cfar",
+         "detections"});
   check_example(root,
-                "examples/synthetic-aperture-radar/spotlight-sar/config/sar-td-scenario.yaml",
+                "examples/simulation/scenarios/sar/spotlight/config/sar-td-scenario.yaml",
                 {"schedule", "receive", "process", "raw"});
   check_example(root,
-                "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd-scenario.yaml",
+                "examples/simulation/scenarios/sar/spotlight/config/sar-fd-scenario.yaml",
                 {"schedule", "receive", "process", "raw"});
 
   // Pipeline configs are not scenarios.
-  check(!scenario::is_scenario(param_string(
-            read_file(root + "/examples/pulse-doppler-radar/simulate-data/config/pd.yaml"))),
+  check(!scenario::is_scenario(param_string(read_file(
+            root + "/examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml"))),
         "pd.yaml is not a scenario");
   check(is_ok(expand(kMinimal).status), "minimal scenario expands");
 
@@ -3331,7 +3425,7 @@ int main(int argc, char** argv) {
   // FMCW Doppler gathers every block into one map, so a longer collection splits by default
   // into blocks of 512 and keeps one Doppler FFT over all its ramps.
   const std::string fmcw_source =
-      read_file(root + "/examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml");
+      read_file(root + "/examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml");
   const Expansion fmcw_split = expand(fmcw_source, {{"radar.pulses", "1024"}});
   check(is_ok(fmcw_split.status) && contains(fmcw_split.yaml, "block_index: 1\n") &&
             !contains(fmcw_split.yaml, "block_index: 2\n") &&
@@ -3366,9 +3460,9 @@ int main(int argc, char** argv) {
             !contains(fmcw_blocks.yaml, "block_index: 3\n"),
         "an authored FMCW block of at most 512 splits the ramps");
   // Without Doppler (time-division transmit antennas) the default block splits the ramps.
-  const Expansion tdm_default =
-      expand(read_file(root + "/examples/fmcw-radar/tdm-mimo/tdm-mimo-scenario.yaml"),
-             {{"radar.pulses", "1024"}});
+  const Expansion tdm_default = expand(
+      read_file(root + "/examples/simulation/scenarios/fmcw/tdm-mimo/tdm-mimo-scenario.yaml"),
+      {{"radar.pulses", "1024"}});
   check(is_ok(tdm_default.status) && contains(tdm_default.yaml, "block_index: 1\n") &&
             contains(tdm_default.yaml, "pulses_per_block: 512\n    maximum_windows: 512"),
         "TDM FMCW without Doppler defaults to blocks of 512 (" +
@@ -3460,7 +3554,7 @@ int main(int argc, char** argv) {
   // FMCW follows the same rule: radar.array alone inserts a broadside beamformer
   // between the range FFT and Doppler.
   const std::string fmcw_array_source =
-      read_file(root + "/examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml");
+      read_file(root + "/examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml");
   const std::string fmcw_cfar =
       "{cfar: {doppler_train: 1, doppler_guard: 0, range_train: 2, range_guard: 1}}";
   const Expansion fmcw_array = expand(fmcw_array_source, {{"processing", fmcw_cfar}});
@@ -3493,7 +3587,7 @@ int main(int argc, char** argv) {
   // With several transmit antennas in radar.array the chain ends at the range
   // FFT, and the steps that are not TDM-aware are refused when authored.
   const std::string tdm_source =
-      read_file(root + "/examples/fmcw-radar/tdm-mimo/tdm-mimo-scenario.yaml");
+      read_file(root + "/examples/simulation/scenarios/fmcw/tdm-mimo/tdm-mimo-scenario.yaml");
   const Expansion tdm = expand(tdm_source);
   check(is_ok(tdm.status) && contains(tdm.yaml, "        tx_sequence: [0, 1]\n") &&
             contains(tdm.yaml, "tx_offsets_body_m:") &&
@@ -3605,7 +3699,7 @@ int main(int argc, char** argv) {
   // params. The Doppler stage's chirp_stride passes through unchanged (its
   // schema checks it at composition).
   const std::string fmcw =
-      read_file(root + "/examples/fmcw-radar/plugin-point-target/fmcw-scenario.yaml");
+      read_file(root + "/examples/simulation/scenarios/fmcw/point-target/fmcw-scenario.yaml");
   const Expansion stride1 = expand(fmcw);
   const Expansion stride2 = expand(fmcw, {{"processing.doppler", "{chirp_stride: 2}"}});
   check(is_ok(stride1.status) && is_ok(stride2.status), "fmcw chirp strides expand");

@@ -16,7 +16,7 @@ set_target_properties(curf_scenario_builders PROPERTIES
   POSITION_INDEPENDENT_CODE YES)
 target_compile_definitions(curf_scenario_builders PRIVATE CURF_SCENARIO_BUILD)
 target_compile_options(curf_scenario_builders PRIVATE -Wall -Wextra -Wpedantic)
-target_link_libraries(curf_scenario_builders PUBLIC cuRF::config cuRF::core)
+target_link_libraries(curf_scenario_builders PUBLIC cuRF::config cuRF::common)
 target_include_directories(curf_scenario_builders
   PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
   PRIVATE "${PROJECT_SOURCE_DIR}/src/simulation/builtin")
@@ -37,7 +37,7 @@ target_compile_options(curf_scenario PRIVATE -Wall -Wextra -Wpedantic)
 # positions as src/simulation/builtin/radio/platform.cpp, including near broadside on ARM.
 # The property covers every target of this directory, the builders object library included.
 set_source_files_properties(src/radar.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
-target_link_libraries(curf_scenario PUBLIC cuRF::config cuRF::core)
+target_link_libraries(curf_scenario PUBLIC cuRF::config cuRF::common)
 target_include_directories(curf_scenario PUBLIC
   "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")

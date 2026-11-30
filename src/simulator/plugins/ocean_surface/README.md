@@ -5,27 +5,14 @@ SPDX-License-Identifier: Apache-2.0
 
 # ocean_surface
 
-This directory contains the sea-surface environment models: `curf.ocean_surface.sea` (JONSWAP
-spectrum, choppy and second-order waves, current), `curf.ocean_surface.components` (an explicit list of
-waves) and the diagnostic stage `curf.ocean_surface.probe`. It builds the plug-in
-`curf_ocean_surface_plugin`
-(`<install-prefix>/lib/curf/plugins/libcurf_ocean_surface_plugin.so`, plug-in name
-`curf.ocean_surface`), the static library `curf_ocean_surface_core` and the executables
-`ocean_dump` and `ocean_bench`.
+This directory builds `curf_ocean_surface_plugin`, which registers the runtime sea models and probe. The core library and ocean tools build in their respective source directories linked below.
 
 ## Layout
 
-- `plugin_entry.cpp`: plug-in registration.
-- `model/`: the sea models, their schemas, queries and the probe stage.
-- `spectrum/`: the spectrum and its moments.
-- `cascade/`: the initial spectrum and cascade plan.
-- `evolution/`: time evolution of the tiles.
-- `choppy/`, `second_order/`, `components/`: choppy geometry, bound waves and the wave sum.
-- `sampling/`: evaluation of the surface at sample points.
-- `tools/`: sources of `ocean_dump` and `ocean_bench`.
+Local `plugin_entry.cpp` and `model/` register the sea models, schema, and probe. Spectrum, cascade, evolution, wave components, and sampling live in [callable ocean physics](../../../simulation/ocean_surface). The example utilities live in [tools/ocean_surface](../../../../tools/ocean_surface).
 
 ## Documentation
 
-- [Plug-in page](../../../../docs/plugins/ocean_surface.md)
-- [Ocean surface](../../../../docs/physics/ocean-surface.md)
-- [Sea clutter](../../../../docs/physics/sea-clutter.md)
+- [Plug-in page](../../../../docs/reference/simulation/plugins/ocean_surface.md)
+- [Ocean surface](../../../../docs/explanation/simulation/physics/ocean-surface.md)
+- [Sea clutter](../../../../docs/explanation/simulation/physics/sea-clutter.md)

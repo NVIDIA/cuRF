@@ -10,7 +10,7 @@ file(GLOB _terrain_physics_sources CONFIGURE_DEPENDS
 add_library(curf_terrain_physics STATIC ${_terrain_physics_sources})
 add_library(cuRF::terrain_physics ALIAS curf_terrain_physics)
 target_include_directories(curf_terrain_physics PUBLIC "${PROJECT_SOURCE_DIR}/src/simulation/terrain")
-target_link_libraries(curf_terrain_physics PUBLIC cuRF::core cuRF::internal CUDA::cudart)
+target_link_libraries(curf_terrain_physics PUBLIC cuRF::common cuRF::internal CUDA::cudart)
 target_compile_options(curf_terrain_physics
   PRIVATE
     "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Wno-missing-field-initializers>"

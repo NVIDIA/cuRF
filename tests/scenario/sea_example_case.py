@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """One case of the sea-clutter SAR example as the example's own pipeline and as a sea scenario.
 
-The example (examples/maritime/sea-clutter-sar) expands a point-target scenario and edits the
+The sea-clutter SAR example expands a point-target scenario and edits the
 expansion in scripts/sar_case.py: it adds the sea, the clutter mechanism and polarized antennas.
 This script runs the same steps with the example's own functions (sar_case.derive, scenario,
 expand and sea_pipeline, as sar_case.main does without --calibration) and writes:
@@ -36,7 +36,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE = ROOT / "examples" / "maritime" / "sea-clutter-sar"
+EXAMPLE = ROOT / "examples" / "simulation" / "scenarios" / "maritime" / "sea-clutter-sar"
 sys.path.insert(0, str(EXAMPLE / "scripts"))
 import sar_case  # noqa: E402  (the example's own script)
 

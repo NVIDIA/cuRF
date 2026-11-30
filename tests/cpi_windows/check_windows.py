@@ -32,7 +32,7 @@ Modes:
   for the same family and length, and within 1e-9 of SciPy's gains. Wrong-length, all-zero
   and old-form windows are refused at configuration.
 
-Runs write beneath the simulate-data example's data/output and are deleted on success.
+Runs write beneath the pulse-Doppler point-target example's data/output and are deleted on success.
 
 Usage: check_windows.py SDK_PREFIX REPOSITORY_ROOT MODE [WEIGHTS_TOOL]
 (WEIGHTS_TOOL for weights and fmcw)
@@ -414,7 +414,7 @@ FMCW_PARAMETERS = {
 
 
 def fmcw_scenario(out_dir, processing):
-    """A one-channel FMCW scenario (the plugin-point-target radar without its array)."""
+    """A one-channel FMCW scenario (the FMCW point-target radar without its array)."""
     return {
         "curf": {"scenario": 1},
         "mode": "fmcw",

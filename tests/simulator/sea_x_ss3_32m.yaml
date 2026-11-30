@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
-# The sea-clutter SAR example (examples/maritime/sea-clutter-sar) at test size: case
+# The sea-clutter SAR example (examples/simulation/scenarios/maritime/sea-clutter-sar) at test size: case
 # x-ss3-upwind-vv (X band, 35 deg, sea state 3, looking upwind, VV) with a 32 m patch region
 # (the example's is 512 m): 64 pulses of 281 frequency steps, 1024 patches, the sea over 160 m at
 # 0.5 m. The test simulator.sea.example runs it through the example harness and through
@@ -11,9 +11,8 @@
 # scripts/sar_case.py steps, from the repository root:
 #
 #   python tests/scenario/sea_example_case.py \
-#       examples/maritime/sea-clutter-sar/config/x-ss3-upwind-vv.yaml OUT \
+#       examples/simulation/scenarios/maritime/sea-clutter-sar/config/x-ss3-upwind-vv.yaml OUT \
 #       --runner <build>/tools/curf_run/curf-run \
-#       --context examples/maritime/sea-clutter-sar/config/run-context.yaml \
 #       --region-m 32 --image-margin-m 8 --output-dir simulator-sea-output
 #
 # This file is OUT/sea-scenario.yaml below this header (scenario.sea_example checks that it

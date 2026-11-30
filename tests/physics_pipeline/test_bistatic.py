@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""Bistatic pulse-Doppler checks (docs/physics/bistatic.md).
+"""Bistatic pulse-Doppler checks (docs/explanation/simulation/physics/bistatic.md).
 
 test_pd's pipeline (pd.yaml: 77 GHz, Barker-13 sampled one sample per chip,
 32 pulses at 20 kHz, noise off, TX loss 2) with a `receiver_platform` model
@@ -99,7 +99,7 @@ from radar_physics import SPEED_OF_LIGHT_MPS, received_amplitude_sqrt_w
 from test_pd import BARKER13, PD, PD_ARRAY, Radar
 
 ROOT = curf_pipeline.ROOT
-sys.path.insert(0, str(ROOT / "examples/pulse-doppler-radar/bistatic"))
+sys.path.insert(0, str(ROOT / "examples/simulation/scenarios/pulse-doppler/bistatic"))
 import bistatic as example  # noqa: E402
 
 C = SPEED_OF_LIGHT_MPS
@@ -107,9 +107,9 @@ TX_LOSS = 2.0
 RCS_M2 = 2.0
 RTOL = 1e-5
 PHASE_RAD = 1e-4
-FMCW = "examples/fmcw-radar/plugin-point-target/pipeline-rdm.yaml"
-SAR_FD = "examples/synthetic-aperture-radar/spotlight-sar/config/sar-fd.yaml"
-EXAMPLE = "examples/pulse-doppler-radar/bistatic/static-receiver.yaml"
+FMCW = "examples/simulation/scenarios/fmcw/point-target/pipeline-rdm.yaml"
+SAR_FD = "examples/simulation/scenarios/sar/spotlight/config/sar-fd.yaml"
+EXAMPLE = "examples/simulation/scenarios/pulse-doppler/bistatic/static-receiver.yaml"
 
 
 # --------------------------------------------------------------------------
@@ -1380,7 +1380,7 @@ def test_forward_scatter_needs_base(rejected_pipeline):
     assert "$.models.rcs.models.base: required model slot is missing" in stderr, stderr[-500:]
 
 
-FS_EXAMPLE = ROOT / "examples/pulse-doppler-radar/bistatic/forward-scatter.yaml"
+FS_EXAMPLE = ROOT / "examples/simulation/scenarios/pulse-doppler/bistatic/forward-scatter.yaml"
 
 
 def test_forward_scatter_receive_history(run_pipeline):

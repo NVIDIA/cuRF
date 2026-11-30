@@ -7,7 +7,7 @@ the scene origin (identity attitude, TX at the origin, RX element 0 at the
 origin, the other elements along body +y), so each echo has known two-leg
 geometry. Expected values come from the run's own config plus these overrides.
 
-Conventions under test (README of examples/fmcw-radar/plugin-point-target):
+Conventions under test (README of examples/simulation/scenarios/fmcw/point-target):
 the synthesizer writes LO * conj(RX), so a ramp of signed slope S and start
 frequency f0 gives, for a two-way delay tau frozen at the ramp start,
 
@@ -35,7 +35,7 @@ from radar_physics import SPEED_OF_LIGHT_MPS, received_amplitude_sqrt_w
 
 C = SPEED_OF_LIGHT_MPS
 ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE = "examples/fmcw-radar/plugin-point-target"
+EXAMPLE = "examples/simulation/scenarios/fmcw/point-target"
 PHYSICAL = f"{EXAMPLE}/pipeline-physical.yaml"
 RDM = f"{EXAMPLE}/pipeline-rdm.yaml"
 
@@ -746,18 +746,24 @@ def test_ddm_scenario_captures_short_final_block(
 
 
 @pytest.mark.parametrize(
-    ("sweep", "doppler"),
+    ("sweep", "doppler", "prf_hz"),
     [
-        ("up", "{}"),
-        ("down", "{}"),
-        ("down", "{reverse_range_bins: false}"),
-        ("triangle", "{first_chirp: 0, chirp_stride: 2}"),
-        ("triangle", "{first_chirp: 1, chirp_stride: 2}"),
+        ("up", "{}", 20000),
+        ("down", "{}", 20000),
+        ("down", "{reverse_range_bins: false}", 20000),
+        ("triangle", "{first_chirp: 0, chirp_stride: 2}", 50000),
+        ("triangle", "{first_chirp: 1, chirp_stride: 2}", 50000),
+        ("triangle", "{first_chirp: 0, chirp_stride: 2}", 25000),
     ],
-    ids=["up", "down-default", "down-explicit", "triangle-up", "triangle-down"],
+    ids=["up", "down-default", "down-explicit", "triangle-up", "triangle-down", "triangle-paced"],
 )
-def test_scenario_sweep_detection(run_pipeline, request, sweep, doppler):
-    """Each supported sweep selection locates a moving point on the physical axes."""
+def test_scenario_sweep_detection(run_pipeline, request, sweep, doppler, prf_hz):
+    """Each supported sweep selection locates a moving point on the physical axes.
+
+    prf_hz is the ramp rate: a triangle at 50 kHz (1 / duration) runs its pairs back to back,
+    one at 25 kHz starts a pair every 2 / prf_hz = 80 us with idle time after it. The Doppler
+    axis of the selected direction must then use the 80 us pair interval.
+    """
     slope = "-3.0e12" if sweep == "down" else "3.0e12"
     author_rate = ", author_sample_rate_hz: 2.0e8" if sweep == "triangle" else ""
     run = run_pipeline(
@@ -767,7 +773,7 @@ def test_scenario_sweep_detection(run_pipeline, request, sweep, doppler):
             "scene.targets=[{id: 17, position_m: [25, 0, 0], velocity_m_s: [5, 0, 0], rcs_sqm: 2}]",
             "platform={position_m: [0, 0, 0]}",
             "radar.pulses=32",
-            f"radar.prf_hz={50000 if sweep == 'triangle' else 20000}",
+            f"radar.prf_hz={prf_hz}",
             f"radar.ramp={{duration_s: 2.0e-5, slope_hz_per_s: {slope}, "
             f"sweep: {sweep}{author_rate}}}",
             "radar.array={rx_offsets_body_m: [[0, 0, 0]], tx_offsets_body_m: [[0, 0, 0]]}",
@@ -782,6 +788,15 @@ def test_scenario_sweep_detection(run_pipeline, request, sweep, doppler):
     for axis, index, expected in (("range_m", fast, 25), ("velocity_mps", slow, 5)):
         step = block["frame"]["axes"][axis]["step"]
         assert block["axes"][axis][index] == pytest.approx(expected, abs=step / 2)
+    if sweep == "triangle":
+        # One Doppler sample per pair, each 2 / prf_hz apart, in an F-point FFT.
+        effective_hz, _ = scenario_axes()
+        pair_s = 2 / prf_hz
+        fft_size = len(block["axes"]["velocity_mps"])
+        expected_step = 0.5 * (C / effective_hz) / (fft_size * pair_s)
+        assert block["frame"]["axes"]["velocity_mps"]["step"] == pytest.approx(
+            expected_step, rel=1e-3
+        )
 
 
 def scenario_axes():
@@ -1705,7 +1720,7 @@ def test_tdm_refusals(rejected_pipeline):
     # Several transmit antennas on a fast-time (pulse-Doppler) timeline.
     offsets = ", ".join(str(offset) for offset in two)
     log = rejected_pipeline(
-        "examples/pulse-doppler-radar/simulate-data/config/pd-array.yaml",
+        "examples/simulation/scenarios/pulse-doppler/point-target/config/pd-array.yaml",
         "fmcw-tdm-refuse-pd",
         [f"models.array.params.tx_offsets_body_m=[{offsets}]"],
     )
@@ -1746,7 +1761,7 @@ def test_adc_window_outside_the_ramp_is_refused(
 
 
 # The runnable example: two transmit antennas, four receive elements, three targets.
-TDM_EXAMPLE = "examples/fmcw-radar/tdm-mimo/tdm-mimo-scenario.yaml"
+TDM_EXAMPLE = "examples/simulation/scenarios/fmcw/tdm-mimo/tdm-mimo-scenario.yaml"
 
 
 def test_tdm_example_matches_closed_form_echoes(run_pipeline):

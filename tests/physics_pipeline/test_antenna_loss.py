@@ -46,7 +46,7 @@ from test_pd import (
 )
 from test_sar import load_models, pulse_times_s
 
-SAR_TD = "examples/synthetic-aperture-radar/spotlight-sar/config/sar-td.yaml"
+SAR_TD = "examples/simulation/scenarios/sar/spotlight/config/sar-td.yaml"
 
 RTOL = 1e-5
 PEAK_GAIN = 10.0

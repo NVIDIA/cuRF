@@ -8,7 +8,7 @@ set_target_properties(curf_dsp_cluster_stage PROPERTIES
   CUDA_ARCHITECTURES "${CURF_CUDA_ARCHITECTURES}" CUDA_RUNTIME_LIBRARY Shared
   CUDA_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE YES)
 target_link_libraries(curf_dsp_cluster_stage PUBLIC cuRF::runtime
-  PRIVATE cuRF::processing cuRF::internal cuRF::contracts CUDA::cudart)
+  PRIVATE cuRF::core cuRF::internal cuRF::contracts CUDA::cudart)
 target_compile_options(curf_dsp_cluster_stage PRIVATE
   "$<$<COMPILE_LANGUAGE:CUDA>:--fmad=false;-Xcompiler=-Wall,-Wextra,-Wpedantic,-fno-fast-math,-ffp-contract=off>")
 curf_add_plugin(curf_dsp_cluster_plugin VERSION "${CURF_SDK_VERSION}"

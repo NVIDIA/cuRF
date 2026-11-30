@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Checks of one evolving tile (docs/physics/ocean-surface.md): the FP64 host reference
-// and the FP32 GPU evaluator against the closed-form Airy fields of hand-built spectra, GPU vs
-// host on a realized sea, time derivatives and Parseval in time, phase speed with and without
-// current, 64-seed ensemble statistics against Phi, crest sharpening by D, and determinism.
+// Checks of one evolving tile (docs/explanation/simulation/physics/ocean-surface.md): the FP64 host
+// reference and the FP32 GPU evaluator against the closed-form Airy fields of hand-built spectra,
+// GPU vs host on a realized sea, time derivatives and Parseval in time, phase speed with and
+// without current, 64-seed ensemble statistics against Phi, crest sharpening by D, and determinism.
 // The first argument names the check; ctest registers each as ocean_surface.evolution.<check>.
 
 #include <algorithm>
