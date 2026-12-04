@@ -169,7 +169,9 @@ starts at the transmission and window `k`'s nominal transmission ID is
 `first_transmission_id + k`. Every pulse uses the one carrier, power and
 waveform ID 0, and no pulse echoes into a later window (`lookback_s = 0`).
 `describe()` reports `uniform_pri` only when every `pri_s` entry is equal, and
-always `bounded` and `constant_carrier`. It is host-only.
+always `bounded` and `constant_carrier`. It is host-only. The PD range-Doppler
+stage refuses a timeline that is not `uniform_pri`, so use the staggered
+timeline in a pipeline without that stage.
 
 ```bash
   --set "models.pd_timing={type: example.timeline.staggered, params: {collection_id: 1, epoch_gps_ns: 1400000000000000000, pulse_count: 32, pri_s: [5.0e-5, 6.0e-5], carrier_hz: 7.7e10, peak_power_w: 1, sample_count: 128, axis0: 0, axis_step: 1.0e-8, receiver_id: 7, transmitter_id: 7, tx_phase_ref_id: 1, rx_phase_ref_id: 1}}"

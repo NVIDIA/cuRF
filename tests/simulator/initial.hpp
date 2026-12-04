@@ -10,8 +10,9 @@
  *   the pipeline setup() prepared (Route::prepared).
  * - update_start: setup() with the configuration's targets and beam taken out, then
  *   update_targets() and update_beam(side, ...) with them (for each side the configuration
- *   steers), then execute(); the dwell is rebuilt ("the first dwell after setup() cannot be
- *   re-armed") when anything was updated and runs as prepared otherwise.
+ *   steers), then execute(); when anything was updated the dwell is a restage of the prepared
+ *   pipeline (in place) or a rebuild (a pipeline that cannot restage, or capacities the updates
+ *   raise), and it runs as prepared otherwise.
  * - initial_agrees: both, byte for byte (samples, start, pulse times, noise power).
  */
 #pragma once
@@ -63,8 +64,6 @@ namespace simtest {
   inline double initial_seconds(std::chrono::steady_clock::time_point start) {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   }
-
-  constexpr const char* kFirstDwellReason = "the first dwell after setup() cannot be re-armed";
 
   /** Dwell 0 of `config` with its own targets and beam: setup() prepares it, execute() runs it. */
   inline Dwell config_start(const sim::SimulatorConfig& config,
@@ -120,11 +119,13 @@ namespace simtest {
     start = std::chrono::steady_clock::now();
     ok(simulator.execute(), simulator, label + ": the first dwell after the updates");
     if (times) times->first_s = initial_seconds(start);
-    expect_route(
-        simulator,
-        updated ? curf::simulator_detail::Route::rebuilt : curf::simulator_detail::Route::prepared,
-        kFirstDwellReason,
-        label + " (updates)");
+    // Updates pending at the first dwell go in with a restage of the prepared pipeline (in
+    // place), or rebuild it (a pipeline that cannot restage, or capacities the updates raise).
+    const curf::simulator_detail::DwellRecord record = initial_record(simulator);
+    require(
+        updated ? record.route != curf::simulator_detail::Route::prepared
+                : record.route == curf::simulator_detail::Route::prepared,
+        label + " (updates): ran " + initial_route_name(record.route) + " (" + record.reason + ")");
     return typed_dwell(simulator);
   }
 

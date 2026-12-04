@@ -25,6 +25,9 @@ namespace curf::complex_scene {
   // curf.complex_scene.sbr: the PO controls and the SBR controls.
   const ParamSchema& sbr_schema() noexcept;
 
+  // curf.complex_scene.table: the polarization.
+  const ParamSchema& table_schema() noexcept;
+
   // curf.complex_scene.scene_sbr: sbr's controls, anchor_max_s and diagnostics.
   const ParamSchema& scene_sbr_schema() noexcept;
 }  // namespace curf::complex_scene

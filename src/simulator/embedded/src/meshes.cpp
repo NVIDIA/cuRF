@@ -43,6 +43,7 @@
 #include "stage/mesh_carrier_scene.hpp"
 #include "stage/models.hpp"
 #include "stage/surface_patches.hpp"
+#include "stage/table_source.hpp"
 #endif
 
 namespace curf::simulator_detail {
@@ -114,6 +115,7 @@ namespace curf::simulator_detail {
       ParamTree tree = ParamTree::object();
       if (!data.obj.empty()) tree.set("obj", data.obj);
       if (s.procedural) tree.set("procedural", procedural_tree(*s.procedural));
+      if (!data.table.empty()) tree.set("table", data.table);
       set_if(tree, "id", s.id);
       if (!data.materials.empty()) tree.set("materials", data.materials);
       if (!data.material_map.empty()) tree.set("material_map", data.material_map);
@@ -164,6 +166,8 @@ namespace curf::simulator_detail {
           return "sbr";
         case MeshMethod::scene:
           return "scene";
+        case MeshMethod::table:
+          return "table";
       }
       return "";
     }
@@ -213,7 +217,7 @@ namespace curf::simulator_detail {
       if (m.scattering.method != MeshMethod::none) {
         ParamTree scattering = ParamTree::object();
         scattering.set("method", method_name(m.scattering.method));
-        if (m.scattering.method != MeshMethod::scene) {
+        if (m.scattering.method != MeshMethod::scene && m.scattering.method != MeshMethod::table) {
           const ParamTree solver = solver_tree(m.scattering);
           for (const auto& [key, value] : solver.entries()) scattering.set(key, value);
         }
@@ -243,7 +247,7 @@ namespace curf::simulator_detail {
       if (!finite(s.discovery.coverage_rad)) return prefix + ".discovery.coverage_rad";
       if (!finite(s.diffuse.density_per_m2)) return prefix + ".diffuse.density_per_m2";
       message = "is not an enumerator";
-      if (s.method > MeshMethod::scene) return prefix + ".method";
+      if (s.method > MeshMethod::table) return prefix + ".method";
       return {};
     }
 
@@ -330,6 +334,12 @@ namespace curf::simulator_detail {
         return path + ".terrain_shadow";
       message = "method scene needs SimulatorConfig::mesh_scene";
       if (m.scattering.method == MeshMethod::scene && !in.mesh_scene)
+        return path + ".scattering.method";
+      message = "method table needs MeshSource::table, a scattering-center table";
+      if (m.scattering.method == MeshMethod::table && m.mesh.table.empty())
+        return path + ".scattering.method";
+      message = "a mesh with MeshSource::table is scattered by method table, which reads the table";
+      if (m.scattering.method != MeshMethod::table && !m.mesh.table.empty())
         return path + ".scattering.method";
       return {};
     }
@@ -422,10 +432,15 @@ namespace curf::simulator_detail {
       // not scatter takes none: a control set on either would be ignored.
       for (std::size_t i = 0; i < in.meshes.size(); ++i) {
         const MeshScattering& s = in.meshes[i].scattering;
-        if (s.method != MeshMethod::scene && s.method != MeshMethod::none) continue;
+        if (s.method != MeshMethod::scene && s.method != MeshMethod::none &&
+            s.method != MeshMethod::table)
+          continue;
         const std::string control = set_control(s);
         message = s.method == MeshMethod::scene
                       ? "a mesh with method scene takes its controls from mesh_scene"
+                  : s.method == MeshMethod::table
+                      ? "a mesh with method table takes no solver controls: its table holds the "
+                        "scattering"
                       : "a mesh that does not scatter (method none) takes no solver controls";
         if (!control.empty()) return mesh_path(i) + ".scattering." + control;
       }
@@ -497,7 +512,7 @@ namespace curf::simulator_detail {
         }
         const std::string_view key = next_word(rest);
         for (const std::string_view known :
-             {"obj", "materials", "material_map", "material_frequency_hz", "id"})
+             {"obj", "table", "materials", "material_map", "material_frequency_hz", "id"})
           if (key == known) return base + ".mesh." + std::string(key);
         return base + ".mesh";
       }
@@ -530,6 +545,14 @@ namespace curf::simulator_detail {
   }  // namespace
 
   bool complex_scene_available() noexcept {
+#if defined(CURF_SIMULATOR_COMPLEX_SCENE)
+    return complex_scene::kSolversBuilt;
+#else
+    return false;
+#endif
+  }
+
+  bool scatterer_tables_available() noexcept {
 #if defined(CURF_SIMULATOR_COMPLEX_SCENE)
     return true;
 #else
@@ -623,7 +646,36 @@ namespace curf::simulator_detail {
                    : invalid("a Simulator input is outside its range");
       }
       const MeshMethod method = data.value.scattering.method;
+      if (method == MeshMethod::table) {
+        // The mechanism's sphere: around every center and the mesh origin.
+        if (const std::shared_ptr<const complex_scene::LoadedTable>& table = model->table()) {
+          data.center_m = {table->center_m.x, table->center_m.y, table->center_m.z};
+          data.radius_m = table->radius_m;
+          data.sphere = true;
+          // Held for as long as this configuration is, so rebuilt pipelines share them (setup()
+          // runs on the Simulator's device).
+          std::shared_ptr<const complex_scene::DeviceTable> device;
+          const Status uploaded = complex_scene::device_scatterer_table(table, device);
+          if (!is_ok(uploaded)) {
+            refuse(error, path + ".mesh.table", uploaded.message ? uploaded.message : "");
+            return uploaded.code == StatusCode::out_of_memory
+                       ? failure(StatusCode::out_of_memory, "the Simulator is out of memory")
+                       : uploaded;
+          }
+          data.table_host = table;
+          data.table_device = std::move(device);
+        }
+        return success();
+      }
       if (method != MeshMethod::po && method != MeshMethod::sbr) return success();
+      if constexpr (!complex_scene::kSolversBuilt) {
+        // Built without the OptiX headers: only tables scatter.
+        refuse(error,
+               path + ".scattering.method",
+               complex_scene::solvers_unavailable(
+                   method == MeshMethod::sbr ? "curf.complex_scene.sbr" : "curf.complex_scene.po"));
+        return unsupported("this build has no PO or SBR solver");
+      }
       ParamTree solver = solver_tree(data.value.scattering);
       // The tile plan does not depend on the polarization, which the scenario derives from the
       // antennas; the solver requires one.
@@ -670,6 +722,14 @@ namespace curf::simulator_detail {
     }
 
     Status scene_check(const MeshScene& scene, config::Error& error) {
+#if !CURF_COMPLEX_SCENE_SOLVERS
+      // Built without the OptiX headers: no scene solver.
+      (void)scene;
+      refuse(error,
+             "mesh_scene",
+             complex_scene::solvers_unavailable("curf.complex_scene.scene_sbr"));
+      return unsupported("this build has no scene solver");
+#else
       ParamTree params = scene_tree(scene);
       params.set("polarization", "hh");  // derived from the antennas later; not checked here
       try {
@@ -691,6 +751,7 @@ namespace curf::simulator_detail {
         return invalid("a Simulator input is outside its range");
       }
       return success();
+#endif
     }
 #endif
   }  // namespace
@@ -699,15 +760,22 @@ namespace curf::simulator_detail {
     try {
       const char* message = "";
       if (!complex_scene_available()) {
-        const char* part = !in.meshes.empty()                 ? "meshes"
+        // Built without the OptiX headers: scatterer tables run; meshes for the PO, SBR and
+        // scene solvers, mesh_scene and sea hulls need the ray tracer. A mesh that names a
+        // table is left to the checks below, which refuse a table with any other method.
+        bool solver_mesh = false;
+        for (const Mesh& mesh : in.meshes)
+          solver_mesh = solver_mesh ||
+                        (mesh.scattering.method != MeshMethod::table && mesh.mesh.table.empty());
+        const char* part = solver_mesh                        ? "meshes"
                            : in.mesh_scene                    ? "mesh_scene"
                            : in.sea && !in.sea->hulls.empty() ? "sea.hulls"
                                                               : nullptr;
         if (part != nullptr) {
           refuse(error,
                  part,
-                 "meshes need the complex scene, which this build lacks (it was built without "
-                 "the OptiX headers)");
+                 "needs the complex scene's ray tracer and solvers, which this build lacks (it "
+                 "was built without the OptiX headers); scatterer tables (method table) run");
           return unsupported("the Simulator does not support this request");
         }
       }
@@ -724,8 +792,11 @@ namespace curf::simulator_detail {
         data.obj = absolute_path(in.meshes[i].mesh.obj);
         data.materials = absolute_path(in.meshes[i].mesh.materials);
         data.material_map = absolute_path(in.meshes[i].mesh.material_map);
-        data.value.mesh.obj = data.value.mesh.materials = data.value.mesh.material_map = {};
+        data.table = absolute_path(in.meshes[i].mesh.table);
+        data.value.mesh.obj = data.value.mesh.materials = data.value.mesh.material_map =
+            data.value.mesh.table = {};
         for (const auto& [file, key] : {std::pair{&data.obj, "obj"},
+                                        std::pair{&data.table, "table"},
                                         std::pair{&data.materials, "materials"},
                                         std::pair{&data.material_map, "material_map"}}) {
           if (file->empty()) continue;
@@ -763,18 +834,23 @@ namespace curf::simulator_detail {
   Status check_meshes(const ConfigData& config, config::Error& error) noexcept {
     try {
       if (config.meshes.empty()) return success();
-      if (config.mode != Mode::fmcw && config.timing.value.history_pulses > 0) {
+      // Table targets are per-transmission points, which synthesis's look-back check covers.
+      const bool look_back =
+          std::any_of(config.meshes.begin(), config.meshes.end(), [](const MeshData& mesh) {
+            return mesh.value.scattering.method != MeshMethod::table;
+          });
+      if (look_back && config.mode != Mode::fmcw && config.timing.value.history_pulses > 0) {
         refuse(error,
                "timing.history_pulses",
-               "must be 0 with meshes: the complex-scene mechanisms refuse look-back "
-               "transmissions");
+               "must be 0 with meshes other than method table: the complex-scene mechanisms "
+               "po, sbr and scene refuse look-back transmissions");
         return invalid("a Simulator input is outside its range");
       }
-      if (config.mode == Mode::fmcw && config.ramp.value.history_ramps > 0) {
+      if (look_back && config.mode == Mode::fmcw && config.ramp.value.history_ramps > 0) {
         refuse(error,
                "ramp.history_ramps",
-               "must be 0 with meshes: the complex-scene mechanisms refuse look-back "
-               "transmissions");
+               "must be 0 with meshes other than method table: the complex-scene mechanisms "
+               "po, sbr and scene refuse look-back transmissions");
         return invalid("a Simulator input is outside its range");
       }
       for (const MeshData& mesh : config.meshes)
@@ -850,6 +926,14 @@ namespace curf::simulator_detail {
       return result;
     }
   }  // namespace
+
+  std::uint64_t scatterer_table_uploads() noexcept {
+#if defined(CURF_SIMULATOR_COMPLEX_SCENE)
+    return complex_scene::scatterer_table_uploads();
+#else
+    return 0;
+#endif
+  }
 
   Status check_mesh_geometry(const ConfigData& config,
                              const DwellIdentity& identity,
@@ -981,8 +1065,8 @@ namespace curf::simulator_detail {
       // mesh_m<i>_motion: its linear pose.
       std::string_view below = rest;
       std::string part;
-      if (below.starts_with("_po") || below.starts_with("_sbr")) {
-        below.remove_prefix(below.starts_with("_po") ? 3 : 4);
+      if (below.starts_with("_po") || below.starts_with("_sbr") || below.starts_with("_table")) {
+        below.remove_prefix(below.starts_with("_po") ? 3 : below.starts_with("_sbr") ? 4 : 6);
         part = ".scattering";
       } else if (below.starts_with("_motion")) {
         return base;

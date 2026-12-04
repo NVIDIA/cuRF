@@ -28,6 +28,9 @@ void report_channel_zero(const std::filesystem::path& path) {
 
 From the example's build directory, run the two applications with the same
 input and aperture selection. Replace the collection path for your dataset.
+The defaults select the central 512 pulses; the 128-pulse collection of the
+[first SAR image tutorial](../../tutorials/core/first-sar-image.md) needs
+`--pulses 128 --size 128 --spacing 16` on both commands.
 
 ```bash
 collection=/path/to/collection.cphd

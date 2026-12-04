@@ -423,7 +423,9 @@ class Builder:
         region = [spec["cells"] * spec["spacing_m"]] * 2
         g = self.cases["common"]["geometry"]
         slant, speed = float(g["slant_range_m"]), float(g["speed_mps"])
-        sigma_x = (slant / speed) * radial_velocity_std(sea, float(case["inc"])) if sea else 0.0
+        # Rounded to 1 um: the spectral integral's last digits vary between machines, and the
+        # generated configs must be the same text everywhere (make_configs.py --check).
+        sigma_x = round((slant / speed) * radial_velocity_std(sea, float(case["inc"])), 6) if sea else 0.0
         return collection(self.cases, self.review, region_m=region, spacing_m=spec["spacing_m"], band=case["band"],
                           incidence_deg=float(case["inc"]), slant_range_m=slant, speed_mps=speed, sigma_x_m=sigma_x)
 

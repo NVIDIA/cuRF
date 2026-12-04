@@ -549,10 +549,8 @@ namespace {
                     dwell_s * 1e3,
                     record.route == detail::Route::rebuilt ? "rebuilt" : "prepared or in place",
                     record.reason.c_str());
-      require(record.route == detail::Route::rebuilt &&
-                  record.reason ==
-                      (k == 0 ? std::string("the first dwell after setup() cannot be re-armed")
-                              : std::string(reason)),
+      // Dwell 0 too: its pending platform cannot go in with a restage of these models.
+      require(record.route == detail::Route::rebuilt && record.reason == reason,
               label + ": dwell " + std::to_string(k) + " took another route (\"" + record.reason +
                   "\")");
       dwells.push_back(typed_dwell(simulator));

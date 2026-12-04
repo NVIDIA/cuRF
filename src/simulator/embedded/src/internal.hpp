@@ -30,6 +30,11 @@ namespace curf {
   class Registry;
 }  // namespace curf
 
+namespace curf::scenario_detail {
+  class Node;
+  struct Pipeline;
+}  // namespace curf::scenario_detail
+
 namespace curf::simulator_detail {
   using namespace curf::sim;
   using sim::Mode;
@@ -78,8 +83,14 @@ namespace curf::simulator_detail {
   struct PatternData {
     AntennaPattern value;
     std::vector<double> azimuth_rad, elevation_rad;
-    // Shared and immutable: a table field reaches 256 MiB, and every dwell copies the
-    // configuration, but the antenna never changes between dwells.
+    /**
+     * A table's fields, shared and immutable: a field reaches 256 MiB, and every dwell copies
+     * the configuration. Storage is never written after it is made: an antenna update installs
+     * new storage (or, for a grid equal bit for bit to the applied or pending one, shares that
+     * one's), and the old storage goes when the last configuration copy holding it does. So
+     * two copies of one configuration share their grids, and two patterns whose field
+     * pointers differ were given grids that differ (see own_antenna).
+     */
     std::shared_ptr<const std::vector<Complex>> field_h, field_v;
   };
 
@@ -224,18 +235,27 @@ namespace curf::simulator_detail {
    */
   struct MeshData {
     Mesh value;
-    std::string obj, materials, material_map;
+    std::string obj, materials, material_map, table;
     std::vector<MeshFile> files;
     bool sphere = false;
     Vec3 center_m{};
     double radius_m = 0;
+    /**
+     * A table mesh's host copy (complex_scene::LoadedTable) and device copy
+     * (complex_scene::DeviceTable), taken by setup() and held while this configuration is: the
+     * complex scene's caches share a copy only while something holds it, so without these every
+     * rebuilt pipeline would upload the table again (the old pipeline is released before the new
+     * one is prepared). Type-erased so this header needs no complex-scene include; null for
+     * other methods and in builds without the complex scene.
+     */
+    std::shared_ptr<const void> table_host, table_device;
   };
 
   /**
    * The whole configuration of one dwell. SimulatorImpl::next_config (simulator.cpp) fills
    * every member by name: a new member must be added there too. `mode`, `domain`, `ramp`,
    * `clutter`, `motions`, `sar`, `terrain`, `sea`, `meshes`, `mesh_scene` and `wakes` come from
-   * setup() only; `ramp` is copied in
+   * setup() only (`capacity` too, though fit_capacity may raise it); `ramp` is copied in
    * the fmcw mode only, `sar` in the sar mode with the frequency domain only (otherwise it keeps
    * its defaults).
    *
@@ -267,6 +287,8 @@ namespace curf::simulator_detail {
     std::vector<MeshData> meshes;         ///< the meshes, or none
     std::optional<MeshScene> mesh_scene;  ///< the scene over the scene meshes, or none
     std::optional<WakesData> wakes;       ///< the vessel wakes over the sea, or none
+    /// Resolved: 0 replaced by the configured pulse count and code length (own_config).
+    Capacity capacity;
   };
 
   /** Whether `config` has a sea with its clutter: the sea then scatters. */
@@ -303,6 +325,17 @@ namespace curf::simulator_detail {
    * first_window 0 is copied as 1, and the waveform's family fields are neither checked nor
    * copied; in the frequency domain the timing has no sample rate or delay and no staggered or
    * jittered pulses, and the waveform family may be ideal_fd but not gaussian.
+   *
+   * Once the checks pass, the copy holds the defaults in the fields its selected family or
+   * mode does not read and the pipeline tree does not carry: a waveform's fields its family
+   * does not read, an antenna pattern's fields its type, family and polarization kind do not
+   * read, the noise fields its mode does not read, the phase-error fields of the other mode,
+   * and +0.0 for a -0.0 beam angle or jitter bound. Two parts that differ only there compare
+   * equal, and build the same tree.
+   *
+   * own_antenna copies a table pattern's fields into new storage, except that a grid equal,
+   * bit for bit (axes and fields), to the table of the same pattern (transmit or receive) of
+   * one of `shared` shares that table's field storage instead; null entries are skipped.
    */
   Status own_timing(const Timing& in,
                     Mode mode,
@@ -314,7 +347,10 @@ namespace curf::simulator_detail {
                       SampleDomain domain,
                       WaveformData& out,
                       config::Error& error) noexcept;
-  Status own_antenna(const Antenna& in, AntennaData& out, config::Error& error) noexcept;
+  Status own_antenna(const Antenna& in,
+                     AntennaData& out,
+                     config::Error& error,
+                     std::span<const AntennaData* const> shared = {}) noexcept;
   Status own_receiver(const Receiver& in, ReceiverData& out, config::Error& error) noexcept;
   Status own_beam(const Beam& in, Beam& out, config::Error& error) noexcept;
   /** As own_beam, naming the fields below `path` (such as "beam.transmit."). */
@@ -335,7 +371,9 @@ namespace curf::simulator_detail {
    * The platforms: none or one monostatic platform is monostatic; exactly one transmitter and
    * one receiver with distinct entity IDs is bistatic. Any other roles or a repeated entity ID
    * are refused with invalid_argument (path "platforms[i].role" or "platforms[i].entity_id"),
-   * three or more platforms with not_supported (path "platforms").
+   * three or more platforms with not_supported (path "platforms"). Its capacity is checked
+   * against the configured timing and waveform ("capacity.max_pulses", "capacity.max_chips")
+   * and resolved, and advanced.pulses_per_block against the configured pulses.
    */
   Status own_config(const SimulatorConfig& in, ConfigData& out, config::Error& error) noexcept;
   /**
@@ -470,8 +508,13 @@ namespace curf::simulator_detail {
   /** Register curf.wake.vessels (the wake model library linked into the library). */
   Status register_wakes(Registry& registry) noexcept;
 
-  /** Whether the complex scene (meshes) is built in: a build with OptiX. */
+  /** Whether the complex scene's ray tracer and solvers (PO, SBR, scene) are built in: a build
+   *  with OptiX. */
   bool complex_scene_available() noexcept;
+
+  /** Whether scatterer-table meshes (method table) run: every build with the complex-scene
+   *  models, with or without the OptiX headers. */
+  bool scatterer_tables_available() noexcept;
 
   /** Register the complex-scene models; not_supported without them. */
   Status register_complex_scene(Registry& registry) noexcept;
@@ -744,10 +787,19 @@ namespace curf::simulator_detail {
   bool platform_stationary(const ConfigData& config, Vec3& position, Quat& attitude) noexcept;
 
   /**
-   * Raise the scene capacities to fit the targets and every platform's knots: the larger of the
-   * need and twice the old.
+   * Raise the scene capacities to fit the targets and every platform's knots,
+   * capacity.max_pulses to fit timing.pulses and capacity.max_chips to fit the code's length:
+   * the larger of the need and twice the old (the pulse capacity at most 2^31-2 -
+   * timing.history_pulses, the chip capacity at most 2^31-1). For a Barker code the chip
+   * capacity is 13 at most, lowered to it when larger.
    */
   void fit_capacity(ConfigData& config) noexcept;
+
+  /**
+   * The length of the waveform's code: the chips (phase_code), chip_count (barker,
+   * polyphase) or 13 (barker13); 0 for a family without chips.
+   */
+  std::int64_t code_length(const WaveformData& waveform) noexcept;
 
   /** Knots the pipeline reserves per trajectory: scene.max_knots, at least 1. */
   std::int64_t knot_capacity(const ConfigData& config) noexcept;
@@ -1045,16 +1097,25 @@ namespace curf::simulator_detail {
                              config::Error& error) noexcept;
 
   /**
-   * Why the pipeline of `config` cannot run a second dwell through Session::rearm (a model or
-   * stage without ICollectionStart, or a timeline that cannot restart), or null when it can.
-   * A pipeline that cannot is built anew for every dwell's identity. The mode's reasons come
-   * first, then those of the receive chain and of the scene content (content_rearm_blocker).
+   * How many scatterer-table device copies the complex scene has uploaded in this process
+   * (complex_scene::scatterer_table_uploads), or 0 in a build without it. For the tests that
+   * check setup() uploads a table once for every dwell after it.
+   */
+  std::uint64_t scatterer_table_uploads() noexcept;
+
+  /**
+   * Why the pipeline of `config` cannot run a second dwell through Session::rearm, nor its
+   * first dwell again through Session::restage (a model or stage without ICollectionStart, or
+   * a timeline that cannot restart), or null when it can. A pipeline that cannot is built anew
+   * for every dwell's identity. The mode's reasons come first, then those of the scene content
+   * (content_rearm_blocker).
    */
   const char* rearm_blocker(const ConfigData& config) noexcept;
 
   /**
    * Why a present scene content of `config` cannot run a second dwell (pipeline.cpp's table:
-   * terrain, the sea), or null when every present one can.
+   * terrain, the sea, the wakes, and meshes unless every one is a scatterer table and there is
+   * no mesh_scene), or null when every present one can.
    */
   const char* content_rearm_blocker(const ConfigData& config) noexcept;
   /// @}
@@ -1083,13 +1144,18 @@ namespace curf::simulator_detail {
   /// @{
   /**
    * Names in the pipeline the scenario builders write and the typed path edits, re-arms and
-   * reads: the models a re-arm updates (scene targets, waveform chips, platform knots), the
-   * models the edits replace, and the stages whose outputs a dwell gathers.
+   * reads: the models a re-arm updates (scene targets, waveform chips and parameters, platform
+   * knots, the timeline's, antennas' and receiver gain's parameters; the bistatic pipeline
+   * names them as the monostatic one does), the models the edits replace, and the stages whose
+   * outputs a dwell gathers.
    */
   inline constexpr std::string_view kSceneModel = "scene", kWaveformModel = "waveform",
                                     kPlatformModel = "platform",
                                     kReceiverPlatformModel = "receiver_platform",
                                     kTimelineModel = "timeline",
+                                    kTransmitAntennaModel = "tx_antenna",
+                                    kReceiveAntennaModel = "rx_antenna",
+                                    kGainModel = "receiver_gain",
                                     kPhaseErrorModel = "receiver_phase", kClutterModel = "clutter",
                                     kTerrainClutterModel = "terrain_clutter", kSeaModel = "sea",
                                     kReceiveStage = "receive", kSignalPort = "signal",
@@ -1103,20 +1169,60 @@ namespace curf::simulator_detail {
     std::size_t models = 0;  ///< entries under `models`
   };
 
+  /** Where a built pipeline holds the targets of its configuration. */
+  enum class TargetsIn : std::uint8_t {
+    /** Every target, with its knots, in the scene's trajectory in the tree. */
+    tree,
+    /**
+     * In the trajectory form of the scene (plain_scene false) none in the tree: the scene is
+     * configured with its capacities, the targets' knot epoch and one knot at 0 s (as without
+     * targets), and takes the targets as arrays after prepare (Session::restage). The scenario
+     * lists only the forward-scatter targets, whose IDs and silhouette areas configure the
+     * RCS model; their rows are otherwise unused. The plain form keeps its targets in the tree.
+     */
+    arrays
+  };
+
+  /**
+   * Whether a pipeline built with TargetsIn::arrays for `config` takes its targets after
+   * prepare: the scene is in the trajectory form with at least one target.
+   */
+  bool targets_as_arrays(const ConfigData& config) noexcept;
+
   /**
    * Build the pipeline tree of dwell `identity` for `config`: the scenario tree, the scenario
    * parser and builders, then the typed path's edits (the scene's trajectory targets, the
-   * sampled platform, timeline features and ID offset, execution section). invalid_argument
-   * when the scenario rules refuse, with the typed part (or "scenario $...") in `error`;
-   * out_of_memory or internal for other failures. With `setup` (setup()'s build only, never
-   * execute()'s) the scenario's plausibility checks run first: they log warnings and refuse a
-   * point target on the radar for the whole collection.
+   * sampled platform, timeline features and ID offset, execution section). `targets_in` says
+   * where the targets go; with TargetsIn::arrays the tree is the same for every target list
+   * with the same forward-scatter list. invalid_argument when the scenario rules refuse, with
+   * the typed part (or "scenario $...") in `error`; out_of_memory or internal for other
+   * failures. With `setup` (setup()'s build only, never execute()'s) the scenario's
+   * plausibility checks run first: they log warnings and refuse a point target on the radar
+   * for the whole collection.
    */
   Status build_pipeline(const ConfigData& config,
                         const DwellIdentity& identity,
                         PipelineBuild& out,
                         config::Error& error,
+                        TargetsIn targets_in = TargetsIn::tree,
                         bool setup = false) noexcept;
+
+  /// @{
+  /**
+   * The steps of build_pipeline, callable one at a time: the scenario-shaped tree of dwell
+   * `identity` (what parse_scenario reads), the typed path's edits of the pipeline the scenario
+   * builders wrote, and the conversion of a scenario Node to a ParamTree, which adds the number
+   * of values to `count`. They throw on failure, as the scenario builders do.
+   */
+  ParamTree scenario_tree(const ConfigData& config,
+                          const DwellIdentity& identity,
+                          TargetsIn targets_in = TargetsIn::tree);
+  void edit(const ConfigData& config,
+            const DwellIdentity& identity,
+            scenario_detail::Pipeline& pipeline,
+            TargetsIn targets_in = TargetsIn::tree);
+  ParamTree convert(const scenario_detail::Node& node, std::size_t& count);
+  /// @}
 
   /**
    * The typed part that a pipeline path of a model's params names, for a refusal the composer
@@ -1149,41 +1255,81 @@ namespace curf::simulator_detail {
    * applying changes in place, `cannot_rearm` makes the prepared pipeline count as one that
    * cannot be re-armed, as rearm_blocker reports it for a configuration (the first dwell after
    * setup() runs the prepared pipeline, every later dwell a pipeline built for its identity),
-   * `refuse_rearm` makes every in-place update behave as a re-arm the Session refused (the
-   * dwell is then rebuilt), `skip_coverage` leaves the knot coverage
-   * to the pipeline (a query outside the knots then fails the dwell), `fail_block` makes the
-   * gather of that block index (counted within the dwell) fail with internal, `record_ids`
-   * collects every transmission ID the dwell's blocks list, and `during_dwell` is called with
-   * `context` on the executing thread once the dwell's first block was pushed. DwellRecord
-   * describes the last dwell that ran. A probe stays until it is replaced or setup()
-   * succeeds. Both calls take the object's call reservation and return false when another
-   * call is active or the Simulator is empty (moved-from, unallocated).
+   * `refuse_rearm` makes every in-place update (a re-arm or a restage) behave as one the
+   * Session refused (the dwell is then rebuilt), `skip_coverage` leaves the knot coverage to
+   * the pipeline (a query outside the knots then fails the dwell), `refuse_load` makes a
+   * rebuild's target load name a scene model the pipeline does not have, so the Session
+   * refuses it, `fail_block` makes the gather of that block index (counted within the dwell)
+   * fail with internal, `throw_update` makes execute() throw a std::runtime_error before it
+   * applies the dwell's changes, `record_ids` collects every transmission ID the dwell's
+   * blocks list, and `during_dwell` is called with `context` on the executing thread once the
+   * dwell's first block was pushed. DwellRecord describes the last dwell that ran. A probe
+   * stays until it is replaced or setup() succeeds. TableStorage observes the field storage
+   * of the antenna tables the Simulator holds (transmit H, transmit V, receive H, receive V;
+   * empty for a pattern that is no table), applied and pending, without keeping it. The calls
+   * take the object's call reservation and return false when another call is active or the
+   * Simulator is empty (moved-from, unallocated).
    */
   struct Probe {
     bool force_rebuild = false;
     bool cannot_rearm = false;
     bool refuse_rearm = false;
     bool skip_coverage = false;
+    bool refuse_load = false;
     std::int64_t fail_block = -1;
+    bool throw_update = false;
     bool record_ids = false;
     void (*during_dwell)(void* context) = nullptr;
     void* context = nullptr;
   };
   enum class Route : std::uint8_t {
     prepared,  ///< the pipeline setup() prepared, as it was
-    in_place,  ///< Session::rearm of the prepared pipeline
+    in_place,  ///< Session::rearm, or Session::restage of the pipeline setup() prepared
     rebuilt    ///< a new pipeline
   };
 #if defined(CURF_SIMULATOR_TEST_HOOKS)
+  /**
+   * Wall times of one execute() in milliseconds (std::chrono::steady_clock), each step timed
+   * once; a step that did not run stays 0. The rebuild steps are also filled by setup(), whose
+   * record is then cleared.
+   */
+  struct DwellProfile {
+    double execute_ms = 0;  ///< the whole call, from entry to the dwell's record
+    double config_ms = 0;   ///< state and device checks, then current plus pending (next_config)
+    double checks_ms = 0;   ///< combination, timing, identity, coverage and size checks
+    double apply_ms = 0;    ///< apply(): the route, then the re-arm or the rebuild
+    double rearm_ms = 0;    ///< in place: the re-arm (Session::rearm and its inputs)
+    /// @{
+    /** Rebuilt: the steps of the rebuild, in order. */
+    double build_ms = 0;      ///< build_pipeline
+    double session_ms = 0;    ///< composer options and the new Session object
+    double view_ms = 0;       ///< ParamTree::view of the pipeline tree
+    double configure_ms = 0;  ///< Session::configure
+    double tables_ms = 0;     ///< the antenna tables loaded as arrays
+    double release_ms = 0;    ///< the previous pipeline closed, drained and destroyed
+    double context_ms = 0;    ///< the run-context tree and RunContextOwner::from_params
+    double prepare_ms = 0;    ///< consumer streams, Session::prepare, the output endpoints
+    double load_ms = 0;       ///< the targets loaded as arrays (Session::restage)
+    /// @}
+    double output_ms = 0;  ///< configuration kept, dwell buffer and pulse bookkeeping
+    double dwell_ms = 0;   ///< run_dwell: every block pushed, gathered, then synchronized
+  };
   struct DwellRecord {
     Route route = Route::prepared;
     std::string reason;  ///< why the dwell was rebuilt
     std::int64_t collection_id = 0, id_offset = 0;
     std::vector<std::int64_t> window_ids;        ///< nominal transmission ID of each pulse
     std::vector<std::int64_t> transmission_ids;  ///< with record_ids: every listed ID, sorted
+    DwellProfile profile;                        ///< wall times of the dwell's execute()
+  };
+  struct TableStorage {
+    using Field = std::weak_ptr<const std::vector<Complex>>;
+    std::array<Field, 4> applied, pending;
+    bool has_pending = false;  ///< an antenna update is pending
   };
   bool set_probe(Simulator& simulator, const Probe& probe) noexcept;
   bool dwell_record(const Simulator& simulator, DwellRecord& record) noexcept;
+  bool table_storage(const Simulator& simulator, TableStorage& storage) noexcept;
 #endif
   /// @}
 }  // namespace curf::simulator_detail

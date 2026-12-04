@@ -10,6 +10,8 @@ set_target_properties(curf_io PROPERTIES
   CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES
   POSITION_INDEPENDENT_CODE YES INSTALL_RPATH "$ORIGIN")
 target_compile_definitions(curf_io PRIVATE CURF_IO_BUILD)
+# Header-only internal helpers (curf_internal/sha256.hpp); nothing from them is exported.
+target_include_directories(curf_io PRIVATE "${PROJECT_SOURCE_DIR}/src/io/detail")
 target_link_libraries(curf_io PUBLIC cuRF::radio cuRF::contracts)
 target_compile_options(curf_io PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
 install(TARGETS curf_io EXPORT cuRFTargets LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")

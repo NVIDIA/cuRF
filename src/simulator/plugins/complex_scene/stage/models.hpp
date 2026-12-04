@@ -14,8 +14,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <curf/simulation/interfaces.hpp>
 #include <curf/simulator/runtime/registry.hpp>
 #include <curf/simulator/runtime/stage_io.hpp>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,7 @@
 #include "po/triangle_po.hpp"
 #include "sbr/anchor_coverage.hpp"
 #include "sbr/sbr.hpp"
+#include "stage/table_source.hpp"
 
 namespace curf::complex_scene {
   inline constexpr const char* kMeshInterface = "IComplexSceneMesh";
@@ -54,8 +57,9 @@ namespace curf::complex_scene {
     double position_m[3], velocity_m_s[3];
   };
 
-  // The scene geometry a mesh model holds: a point-target list or a triangle mesh.
-  enum class SceneSource : std::uint8_t { targets, mesh };
+  // The scene geometry a mesh model holds: a point-target list, a triangle mesh, or a
+  // scattering-center table (stage/table_source.hpp) in the mesh frame.
+  enum class SceneSource : std::uint8_t { targets, mesh, table };
 
   enum class ProceduralShape : std::uint8_t { plate, box, dihedral, trihedral, sphere };
 
@@ -71,7 +75,16 @@ namespace curf::complex_scene {
 
   // Besides this plugin's mechanisms, a mesh source serves other plugins through the
   // contract mixin IRigidMesh (sea clutter's hulls).
-  class MeshModel final : public IModel, public IModelBinder, public IRigidMesh {
+  // A mesh keeps nothing per collection: its kinematics are queried at absolute epochs, and the
+  // mechanisms that read it derive their collection state themselves. So it follows a re-arm
+  // (CollectionIndependent), and with no timeline or waveform value of its own it follows
+  // parameter replacement in other models (IParamUpdateModel); whether a re-arm runs is the
+  // mechanisms' decision.
+  class MeshModel final : public IModel,
+                          public IModelBinder,
+                          public IRigidMesh,
+                          public CollectionIndependent,
+                          public IParamUpdateModel {
    public:
     // A mesh binds exactly one kinematics model, its body motion; a target list binds
     // any number, which its targets name by entity_id.
@@ -96,7 +109,9 @@ namespace curf::complex_scene {
 
     bool prepared() const noexcept { return prepared_; }
     SceneSource source() const noexcept { return source_; }
-    // Mesh only: the bound body motion; null before bind.
+    // Table source only: the loaded table, shared with every model that names the same file.
+    const std::shared_ptr<const LoadedTable>& table() const noexcept { return table_; }
+    // Mesh and table sources: the bound body motion; null before bind.
     const IKinematics* kinematics() const noexcept { return kinematics_; }
     // Mesh only: edges used by exactly one triangle, counted at construction.
     std::size_t open_edges() const noexcept { return open_edges_; }
@@ -151,7 +166,8 @@ namespace curf::complex_scene {
    private:
     // The configured mesh source; loaded by the constructor.
     struct MeshSourceConfig {
-      std::string obj_path;  // empty for a procedural shape
+      std::string obj_path;    // empty for a procedural shape or a table
+      std::string table_path;  // a scattering-center table instead of a mesh
       ProceduralShape shape = ProceduralShape::plate;
       double sizes_m[3] = {0, 0, 0};  // the shape's lengths, in procedural.hpp argument order
       int count = 0;                  // subdivisions, or the sphere refinement
@@ -181,11 +197,13 @@ namespace curf::complex_scene {
     TriangleMesh mesh_;
     std::size_t open_edges_ = 0;
     std::vector<Material> materials_;
+    std::shared_ptr<const LoadedTable> table_;
     bool prepared_ = false;
     bool bound_ = false;
   };
 
-  enum class SolverMethod : std::uint8_t { points, po, sbr };
+  // points: a target list; po and sbr: a triangle mesh; table: a scattering-center table.
+  enum class SolverMethod : std::uint8_t { points, po, sbr, table };
 
   // The most SBR path carriers per TX row; with the tiles, a row stays within the
   // int32 carrier count.
@@ -218,7 +236,8 @@ namespace curf::complex_scene {
     SolverSettings(const Params& params, SolverMethod method);
 
     SolverMethod method() const noexcept { return method_; }
-    // The PO controls, used by po and sbr; max_tile_m is set (finite, > 0) for both.
+    // The PO controls, used by po and sbr; max_tile_m is set (finite, > 0) for both. Method
+    // table reads the polarization only.
     Polarization polarization() const noexcept { return polarization_; }
     double max_tile_m() const noexcept { return max_tile_m_; }
     bool shadowing() const noexcept { return shadowing_; }

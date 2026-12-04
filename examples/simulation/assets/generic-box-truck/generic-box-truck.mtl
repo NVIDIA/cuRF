@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Display colours for Wavefront viewers. cuRF treats every group as a perfect
+# electrical conductor unless the scene gives a material catalog.
+newmtl body
+Kd 0.880 0.880 0.850
+newmtl cab
+Kd 0.750 0.200 0.160
+newmtl chassis
+Kd 0.300 0.300 0.320
+newmtl wheels
+Kd 0.140 0.140 0.140

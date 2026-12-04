@@ -297,8 +297,8 @@ int main() {
         return 1;
     }
 
-    // 4. Sometimes a new phase code of the same length (applied in place), a beam pointed at
-    //    aircraft 1 (a rebuild), or caller storage for the output.
+    // 4. Sometimes a new phase code of the same length or a beam pointed at aircraft 1 (both
+    //    applied in place), or caller storage for the output.
     if (dwell == 3 || dwell == 6) {
       code = dwell == 3 ? &p4 : &barker;
       sim::Waveform waveform = config.waveform;

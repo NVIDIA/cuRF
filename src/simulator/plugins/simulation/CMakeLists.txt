@@ -10,7 +10,7 @@ set(_scene_sources
 # listed here for those flags: its RCS query looks must equal the host's.
 set(_scene_kernel_sources ${PROJECT_SOURCE_DIR}/src/simulation/builtin/scene/point_kernels.cu ${PROJECT_SOURCE_DIR}/src/simulation/builtin/synthesis/rcs_geometry.cu)
 set(_radio_sources
-  ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/timeline.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/platform.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/parametric_motion.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/waveform.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/fmcw_waveform.cpp
+  ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/timeline.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/timeline_params.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/platform.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/parametric_motion.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/waveform.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/waveform_params.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/fmcw_waveform.cpp
   ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/antenna.cpp ${PROJECT_SOURCE_DIR}/src/simulation/builtin/radio/antenna_field.cu ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/propagation.cu ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/waveform_kernels.cu
   ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/signal_reference.cpp ${PROJECT_SOURCE_DIR}/src/simulator/plugins/simulation/radio/seakeeping.cpp ${PROJECT_SOURCE_DIR}/src/simulation/builtin/radio/seakeeping_waves.cu)
 set(_synthesis_sources

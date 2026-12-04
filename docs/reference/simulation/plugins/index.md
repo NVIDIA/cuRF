@@ -26,7 +26,7 @@ plug-in registers, its ports and parameters, how to enable it, its cost, limits 
 | [ocean_surface](ocean_surface.md) | The open-ocean sea, the explicit-wave sea and the probe stage. |
 | [sea_clutter](sea_clutter.md) | The sea-clutter mechanism and how its sea and hulls are bound. |
 | [wake](wake.md) | Ship wakes over a base sea. |
-| [complex_scene](complex_scene.md) | Meshes and the `points`, `po`, `sbr` and `scene_sbr` mechanisms. Built only with the OptiX headers. |
+| [complex_scene](complex_scene.md) | Meshes and the `points`, `po`, `sbr`, `table` and `scene_sbr` mechanisms. Always built; every mechanism but `table` needs the OptiX headers. |
 
 ## Signal processing stages
 

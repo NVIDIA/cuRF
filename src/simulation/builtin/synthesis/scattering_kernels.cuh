@@ -5,8 +5,10 @@
 #include <curf/simulation/scene/forward_scatter.hpp>
 
 #include "radio/device_math.cuh"
+#include "synthesis/kernel_parameters.hpp"
 #include "synthesis/rcs_geometry.hpp"
 #include "synthesis/receiver_sphere.hpp"
+#include "synthesis/synthesis_pulse.hpp"
 
 namespace curf::scene::detail {
   namespace {
@@ -35,7 +37,7 @@ namespace curf::scene::detail {
     }
     static_assert(sizeof(DevicePoint) <= 96);
     static_assert(sizeof(DevicePoints) <= 6144 + 2 * sizeof(std::size_t));
-    static_assert(launch_argument_bytes<PulseBlock,
+    static_assert(launch_argument_bytes<SynthesisPulse,
                                         CarrierBatch,
                                         TruthRecord,
                                         DevicePoints,
@@ -84,7 +86,7 @@ namespace curf::scene::detail {
     // before any receiver effect or processing gain, from the projected
     // carrier (antennas and propagation applied). The warm-up launch (no
     // points) returns before touching memory.
-    __global__ void truth_kernel(PulseBlock pulse,
+    __global__ void truth_kernel(SynthesisPulse pulse,
                                  CarrierBatch batch,
                                  TruthRecord truth,
                                  const __grid_constant__ DevicePoints points,
@@ -140,6 +142,9 @@ namespace curf::scene::detail {
           scale;
       device_pointer<double>(truth.point_targets.signal_power_w)[row] = amplitude * amplitude;
     }
+
+    // Keep the truth kernel out of the window that does not load on Ampere.
+    static_assert(LoadableKernel<decltype(truth_kernel)>::value);
   }  // namespace
   namespace {
     // Fault bits of point_carriers_kernel, reported by Points::device_fault in

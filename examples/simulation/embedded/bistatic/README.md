@@ -68,7 +68,9 @@ How to read it:
 - **Shape.** `[1, 64, 400]`: one receive channel, 64 pulses, 400 samples; each dwell lasts
   64 / 4 kHz = 16 ms.
 - **`execute_ms`.** The first dwell runs the pipeline `setup()` prepared with the configuration's
-  airliner and beams; the later ones are rebuilt, since their beams change.
+  airliner and beams; the later ones re-arm it in place with their new beams (each side's
+  beam turns only its own antenna). The times shown were measured when a beam change still
+  rebuilt the pipeline, so the later dwells now run faster than shown.
 - **Power.** The echo fills 100 of the 400 samples, so the mean power is about twice the noise
   (k T F B = 1.2e-13 W); the airliner sits about 20° above the transmit fan's center and 23°
   above the receive beam's, which costs about 17 dB. The coherent range-Doppler peak is still

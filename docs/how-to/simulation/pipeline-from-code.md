@@ -115,7 +115,7 @@ configure entries refuse as malformed. Release the result with
 The lifecycle is that of `configure_yaml`: `load_plugin` (optional,
 repeatable), one configuration, then `check` or `prepare`, then execution
 (`step`/`poll`/`output` and `drain` for a `Composition`; `push`/`step`/`pull`,
-`rearm` and `close` for a `Session`).
+an optional `restage` before the first `push`, `rearm` and `close` for a `Session`).
 
 - A table antenna authored with `azimuth_count` and `elevation_count` takes its grid as
   arrays between `configure` and `prepare`: `load_antenna_table(model, grid)` on the

@@ -38,7 +38,8 @@ Range 149.90 m, Doppler -187.50 Hz, radial velocity +2.81 m/s
 The program checks the peak bins and physical coordinates against its generated
 input and exits nonzero if they disagree.
 
-Change `lag` from 0 to 51 or `doppler_bin` from -8 to 7, then rebuild and run.
+Set `lag` to any value from 0 to 51 (it is 12) or `doppler_bin` to any value from -8 to 7 (it
+is -3), then rebuild and run.
 
 For details, see the [range–Doppler workflow](../../../docs/how-to/core/pulse-doppler.md),
 the [Core API reference](../../../docs/reference/core/pulse-doppler.md),

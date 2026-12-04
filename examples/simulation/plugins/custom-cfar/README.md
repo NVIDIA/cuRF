@@ -158,9 +158,9 @@ the example plugin:
 `noise-only`,
 each with the detection writer's output under `detections/`: `frames.jsonl`
 (one row per block: `shape`, `axes`, and `files.<role>.{file,dtype}`) and raw
-little-endian `block-<n>-<role>.<dtype>` files, `<role>` being `rdmap`
-(`c8`), `power`, `noise_estimate` and `rdmap_detects` (`f4`), each
-`[Doppler, range]` for one batch.
+little-endian files, `block-<n>-rdmap.c64` (`dtype` `<c8`) and
+`block-<n>-<role>.f32` (`dtype` `<f4`) with `<role>` being `power`, `noise_estimate` and
+`rdmap_detects`, each `[Doppler, range]` for one batch.
 
 | Check | Run | Passes when |
 | --- | --- | --- |

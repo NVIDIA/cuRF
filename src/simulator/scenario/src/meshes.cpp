@@ -9,7 +9,8 @@
  * model mesh_<name>_motion of its own keys, by a `kinematics` body (kinematics_<body>, or
  * `platform` for the seakeeping body the platform moves by) or by a
  * terrain object (terrain_object_<object>, clutter.cpp), and scattered by its own mechanism
- * mesh_<name>_po or mesh_<name>_sbr, or by mesh_scene (curf.complex_scene.scene_sbr). The
+ * mesh_<name>_po, mesh_<name>_sbr or mesh_<name>_table, or by mesh_scene
+ * (curf.complex_scene.scene_sbr). The
  * scatter stages bind the mechanisms (simulation.cpp); the terrain clutter's `meshes` slot and the
  * sea clutter's `hulls` slot bind the mesh models (clutter.cpp).
  */
@@ -34,7 +35,7 @@ namespace curf::scenario_detail {
       return {};
     }
 
-    // The mechanism model of a mesh with method po or sbr.
+    // The mechanism model of a mesh with method po, sbr or table.
     std::string mechanism_model(const Mesh& mesh) {
       return mesh_model(mesh.name) + "_" + mesh.method;
     }
@@ -51,7 +52,8 @@ namespace curf::scenario_detail {
   std::vector<std::string> mesh_mechanisms(const Scenario& scenario) {
     std::vector<std::string> mechanisms;
     for (const Mesh& mesh : scenario.meshes)
-      if (mesh.method == "po" || mesh.method == "sbr") mechanisms.push_back(mechanism_model(mesh));
+      if (mesh.method == "po" || mesh.method == "sbr" || mesh.method == "table")
+        mechanisms.push_back(mechanism_model(mesh));
     if (scenario.mesh_scene) mechanisms.emplace_back("mesh_scene");
     return mechanisms;
   }
@@ -59,7 +61,7 @@ namespace curf::scenario_detail {
   // Each mesh's linear motion (referenced to the scenario epoch), the bodies it names that the
   // scene did not build, the mesh model (its epoch the scenario's) and its own mechanism; then
   // mesh_scene. sbr and scene_sbr choose their discovery anchors from the timeline and the
-  // radar platform.
+  // radar platform; table chooses its bin from them and checks the waveform's bandwidth.
   void add_meshes(const Scenario& scenario, Pipeline& pipeline) {
     for (const Mesh& mesh : scenario.meshes) {
       if (mesh.placement == MeshPlacement::linear) {
@@ -81,13 +83,14 @@ namespace curf::scenario_detail {
       Node slots = Node::map();
       slots.set("kinematics", Node::list({pose_model(scenario, mesh)}));
       pipeline.model(mesh_model(mesh.name), "curf.complex_scene.mesh", params, slots);
-      if (mesh.method != "po" && mesh.method != "sbr") continue;
+      if (mesh.method != "po" && mesh.method != "sbr" && mesh.method != "table") continue;
       Node mechanism = Node::map();
       mechanism.set("scene", mesh_model(mesh.name));
-      if (mesh.method == "sbr") {
+      if (mesh.method == "sbr" || mesh.method == "table") {
         mechanism.set("timeline", "timeline");
         mechanism.set("platform", "platform");
       }
+      if (mesh.method == "table") mechanism.set("waveform", "waveform");
       pipeline.model(mechanism_model(mesh),
                      "curf.complex_scene." + mesh.method,
                      mesh.scattering,

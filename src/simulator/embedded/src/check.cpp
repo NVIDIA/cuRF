@@ -10,6 +10,7 @@
  * values); a refusal names the field in the caller's terms, such as "timing.prf_hz".
  */
 #include <algorithm>
+#include <bit>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -1316,20 +1317,198 @@ namespace curf::simulator_detail {
       }
     }
 
+    // `in` with the defaults of sim::AntennaPattern in every field its type, family and
+    // polarization kind do not read (the pipeline tree carries only the fields read; the
+    // table's grid is owned separately, and its spans are left empty).
+    AntennaPattern antenna_fields(const AntennaPattern& in) noexcept {
+      AntennaPattern out;
+      out.type = in.type;
+      out.power_gain = in.power_gain;
+      if (in.type == AntennaType::isotropic) return out;
+      out.pattern_to_body = in.pattern_to_body;
+      if (in.type == AntennaType::table) {
+        out.table.reference_frequency_hz = in.table.reference_frequency_hz;
+        out.table.outside_h = in.table.outside_h;
+        out.table.outside_v = in.table.outside_v;
+        return out;
+      }
+      out.family = in.family;
+      switch (in.family) {
+        case PatternFamily::gaussian:
+          out.az_beamwidth_rad = in.az_beamwidth_rad;
+          out.el_beamwidth_rad = in.el_beamwidth_rad;
+          break;
+        case PatternFamily::sinc:
+          out.az_null_rad = in.az_null_rad;
+          out.el_null_rad = in.el_null_rad;
+          break;
+        case PatternFamily::cos_n:
+          out.az_exponent = in.az_exponent;
+          out.el_exponent = in.el_exponent;
+          break;
+        case PatternFamily::isotropic:
+          break;
+      }
+      if (in.type == AntennaType::polarized) {
+        out.polarization.kind = in.polarization.kind;
+        if (in.polarization.kind == PolarizationKind::slant)
+          out.polarization.angle_rad = in.polarization.angle_rad;
+        if (in.polarization.kind == PolarizationKind::explicit_jones)
+          out.polarization.jones = in.polarization.jones;
+      }
+      return out;
+    }
+
+    bool same_bits(double a, double b) noexcept {
+      return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
+    }
+    bool same_bits(std::span<const double> a, std::span<const double> b) noexcept {
+      return std::ranges::equal(a, b, [](double x, double y) { return same_bits(x, y); });
+    }
+    bool same_bits(std::span<const Complex> a, std::span<const Complex> b) noexcept {
+      return std::ranges::equal(a, b, [](const Complex& x, const Complex& y) {
+        return same_bits(x[0], y[0]) && same_bits(x[1], y[1]);
+      });
+    }
+
+    // Whether the table grid of `in` equals, bit for bit, the table `owned` holds.
+    bool same_grid(const AntennaTable& in, const PatternData& owned) noexcept {
+      return owned.value.type == AntennaType::table && owned.field_h && owned.field_v &&
+             same_bits(in.azimuth_rad, owned.azimuth_rad) &&
+             same_bits(in.elevation_rad, owned.elevation_rad) &&
+             same_bits(in.field_h, *owned.field_h) && same_bits(in.field_v, *owned.field_v);
+    }
+
     // Only a table antenna's grid is checked and read: the table spans of any other type
-    // are ignored, so they may be stale.
-    void own_pattern(const AntennaPattern& in, PatternData& out) {
-      out.value = in;
+    // are ignored, so they may be stale. A table grid equal to one of `shared` (the same
+    // pattern of another configuration) shares its field storage; otherwise it gets new
+    // storage, which nothing else holds.
+    void own_pattern(const AntennaPattern& in,
+                     PatternData& out,
+                     std::span<const PatternData* const> shared) {
+      out.value = antenna_fields(in);
       const bool table = in.type == AntennaType::table;
       const AntennaTable grid = table ? in.table : AntennaTable{};
       out.azimuth_rad = copy(grid.azimuth_rad);
       out.elevation_rad = copy(grid.elevation_rad);
+      if (table)
+        for (const PatternData* other : shared)
+          if (other && same_grid(grid, *other)) {
+            out.field_h = other->field_h;
+            out.field_v = other->field_v;
+            return;
+          }
       out.field_h = std::make_shared<const std::vector<Complex>>(copy(grid.field_h));
       out.field_v = std::make_shared<const std::vector<Complex>>(copy(grid.field_v));
-      out.value.table.azimuth_rad = {};
-      out.value.table.elevation_rad = {};
-      out.value.table.field_h = {};
-      out.value.table.field_v = {};
+    }
+
+    // +0.0 for -0.0, any other value as it is.
+    double unsigned_zero(double value) noexcept { return value == 0 ? 0.0 : value; }
+
+    // `in` with the defaults of sim::Waveform in every field its family does not read (the
+    // pipeline tree carries only the family's fields; the chips are owned separately).
+    Waveform family_only(const Waveform& in) noexcept {
+      Waveform out;
+      out.carrier_hz = in.carrier_hz;
+      out.peak_power_w = in.peak_power_w;
+      out.tx_loss = in.tx_loss;
+      out.family = in.family;
+      const auto chip_timing = [&] {
+        out.chip_duration_s = in.chip_duration_s;
+        out.support_origin_s = in.support_origin_s;
+      };
+      switch (in.family) {
+        case WaveformFamily::lfm:
+          out.duration_s = in.duration_s;
+          out.bandwidth_hz = in.bandwidth_hz;
+          break;
+        case WaveformFamily::gaussian:
+          out.sigma_s = in.sigma_s;
+          out.support_sigma = in.support_sigma;
+          break;
+        case WaveformFamily::rectangular:
+          out.duration_s = in.duration_s;
+          out.support_origin_s = in.support_origin_s;
+          break;
+        case WaveformFamily::barker13:
+        case WaveformFamily::phase_code:
+          chip_timing();
+          break;
+        case WaveformFamily::barker:
+          chip_timing();
+          out.chip_count = in.chip_count;
+          out.maximum_setup_bytes = in.maximum_setup_bytes;
+          break;
+        case WaveformFamily::polyphase:
+          // The tree carries sequence_index for every code; the comparison ignores it for
+          // codes other than zadoff_chu.
+          chip_timing();
+          out.code = in.code;
+          out.chip_count = in.chip_count;
+          out.sequence_index = in.sequence_index;
+          out.maximum_setup_bytes = in.maximum_setup_bytes;
+          break;
+        case WaveformFamily::stepped_fm:
+          out.sample_rate_hz = in.sample_rate_hz;
+          out.num_steps = in.num_steps;
+          out.step_duration_s = in.step_duration_s;
+          out.frequency_step_hz = in.frequency_step_hz;
+          out.start_frequency_hz = in.start_frequency_hz;
+          out.frequency_offset_hz = in.frequency_offset_hz;
+          out.maximum_setup_bytes = in.maximum_setup_bytes;
+          break;
+        case WaveformFamily::fmcw:
+          break;
+        case WaveformFamily::ideal_fd:
+          out.pulse_energy_s = in.pulse_energy_s;
+          break;
+      }
+      return out;
+    }
+
+    // Check `in` against the owned timing and waveform and resolve it: 0 becomes the
+    // configured pulse count and code length; a family without chips, and Mode::fmcw (which
+    // transmits no code), keep max_chips 0.
+    void check_capacity(Checker& c,
+                        const Capacity& in,
+                        Mode mode,
+                        const TimingData& timing,
+                        const WaveformData& waveform,
+                        Capacity& out) {
+      const Timing& t = timing.value;
+      const std::int64_t pulses_limit = kInt32Max - 1 - t.history_pulses;
+      if (in.max_pulses != 0)
+        c.count(in.max_pulses,
+                t.pulses,
+                pulses_limit,
+                "capacity.max_pulses",
+                "must be 0 or from timing.pulses to 2^31-2 - timing.history_pulses");
+      out.max_pulses = in.max_pulses != 0 ? in.max_pulses : t.pulses;
+      const std::int64_t length = mode == Mode::fmcw ? 0 : code_length(waveform);
+      out.max_chips = 0;
+      if (length == 0) return;
+      const WaveformFamily family = waveform.value.family;
+      const bool barker = family == WaveformFamily::barker || family == WaveformFamily::barker13;
+      if (in.max_chips != 0)
+        c.count(in.max_chips,
+                length,
+                barker ? 13 : kInt32Max,
+                "capacity.max_chips",
+                barker ? "must be 0 or from the code's length to 13 (the longest Barker code)"
+                       : "must be 0 or from the code's length to 2^31-1");
+      out.max_chips = in.max_chips != 0 ? in.max_chips : length;
+    }
+
+    // The capacity of `in` against the owned timing and waveform of `data`, resolved into
+    // data.capacity, and the block size against the configured pulses: checked against the
+    // first dwell only, since a later, shorter dwell runs blocks of at most its pulses.
+    Status own_capacity(const SimulatorConfig& in, ConfigData& data, config::Error& error) {
+      Checker check(error);
+      check_capacity(check, in.capacity, in.mode, data.timing, data.waveform, data.capacity);
+      check.require(in.advanced.pulses_per_block <= in.timing.pulses,
+                    "advanced.pulses_per_block",
+                    "exceeds timing.pulses");
+      return check.status();
     }
 
     std::int64_t grow(std::int64_t current, std::int64_t need) noexcept {
@@ -1805,7 +1984,7 @@ namespace curf::simulator_detail {
         if (c.require(limit > 0,
                       "ramp.history_ramps",
                       "DDM history exceeds the TX row budget for one ramp"))
-          c.require(config.advanced.pulses_per_block <= limit,
+          c.require(std::min(config.advanced.pulses_per_block, timing.pulses) <= limit,
                     "advanced.pulses_per_block",
                     "exceeds the DDM TX row budget");
       }
@@ -1968,6 +2147,9 @@ namespace curf::simulator_detail {
       data.value.transmission_ids = {};
       data.value.pri_pattern_s = {};
       data.value.pulse_times_s = {};
+      // A zero bound is not written into the tree, whatever its sign. jitter_seed stays: the
+      // tree carries it even without jitter, so the comparison ignores it there instead.
+      data.value.jitter_bound_s = unsigned_zero(in.jitter_bound_s);
       out = std::move(data);
       return success();
     });
@@ -1983,7 +2165,9 @@ namespace curf::simulator_detail {
       check_waveform(check, in, mode, domain);
       if (!check.ok()) return check.status();
       WaveformData data;
-      data.value = in;
+      // FMCW reads the transmitter only and keeps the value as given (its timeline takes no
+      // parameter change: every waveform change rebuilds).
+      data.value = mode == Mode::fmcw ? in : family_only(in);
       if (mode != Mode::fmcw && in.family == WaveformFamily::phase_code)
         data.chips = copy(in.chips);
       data.value.chips = {};
@@ -1992,14 +2176,22 @@ namespace curf::simulator_detail {
     });
   }
 
-  Status own_antenna(const Antenna& in, AntennaData& out, config::Error& error) noexcept {
+  Status own_antenna(const Antenna& in,
+                     AntennaData& out,
+                     config::Error& error,
+                     std::span<const AntennaData* const> shared) noexcept {
     return guarded(error, [&] {
       Checker check(error);
       check_antenna(check, in);
       if (!check.ok()) return check.status();
+      std::vector<const PatternData*> transmit, receive;
+      for (const AntennaData* other : shared) {
+        transmit.push_back(other ? &other->transmit : nullptr);
+        receive.push_back(other ? &other->receive : nullptr);
+      }
       AntennaData data;
-      own_pattern(in.transmit, data.transmit);
-      own_pattern(in.receive, data.receive);
+      own_pattern(in.transmit, data.transmit, transmit);
+      own_pattern(in.receive, data.receive, receive);
       data.has_array = in.array.has_value();
       if (in.array) {
         data.rx_offsets_body_m = copy(in.array->rx_offsets_body_m);
@@ -2019,11 +2211,30 @@ namespace curf::simulator_detail {
       if (!check.ok()) return check.status();
       ReceiverData data;
       data.value = in;
+      // The noise and phase-error fields of the modes not selected take their defaults. Every
+      // other effect's fields are read (a filter's ripple_db too: the filter model refuses it
+      // outside chebyshev1, so it is kept for that refusal).
+      if (in.noise) {
+        const Noise defaults;
+        Noise& noise = *data.value.noise;
+        if (noise.mode != NoiseMode::hardware) {
+          noise.temperature_k = defaults.temperature_k;
+          noise.noise_factor = defaults.noise_factor;
+          noise.bandwidth_hz = defaults.bandwidth_hz;
+        }
+        if (noise.mode != NoiseMode::rms) noise.rms_sqrt_w = defaults.rms_sqrt_w;
+      }
       if (in.phase_error) {
-        data.phase_rad = copy(in.phase_error->phase_rad);
-        data.source_id = in.phase_error->source_id;
-        data.value.phase_error->phase_rad = {};
-        data.value.phase_error->source_id = {};
+        const PhaseError defaults;
+        PhaseError& phase = *data.value.phase_error;
+        if (phase.mode == PhaseErrorMode::table) {
+          data.phase_rad = copy(in.phase_error->phase_rad);
+          data.source_id = in.phase_error->source_id;
+          phase.quadratic_rad = defaults.quadratic_rad;
+          phase.cubic_rad = defaults.cubic_rad;
+        }
+        phase.phase_rad = {};
+        phase.source_id = {};
       }
       if (in.correction) {
         data.correction_id = in.correction->id;
@@ -2046,7 +2257,8 @@ namespace curf::simulator_detail {
       const std::string p = path;
       check.finite(in.azimuth_rad, p + "azimuth_rad");
       check.finite(in.elevation_rad, p + "elevation_rad");
-      if (check.ok()) out = in;
+      // A zero angle adds no rotation, whatever its sign.
+      if (check.ok()) out = {unsigned_zero(in.azimuth_rad), unsigned_zero(in.elevation_rad)};
       return check.status();
     });
   }
@@ -2235,6 +2447,7 @@ namespace curf::simulator_detail {
       if (is_ok(status)) status = own_timing(in.timing, in.mode, in.domain, data.timing, error);
       if (is_ok(status)) status = own_antenna(in.antenna, data.antenna, error);
       if (is_ok(status)) status = own_receiver(in.receiver, data.receiver, error);
+      if (is_ok(status)) status = own_capacity(in, data, error);
       if (is_ok(status) && count == 1) {
         data.platform.entity_id = in.platforms[0].entity_id;
         data.platform.motion = in.platforms[0].motion;
@@ -2322,9 +2535,13 @@ namespace curf::simulator_detail {
         c.require(static_cast<std::int64_t>(config.receiver.phase_rad.size()) == timing.pulses,
                   "receiver.phase_error.phase_rad",
                   "must hold one phase per pulse");
-      c.require(config.advanced.pulses_per_block <= timing.pulses,
-                "advanced.pulses_per_block",
-                "exceeds timing.pulses");
+      // setup() checks the block size against its pulses (own_config); a later, shorter dwell
+      // runs blocks of at most its pulses. A sea's clutter reads the block size as given
+      // (sea_block), so with a sea every dwell is checked.
+      if (sea_scatters(config))
+        c.require(config.advanced.pulses_per_block <= timing.pulses,
+                  "advanced.pulses_per_block",
+                  "exceeds timing.pulses");
       // The direct path's transmit-to-element distance must be above 0: synthesis refuses a
       // zero distance at run time, which breaks the Simulator. This rule is an approximation of
       // that run-time test, not a guarantee. Monostatic: it compares the body-frame offsets as
@@ -2566,6 +2783,20 @@ namespace curf::simulator_detail {
     }
   }
 
+  std::int64_t code_length(const WaveformData& waveform) noexcept {
+    switch (waveform.value.family) {
+      case WaveformFamily::phase_code:
+        return static_cast<std::int64_t>(waveform.chips.size());
+      case WaveformFamily::barker:
+      case WaveformFamily::polyphase:
+        return waveform.value.chip_count;
+      case WaveformFamily::barker13:
+        return 13;
+      default:
+        return 0;
+    }
+  }
+
   void fit_capacity(ConfigData& config) noexcept {
     config.scene.max_targets = grow(
         config.scene.max_targets,
@@ -2575,6 +2806,24 @@ namespace curf::simulator_detail {
          config.platform.trajectory.times_s.size(),
          config.receiver_platform ? config.receiver_platform->trajectory.times_s.size() : 0}));
     config.scene.max_knots = grow(config.scene.max_knots, knots);
+    // The pulse capacity, raised the same way within the bound check_capacity enforces.
+    const Timing& timing = config.timing.value;
+    if (timing.pulses > config.capacity.max_pulses)
+      config.capacity.max_pulses =
+          std::min(grow(config.capacity.max_pulses, timing.pulses),
+                   std::max(timing.pulses, kInt32Max - 1 - timing.history_pulses));
+    // The chip capacity, raised the same way within the bounds check_capacity enforces. A
+    // family without chips keeps it (it does not read it). A Barker code never has more than
+    // 13 chips, so for the Barker families a larger capacity (one raised for a longer code of
+    // another family) is lowered to 13.
+    const std::int64_t length = config.mode == Mode::fmcw ? 0 : code_length(config.waveform);
+    const WaveformFamily family = config.waveform.value.family;
+    const bool barker = family == WaveformFamily::barker || family == WaveformFamily::barker13;
+    if (length > config.capacity.max_chips)
+      config.capacity.max_chips =
+          barker ? std::int64_t{13} : std::min(grow(config.capacity.max_chips, length), kInt32Max);
+    else if (length > 0 && barker && config.capacity.max_chips > 13)
+      config.capacity.max_chips = 13;
   }
 
   std::int64_t knot_capacity(const ConfigData& config) noexcept {

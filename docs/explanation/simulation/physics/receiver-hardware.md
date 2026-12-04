@@ -444,8 +444,9 @@ is the worst value `receiver_hw.filter_response` prints, and is marked as measur
   outside the runtime pools, up to 256 MiB or the call's `max_bytes` work limit; a limit
   below one transform batch is a work-limit error. Its cuFFT plans and kernel tables are
   made at prepare.
-- Phase error cannot be re-armed by `Session::rearm`: its table is keyed by the configured
-  transmission IDs. Outside dechirped FMCW every ID must be positive.
+- Phase error follows a re-arm or restage through the collection start's transmission-ID
+  shift, which a timeline must report (`curf.simulation.timeline` does); with another
+  timeline the re-arm is refused. Outside dechirped FMCW every ID must be positive.
 - The built-in effects pass at most 512 windows per call to their kernels; the three
   receiver hardware effects accept any window count.
 - Thermal noise and phase error refuse a block that contains a receive-only window (no

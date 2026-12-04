@@ -34,7 +34,7 @@ coordinate change.
 
 | File | Study |
 | --- | --- |
-| [Array scenario](config/pd-array-scenario.yaml) | Add an eight-element receive array and a steered beam. Run with the same command and a fresh output path. |
+| [Array scenario](config/pd-array-scenario.yaml) | Add a four-element receive array and a steered beam. Run with the same command and a fresh output path. |
 | [Polarized pipeline](config/pd-polarized.yaml) | Bind circularly polarized TX and RX models and write raw IQ. |
 | [Shared-scene pipeline](config/pd-fmcw-shared-scene.yaml) | Bind PD and FMCW chains to one scene. The [receiver variant](config/pd-fmcw-shared-scene-receiver.yaml) adds a receive-effect chain. |
 

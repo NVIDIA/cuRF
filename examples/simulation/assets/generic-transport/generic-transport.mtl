@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Display colours for Wavefront viewers. cuRF treats every group as a perfect
+# electrical conductor unless the scene gives a material catalog.
+newmtl fuselage
+Kd 0.900 0.910 0.920
+newmtl wing
+Kd 0.700 0.720 0.750
+newmtl tail
+Kd 0.250 0.350 0.550
+newmtl nacelle
+Kd 0.550 0.570 0.600
+newmtl gear
+Kd 0.620 0.640 0.660

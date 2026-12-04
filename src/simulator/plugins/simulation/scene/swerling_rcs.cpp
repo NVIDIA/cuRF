@@ -53,7 +53,9 @@ namespace curf::scene {
 
     // Draws are a pure function of the query, so neither block order nor
     // repeated queries advance another target's random sequence.
-    class Swerling final : public IRcsModel, public CollectionIndependent {
+    class Swerling final : public IRcsModel,
+                           public CollectionIndependent,
+                           public IParamUpdateModel {
       RngKey root_{};
       bool prepared_ = false;
 

@@ -499,6 +499,27 @@ namespace curf {
      */
     Status quiescent(bool& idle) noexcept;
     /**
+     * Session re-arm of a collection with another window count: whether the memory plan this
+     * executor was prepared with runs a collection of `windows` windows from the plan's first
+     * window, as blocks of the selected shape (PlanReport::shape) with a shorter last block.
+     * Nothing is allocated or resized; the shape, slots, workspaces and allocations stay.
+     * Changes no state. Refusals: no plan, a stage that cannot be repartitioned
+     * (PlanningStageInfo::partitions false), more blocks than PlanningOptions::maximum_blocks,
+     * a declared PlanningOptions::natural_unit_windows the count does not fit (with a timeline,
+     * a count other than it; without one, a count that is no multiple of it),
+     * or a model whose workspace for the last block differs in policy or persistent size from,
+     * or needs more than, the selected one (not_supported); a non-quiescent executor (see
+     * quiescent) or an unrepresentable window or block range (invalid_argument); a busy
+     * executor (work_limit); a latched run fault (that fault).
+     */
+    Status check_collection_windows(std::int64_t windows) noexcept;
+    /**
+     * As check_collection_windows, then admit the blocks of that collection from now on: a
+     * submitted block must be the next partition of the new window span, as for the planned
+     * collection. Changes nothing on a refusal.
+     */
+    Status set_collection_windows(std::int64_t windows) noexcept;
+    /**
      * Record a failed re-arm step (a drained device fault or an apply failure)
      * as the run fault. An ok status is ignored.
      */

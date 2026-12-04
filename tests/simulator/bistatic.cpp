@@ -19,12 +19,13 @@
  *   (example.hpp) against the Simulator; every comparison must hold byte for byte and prints
  *   the largest IQ difference. The test's own scenario text for each example (the generator
  *   bistatic.dwells uses) gives the example's bytes too.
- * - bistatic.dwells: five dwells of the moving-receiver example with receiver noise: dwell 1
+ * - bistatic.dwells: five dwells of the moving-receiver example with receiver noise: dwell 0
+ *   with its targets pending is a restage of the pipeline setup() built (in place); dwell 1
  *   with the targets and the receiver's knots updated (update_platform(2, ...)) runs in place;
  *   dwell 2 with the transmitter moved to (0, 0, 12) on new knots as well (update_platform(1,
  *   ...), two motion entries in one re-arm) runs in place; dwell 3, whose receiver loses its
  *   trajectory, is rebuilt for that reason; dwell 4, with the transmit beam steered in
- *   azimuth (isotropic antennas ignore it), is rebuilt because the beam changed. Each dwell
+ *   azimuth (isotropic antennas ignore it), runs in place. Each dwell
  *   equals, byte for byte, the scenario configured for it (epoch, collection ID 1 + k,
  *   transmission IDs 64 k + 1 to 64 k + 64, the platforms and targets where they are at its
  *   epoch); dwell 2 against its scenario with the transmitter left where it was must not
@@ -61,7 +62,7 @@
  *   antennas, its targets and different transmit and receive beams in the configuration: the
  *   same against update_beam(side, ...) for each side and against the configuration with both
  *   patterns mounted at those angles. A later update_beam(receive, ...) replaces the
- *   configuration's receive beam (rebuilt, "the beam changed"; not added to it): dwell 1 equals
+ *   configuration's receive beam (in place; not added to it): dwell 1 equals
  *   dwell 1 of the configuration given that beam (in place). A configuration beam that tilts an
  *   analytic pattern is refused by setup() (not_supported, "beam.receive.elevation_rad",
  *   "beam.transmit.elevation_rad"), and the Simulator sets up and runs afterwards.
@@ -513,14 +514,8 @@ namespace {
       return first.advanced(
           static_cast<double>(planned[static_cast<std::size_t>(k)].gps_ns - kEpoch) * 1e-9);
     };
-    // Targets come by update_targets only, so the first dwell is pending and rebuilt.
-    steps.push_back({at(0),
-                     true,
-                     false,
-                     false,
-                     false,
-                     detail::Route::rebuilt,
-                     "the first dwell after setup() cannot be re-armed"});
+    // Targets come by update_targets only, so the first dwell is pending: a restage.
+    steps.push_back({at(0), true, false, false, false, detail::Route::in_place, ""});
     steps.push_back({at(1), true, false, true, false, detail::Route::in_place, ""});
     Geometry raised = at(2);
     raised.transmitter = {0.0, 0.0, 12.0};
@@ -538,8 +533,8 @@ namespace {
     Geometry steered = at(4);
     steered.transmitter = raised.transmitter;
     steered.receiver_knots = false;
-    steps.push_back(
-        {steered, true, false, false, true, detail::Route::rebuilt, "the beam changed"});
+    // Isotropic patterns ignore the beam: no change.
+    steps.push_back({steered, true, false, false, true, detail::Route::in_place, ""});
     // The transmitter keeps the knots of the step that last set them (setup or dwell 2), which
     // cover every later dwell.
     std::vector<Epoch> starts, rebuilt_starts;
@@ -784,8 +779,8 @@ namespace {
     ok(simulator.update_beam(sim::AntennaSide::receive, {0.2, -0.0}), simulator, "azimuth only");
     ok(simulator.execute(), simulator, "dwell 1, steered in azimuth");
     detail::DwellRecord record;
-    require(detail::dwell_record(simulator, record) && record.reason == "the beam changed",
-            "dwell 1 was not rebuilt for the beam: " + record.reason);
+    require(detail::dwell_record(simulator, record) && record.route == detail::Route::in_place,
+            "dwell 1 did not take the beam in place: " + record.reason);
 
     // The tilt rule at setup(): a pitched mounting in the bistatic geometry, accepted in the
     // monostatic one; a mounting that only turns about z, steered in azimuth, runs.
@@ -1317,7 +1312,7 @@ namespace {
     ok(updated.execute(), updated, "dwell 0");
     ok(updated.update_beam(sim::AntennaSide::receive, {0.1, 0.0}), updated, "update_beam");
     ok(updated.execute(), updated, "dwell 1");
-    expect_route(updated, detail::Route::rebuilt, "the beam changed", "dwell 1 after update_beam");
+    expect_route(updated, detail::Route::in_place, "", "dwell 1 after update_beam");
     sim::SimulatorConfig replaced = config;
     replaced.beam.receive = {0.1, 0.0};
     Simulator given_beam;

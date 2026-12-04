@@ -28,7 +28,7 @@
 # with half the TX rows per block (the pulses stay; CASE.rows-N keeps the refused attempt).
 set -Eeuo pipefail
 
-cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+cd "$(cd "$(dirname "$0")/../../../../.." && pwd)"
 run_name="${1:?usage: run_review.sh RUN_NAME [CASE... | @BATCH...]}"
 shift
 example_dir="examples/simulation/scenarios/maritime/wake-sar"
@@ -82,12 +82,12 @@ plugins=()
 for plugin in "${sdk}"/lib/curf/plugins/*.so; do plugins+=(--plugin "${plugin}"); done
 {
   echo "start: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "commit: $(git rev-parse HEAD)"
+  echo "commit: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
   echo "sdk: $(realpath --relative-to=. "${sdk}")"
   echo "cases: ${names[*]}"
   echo "validate_only: ${validate_only}"
   echo "example status:"
-  git status --short -- "${example_dir}" ':!*/data/output' | sed 's/^/  /'
+  { git status --short -- "${example_dir}" ':!*/data/output' 2>/dev/null || echo "(not a git checkout)"; } | sed 's/^/  /'
 } >> "${output_dir}/run.txt"
 
 case_passed() {

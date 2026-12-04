@@ -223,7 +223,7 @@ namespace curf::scene::detail {
   // is launched when truth is disabled. The caller completes the stream.
   Status warm_scattering_kernels(cudaStream_t stream, bool truth_enabled) noexcept {
     if (truth_enabled) {
-      truth_kernel<<<1, 1, 0, stream>>>(PulseBlock{},
+      truth_kernel<<<1, 1, 0, stream>>>(SynthesisPulse{},
                                         CarrierBatch{},
                                         TruthRecord{},
                                         DevicePoints{},
@@ -462,7 +462,7 @@ namespace curf::scene::detail {
                         begin,
                         rows);
           truth_kernel<<<1, kPointTileSize, 0, ctx.stream>>>(
-              pulse,
+              synthesis_pulse(pulse),
               batch,
               truth,
               rows,

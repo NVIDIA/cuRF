@@ -35,7 +35,10 @@ namespace curf::scene::detail {
   // fixes the block's target membership and order; truth reads the same
   // block. block_retired reuse serializes blocks, so that block state is
   // mutable. The bound models are borrowed from the Pipeline.
-  class Points final : public IScatteringMechanism, public IModelBinder, public ICollectionStart {
+  class Points final : public IScatteringMechanism,
+                       public IModelBinder,
+                       public ICollectionStart,
+                       public IParamUpdateModel {
    public:
     // Slots: scene (IPointScene 1.1, device evaluate) and rcs (IRcsModel 1.2,
     // device sample with per-query geometry).

@@ -121,7 +121,9 @@ namespace curf::scene {
     // Configured array geometry that owns its body-frame offsets. Every
     // element uses pattern ID zero; beam zero maps channel i to element i.
     // Without tx_offsets_body_m there is one transmit antenna at the origin.
-    class Array final : public IArrayGeometry, public CollectionIndependent {
+    class Array final : public IArrayGeometry,
+                        public CollectionIndependent,
+                        public IParamUpdateModel {
       std::vector<Offset> rx_;
       std::vector<Offset> tx_{Offset{}};
       bool prepared_ = false;

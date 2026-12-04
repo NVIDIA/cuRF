@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cmath>
+#include <curf/core/diagnostics.hpp>
 #include <curf_internal/epoch.hpp>
 #include <initializer_list>
 #include <limits>
@@ -196,6 +197,21 @@ namespace curf::complex_scene {
       source_ = SceneSource::mesh;
       read_mesh_source(*mesh);
       read_body(body);
+      if (!mesh_source_.table_path.empty()) {
+        // A table replaces the geometry: no OBJ, no materials, no tiles.
+        source_ = SceneSource::table;
+        std::string reason;
+        try {
+          table_ = load_scatterer_table(mesh_source_.table_path, reason);
+        } catch (const std::bad_alloc&) {
+          throw failure(StatusCode::out_of_memory, "complex scene mesh table allocation failed");
+        }
+        if (!table_) {
+          log(LogLevel::error, "complex scene mesh table: " + reason);
+          throw ParamError{"complex scene mesh table cannot be read (the log gives the reason)"};
+        }
+        return;
+      }
       // Loaded now, not at prepare, so the mechanism can size its storage for the
       // runtime planner before any model or stage is prepared.
       const Status status = load_mesh();
@@ -218,9 +234,17 @@ namespace curf::complex_scene {
     require(source.kind == ParamKind::object, "complex scene mesh must be an object");
     const Params* obj = find_present(source, "obj");
     const Params* procedural = find_present(source, "procedural");
-    require((obj != nullptr) != (procedural != nullptr),
-            "complex scene mesh needs exactly one of obj or procedural");
-    if (obj) {
+    const Params* table = find_present(source, "table");
+    require(int{obj != nullptr} + int{procedural != nullptr} + int{table != nullptr} == 1,
+            "complex scene mesh needs exactly one of obj, procedural or table");
+    if (table) {
+      mesh_source_.table_path = text_value(*table, "complex scene mesh table must be a path");
+      require(!mesh_source_.table_path.empty(), "complex scene mesh table path is empty");
+      for (const char* key : {"materials", "material_map", "material_frequency_hz"})
+        require(find_present(source, key) == nullptr,
+                "complex scene mesh table takes no materials, material_map or "
+                "material_frequency_hz: the table holds the scattering");
+    } else if (obj) {
       mesh_source_.obj_path = text_value(*obj, "complex scene mesh obj must be a path");
       require(!mesh_source_.obj_path.empty(), "complex scene mesh obj path is empty");
     } else {
@@ -346,7 +370,7 @@ namespace curf::complex_scene {
   }
 
   Status MeshModel::prepare(const RunContext& /*run*/) noexcept {
-    if (source_ == SceneSource::mesh && !kinematics_)
+    if (source_ != SceneSource::targets && !kinematics_)
       return invalid("complex scene mesh needs exactly one kinematics binding");
     for (const MeshTarget& target : targets_)
       if (target.kinematics_entity != 0 && target.body < 0)
@@ -695,6 +719,10 @@ namespace curf::complex_scene {
       require(method_ != SolverMethod::points || find_present(params, key) == nullptr,
               "complex scene solver polarization, max_tile_m, shadowing, max_chunk_entries and "
               "diffuse are only used by methods po and sbr");
+    for (const char* key : {"max_tile_m", "shadowing", "max_chunk_entries", "diffuse"})
+      require(method_ != SolverMethod::table || find_present(params, key) == nullptr,
+              "complex scene solver max_tile_m, shadowing, max_chunk_entries and diffuse are "
+              "not used by method table, whose table holds the scattering");
     for (const char* key : {"max_bounces", "max_paths_per_row", "discovery"})
       require(method_ == SolverMethod::sbr || find_present(params, key) == nullptr,
               "complex scene solver max_bounces, max_paths_per_row and discovery are only used "
@@ -727,7 +755,7 @@ namespace curf::complex_scene {
       max_tile_m_ = number(*max_tile);
       require(max_tile_m_ > 0, "complex scene solver max_tile_m must be > 0");
     }
-    require(method_ == SolverMethod::points || max_tile_m_ > 0,
+    require(method_ == SolverMethod::points || method_ == SolverMethod::table || max_tile_m_ > 0,
             "complex scene solver methods po and sbr need max_tile_m");
 
     if (const Params* shadowing = find_present(params, "shadowing")) {

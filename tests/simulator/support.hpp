@@ -17,12 +17,14 @@
 #include <cstring>
 #include <curf/signal/data.hpp>
 #include <curf/simulation/data.hpp>
+#include <curf/simulator/config/tree.hpp>
 #include <curf/simulator/runtime/run_context.hpp>
 #include <curf/simulator/runtime/session.hpp>
 #include <curf/simulator/scene/models.hpp>
 #include <curf/simulator/simulator.hpp>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <span>
@@ -48,10 +50,12 @@
 #include "model/sea_registration.hpp"
 
 // The complex scene's registration, as the library registers it (meshes.cpp, compiled into the
-// tests): the models in a build with OptiX, not_supported without them. The vessel wakes'
-// registration (wakes.cpp, compiled into the tests).
+// tests): the models whenever they are compiled in (with or without OptiX; without it only
+// scatterer tables scatter), not_supported otherwise. The vessel wakes' registration (wakes.cpp,
+// compiled into the tests).
 namespace curf::simulator_detail {
   bool complex_scene_available() noexcept;
+  bool scatterer_tables_available() noexcept;
   Status register_complex_scene(Registry& registry) noexcept;
   Status register_wakes(Registry& registry) noexcept;
 }  // namespace curf::simulator_detail
@@ -274,13 +278,175 @@ namespace simtest {
     sim::TargetUpdate targets() const { return {{Epoch{kEpoch}, times}, target_list}; }
   };
 
+  /**
+   * Another value in every field of `w` its family does not read (sequence_index stays: the
+   * pipeline carries it for every polyphase code). The pipeline built from `w` must not change.
+   */
+  inline void change_unread(sim::Waveform& w) {
+    static const std::vector<std::array<double, 2>> kChips{{0.0, 1.0}, {1.0, 0.0}, {0.0, -1.0}};
+    using F = sim::WaveformFamily;
+    const F f = w.family;
+    const bool coded =
+        f == F::barker13 || f == F::phase_code || f == F::barker || f == F::polyphase;
+    if (f != F::lfm && f != F::rectangular) w.duration_s = 3.3e-6;
+    if (f != F::lfm) w.bandwidth_hz = 7.0e5;
+    if (f != F::gaussian) {
+      w.sigma_s = 4.4e-7;
+      w.support_sigma = 2.5;
+    }
+    if (!coded && f != F::rectangular) w.support_origin_s = 1.0e-8;
+    if (!coded) w.chip_duration_s = 3.0e-7;
+    if (f != F::phase_code) w.chips = kChips;
+    if (f != F::barker && f != F::polyphase) {
+      w.chip_count = 5;
+      w.code = sim::PolyphaseCode::p3;
+      w.sequence_index = 7;
+    }
+    if (f != F::stepped_fm) {
+      w.sample_rate_hz = 1.0e6;
+      w.num_steps = 3;
+      w.step_duration_s = 1.0e-6;
+      w.frequency_step_hz = 2.0e3;
+      w.start_frequency_hz = 1.0e3;
+      w.frequency_offset_hz = 5.0;
+    }
+    if (f != F::barker && f != F::polyphase && f != F::stepped_fm) w.maximum_setup_bytes = 12345;
+  }
+
+  /** Another value in every noise and phase-error field of `r` its mode does not read. */
+  inline void change_unread(sim::Receiver& r) {
+    static const std::vector<double> kPhases{0.1, 0.2, 0.3};
+    if (r.noise) {
+      sim::Noise& n = *r.noise;
+      if (n.mode != sim::NoiseMode::hardware) {
+        n.temperature_k = 100.0;
+        n.noise_factor = 3.0;
+        n.bandwidth_hz = 1.0e6;
+      }
+      if (n.mode != sim::NoiseMode::rms) n.rms_sqrt_w = 5.0e-6;
+    }
+    if (r.phase_error) {
+      sim::PhaseError& e = *r.phase_error;
+      if (e.mode == sim::PhaseErrorMode::polynomial) {
+        e.phase_rad = kPhases;
+        e.source_id = "unread";
+      } else {
+        e.quadratic_rad = 0.7;
+        e.cubic_rad = -0.2;
+      }
+    }
+  }
+
+  /**
+   * The parameters of curf.simulation.waveform.pulsed that the scenario builder writes for
+   * `w` (the family's fields only), written independently of the Simulator; `capacity` above 0
+   * adds chip_capacity.
+   */
+  inline ParamTree waveform_params(const sim::Waveform& w, std::int64_t capacity = 0) {
+    using F = sim::WaveformFamily;
+    static constexpr const char* kFamilies[] = {"lfm",
+                                                "gaussian",
+                                                "rectangular",
+                                                "barker13",
+                                                "phase_code",
+                                                "barker",
+                                                "polyphase",
+                                                "stepped_fm"};
+    static constexpr const char* kCodes[] = {"frank", "p1", "p2", "p3", "p4", "zadoff_chu"};
+    ParamTree tree = ParamTree::object();
+    tree.set("family", kFamilies[static_cast<int>(w.family)]);
+    const bool coded = w.family == F::barker13 || w.family == F::phase_code ||
+                       w.family == F::barker || w.family == F::polyphase;
+    switch (w.family) {
+      case F::lfm:
+        tree.set("duration", w.duration_s);
+        tree.set("bandwidth", w.bandwidth_hz);
+        break;
+      case F::gaussian:
+        tree.set("sigma", w.sigma_s);
+        tree.set("support_sigma", w.support_sigma);
+        break;
+      case F::rectangular:
+        tree.set("duration", w.duration_s);
+        tree.set("support_origin", w.support_origin_s);
+        break;
+      case F::stepped_fm:
+        tree.set("sample_rate_hz", w.sample_rate_hz);
+        tree.set("num_steps", w.num_steps);
+        tree.set("step_duration_s", w.step_duration_s);
+        tree.set("frequency_step_hz", w.frequency_step_hz);
+        tree.set("start_frequency_hz", w.start_frequency_hz);
+        tree.set("frequency_offset_hz", w.frequency_offset_hz);
+        break;
+      default:
+        break;
+    }
+    if (w.family == F::barker || w.family == F::polyphase) {
+      if (w.family == F::polyphase) tree.set("code", kCodes[static_cast<int>(w.code)]);
+      tree.set("chip_count", w.chip_count);
+    }
+    if (coded) {
+      tree.set("chip_duration", w.chip_duration_s);
+      tree.set("support_origin", w.support_origin_s);
+    }
+    if (w.family == F::phase_code) {
+      ParamTree chips = ParamTree::list();
+      for (const auto& chip : w.chips) chips.push(ParamTree::list({chip[0], chip[1]}));
+      tree.set("chips", std::move(chips));
+    }
+    if (w.family == F::polyphase) tree.set("sequence_index", w.sequence_index);
+    if ((w.family == F::barker || w.family == F::polyphase || w.family == F::stepped_fm) &&
+        w.maximum_setup_bytes != std::numeric_limits<std::int64_t>::max())
+      tree.set("maximum_setup_bytes", w.maximum_setup_bytes);
+    if (capacity > 0) tree.set("chip_capacity", capacity);
+    return tree;
+  }
+
+  /** `value` as YAML flow text that reads back as the same values. */
+  inline std::string yaml_text(const Params& value) {
+    switch (value.kind) {
+      case ParamKind::boolean:
+        return value.value.boolean ? "true" : "false";
+      case ParamKind::integer:
+        return std::to_string(value.value.integer);
+      case ParamKind::real:
+        return real(value.value.real);
+      case ParamKind::string:
+        return "\"" + std::string(value.value.string.data, value.value.string.size) + "\"";
+      case ParamKind::list: {
+        std::string text = "[";
+        for (std::size_t i = 0; i < value.value.list.size; ++i)
+          text += (i ? ", " : "") + yaml_text(value.value.list.data[i]);
+        return text + "]";
+      }
+      case ParamKind::object: {
+        std::string text = "{";
+        for (std::size_t i = 0; i < value.value.object.size; ++i) {
+          const ParamEntry& entry = value.value.object.data[i];
+          text += (i ? ", " : "") + std::string(entry.name.data, entry.name.size) + ": " +
+                  yaml_text(entry.value);
+        }
+        return text + "}";
+      }
+      default:
+        return "null";
+    }
+  }
+
+  /** The override of reference_pd.yaml's waveform parameters for `w`. */
+  inline std::pair<std::string, std::string> waveform_override(const sim::Waveform& w,
+                                                               std::int64_t capacity = 0) {
+    const ParamTree tree = waveform_params(w, capacity);
+    return {"models.waveform.params", yaml_text(tree.view())};
+  }
+
   inline int builtins(curf_registry* registry, const curf_host_info*) {
     if (!is_ok(scene::register_types(*registry))) return 1;
     if (!is_ok(land_clutter::register_clutter(*registry))) return 1;
     if (!is_ok(terrain::register_models(*registry))) return 1;
     if (!is_ok(terrain::register_placement_model(*registry))) return 1;
     if (!is_ok(terrain::register_clutter_model(*registry))) return 1;
-    if (simulator_detail::complex_scene_available() &&
+    if (simulator_detail::scatterer_tables_available() &&
         !is_ok(simulator_detail::register_complex_scene(*registry)))
       return 1;
     if (!is_ok(ocean_surface::register_models(*registry))) return 1;
@@ -319,8 +485,9 @@ namespace simtest {
   struct Dwell {
     std::vector<unsigned char> iq;
     std::int64_t channels = 0, pulses = 0, samples = 0;
-    std::int64_t first_window = 0;     ///< reference runs: window index of the first pulse
-    std::vector<BlockHeader> headers;  ///< reference runs only
+    std::int64_t first_window = 0;         ///< reference runs: window index of the first pulse
+    std::vector<BlockHeader> headers;      ///< reference runs only
+    std::vector<std::int64_t> window_ids;  ///< reference runs: each pulse's transmission ID
     std::vector<double> pulse_times_s;
     double noise_power = 0;
     Epoch start{};
@@ -413,6 +580,8 @@ namespace simtest {
     const auto* times = static_cast<const double*>(rows.tx.TxTime.data);
     const auto* nominal = static_cast<const std::int64_t*>(rows.windows.NominalTx.data);
     for (std::int64_t window = 0; window < windows; ++window)
+      dwell.window_ids[static_cast<std::size_t>(first + window)] = nominal[window];
+    for (std::int64_t window = 0; window < windows; ++window)
       for (std::int32_t r = 0; r < rows.tx.count; ++r)
         if (ids[r] == nominal[window]) {
           dwell.pulse_times_s[static_cast<std::size_t>(first + window)] = times[r];
@@ -437,6 +606,7 @@ namespace simtest {
     dwell.samples = samples;
     dwell.iq.assign(static_cast<std::size_t>(channels * pulses * samples) * 8, 0);
     dwell.pulse_times_s.assign(static_cast<std::size_t>(pulses), 0.0);
+    dwell.window_ids.assign(static_cast<std::size_t>(pulses), 0);
     const std::size_t blocks = session.block_count();
     std::size_t next = 0, done = 0;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(300);
@@ -505,6 +675,81 @@ namespace simtest {
     return text;
   }
 
+  /** The arrays a DwellUpdate made by update_of points into. */
+  struct UpdateArrays {
+    std::vector<c128> chip_values;
+    std::optional<DwellChips> chips;
+    std::vector<PointTarget> points;
+    std::vector<double> times, positions, velocities;
+    std::optional<DwellTargets> targets;
+    std::vector<double> knot_positions, knot_velocities, knot_attitudes;
+    std::optional<DwellMotion> motion;
+    UpdateArrays() = default;
+    UpdateArrays(const UpdateArrays&) = delete;
+    UpdateArrays& operator=(const UpdateArrays&) = delete;
+  };
+
+  /**
+   * The DwellUpdate of `step` for Session::rearm or Session::restage, its arrays in `arrays`:
+   * trajectory targets with velocities for all (derived where a target gives none) or none.
+   */
+  inline DwellUpdate update_of(const Rearm& step, UpdateArrays& arrays) {
+    DwellUpdate update;
+    update.start = step.start;
+    if (!step.chips.empty()) {
+      arrays.chip_values = step.chips;
+      arrays.chips = DwellChips{{"waveform", 8}, arrays.chip_values};
+      update.chips = {&*arrays.chips, 1};
+    }
+    if (step.targets) {
+      const sim::TargetUpdate& u = *step.targets;
+      arrays.times.assign(u.times.times_s.begin(), u.times.times_s.end());
+      if (u.targets.empty()) arrays.times = {0.0};
+      bool any = false;
+      for (const auto& t : u.targets) any = any || !t.velocity_m_s.empty();
+      for (const auto& t : u.targets) {
+        PointTarget p{};
+        p.target_id = static_cast<std::uint64_t>(t.id);
+        p.fluctuation_model = static_cast<std::uint32_t>(t.fluctuation);
+        p.state.effective_rcs_sqm = t.rcs_sqm;
+        p.state.coefficient = t.coefficient;
+        arrays.points.push_back(p);
+        for (const auto& row : t.position_m)
+          arrays.positions.insert(arrays.positions.end(), row.begin(), row.end());
+        if (!any) continue;
+        if (t.velocity_m_s.empty()) {
+          const std::vector<double> d = derived_velocities(u.times.times_s, t.position_m);
+          arrays.velocities.insert(arrays.velocities.end(), d.begin(), d.end());
+        } else
+          for (const auto& row : t.velocity_m_s)
+            arrays.velocities.insert(arrays.velocities.end(), row.begin(), row.end());
+      }
+      arrays.targets = DwellTargets{
+          {"scene", 5},
+          Epoch{},
+          arrays.points,
+          TrajectoryKnots{u.times.reference, arrays.times, arrays.positions, arrays.velocities}};
+      update.targets = {&*arrays.targets, 1};
+    }
+    if (step.platform) {
+      const sim::PlatformTrajectory& path = *step.platform;
+      for (const auto& row : path.position_m)
+        arrays.knot_positions.insert(arrays.knot_positions.end(), row.begin(), row.end());
+      for (const auto& row : path.velocity_m_s)
+        arrays.knot_velocities.insert(arrays.knot_velocities.end(), row.begin(), row.end());
+      for (const auto& row : path.attitude)
+        arrays.knot_attitudes.insert(arrays.knot_attitudes.end(), row.begin(), row.end());
+      arrays.motion = DwellMotion{{"platform", 8},
+                                  MotionKnots{path.times.reference,
+                                              path.times.times_s,
+                                              arrays.knot_positions,
+                                              arrays.knot_velocities,
+                                              arrays.knot_attitudes}};
+      update.motions = {&*arrays.motion, 1};
+    }
+    return update;
+  }
+
   /**
    * `text` (a pipeline document) with `overrides` through Session::configure_yaml, the same
    * built-ins and an equal run context; dwell 0, then one dwell per re-arm.
@@ -545,61 +790,8 @@ namespace simtest {
               std::string("reference prepare: ") + error.path + ": " + error.message);
       run_reference_dwell(session, pulses, channels, samples, first_window, dwells.emplace_back());
       for (const Rearm& step : rearms) {
-        DwellChips chips{{"waveform", 8}, {step.chips.data(), step.chips.size()}};
-        DwellUpdate update;
-        update.start = step.start;
-        if (!step.chips.empty()) update.chips = {&chips, 1};
-        // Trajectory targets: velocities for all (derived where a target gives none) or none.
-        std::vector<PointTarget> points;
-        std::vector<double> times, positions, velocities;
-        std::optional<DwellTargets> targets;
-        if (step.targets) {
-          const sim::TargetUpdate& u = *step.targets;
-          times.assign(u.times.times_s.begin(), u.times.times_s.end());
-          if (u.targets.empty()) times = {0.0};
-          bool any = false;
-          for (const auto& t : u.targets) any = any || !t.velocity_m_s.empty();
-          for (const auto& t : u.targets) {
-            PointTarget p{};
-            p.target_id = static_cast<std::uint64_t>(t.id);
-            p.fluctuation_model = static_cast<std::uint32_t>(t.fluctuation);
-            p.state.effective_rcs_sqm = t.rcs_sqm;
-            p.state.coefficient = t.coefficient;
-            points.push_back(p);
-            for (const auto& row : t.position_m)
-              positions.insert(positions.end(), row.begin(), row.end());
-            if (!any) continue;
-            if (t.velocity_m_s.empty()) {
-              const std::vector<double> d = derived_velocities(u.times.times_s, t.position_m);
-              velocities.insert(velocities.end(), d.begin(), d.end());
-            } else
-              for (const auto& row : t.velocity_m_s)
-                velocities.insert(velocities.end(), row.begin(), row.end());
-          }
-          targets = DwellTargets{{"scene", 5},
-                                 Epoch{},
-                                 points,
-                                 TrajectoryKnots{u.times.reference, times, positions, velocities}};
-          update.targets = {&*targets, 1};
-        }
-        std::vector<double> knot_positions, knot_velocities, knot_attitudes;
-        std::optional<DwellMotion> motion;
-        if (step.platform) {
-          const sim::PlatformTrajectory& path = *step.platform;
-          for (const auto& row : path.position_m)
-            knot_positions.insert(knot_positions.end(), row.begin(), row.end());
-          for (const auto& row : path.velocity_m_s)
-            knot_velocities.insert(knot_velocities.end(), row.begin(), row.end());
-          for (const auto& row : path.attitude)
-            knot_attitudes.insert(knot_attitudes.end(), row.begin(), row.end());
-          motion = DwellMotion{{"platform", 8},
-                               MotionKnots{path.times.reference,
-                                           path.times.times_s,
-                                           knot_positions,
-                                           knot_velocities,
-                                           knot_attitudes}};
-          update.motions = {&*motion, 1};
-        }
+        UpdateArrays arrays;
+        const DwellUpdate update = update_of(step, arrays);
         const Status rearmed = session.rearm(update);
         require(is_ok(rearmed),
                 std::string("reference rearm: ") + (rearmed.message ? rearmed.message : ""));

@@ -24,12 +24,25 @@
  * - dwell.zero_targets: before any target update and after an update with no target the dwell
  *   is noise only and equals the reference with an empty target list.
  * - dwell.jitter: jittered pulse times; a staggered PRI with transmit loss (against the
- *   reference, and the next dwell's start); history pulses and their pulse times.
- * - dwell.equivalence: thirteen scripted dwells (no change, targets up, down, to zero and back,
- *   targets, platform knots and chips in one dwell, a start after a gap, the pulse count down
- *   and up, a receiver and a beam change) each take the expected route (prepared, in place or
- *   rebuilt) and equal the same dwells with every dwell rebuilt (test probe), with the same
- *   identity; collection ID 1 + k; the dwells with targets carry their signal.
+ *   reference, and the next dwell's start); history pulses and their pulse times. Each first
+ *   dwell has its targets pending, so it is a restage of the pipeline setup() built
+ *   (last_dwell() reports it in place).
+ * - dwell.equivalence: forty-two scripted dwells (no change, targets up, down, to zero and
+ *   back, targets, platform knots and chips in one dwell, a start after a gap, the pulse count
+ *   down (in place) and up beyond capacity.max_pulses, a receiver change, a beam in azimuth, a
+ *   receiver gain with targets, a beam in elevation with targets and platform knots, the beam
+ *   back to zero with another gain, a gain with another receiver field, the carrier, the peak
+ *   power with targets, the transmit loss with chips and a beam, a receiver phase error, then a
+ *   carrier, gain and targets with it, a PRF with it, a pulse count with it, the phase error
+ *   removed, a staggered PRI with a range gate start and targets, jitter with a pulse count
+ *   within the raised capacity, listed IDs of another count with a beam, a count beyond the
+ *   capacity, then a PRF and a count within the raised one, then a chip duration and support
+ *   origin, codes of other lengths within and beyond capacity.max_chips, a polyphase family and
+ *   another polyphase code, polarized antennas with a four-element array and targets, a beam
+ *   with them, and the analytic antennas again) each take the expected route
+ *   (prepared, in place or rebuilt) and equal the same dwells with every dwell rebuilt (test
+ *   probe), with the same identity (transmission IDs included); collection ID 1 + k; the
+ *   dwells with targets carry their signal.
  * - dwell.noise: across timing changes, with and without fill pulses, no transmission ID is
  *   used by two dwells and no noise window repeats; the offsets are the running sum of max(T).
  * - dwell.identity: dwells 1 and 2 re-armed in place with history pulses, with jitter and with a
@@ -44,11 +57,11 @@
  *   on dwells 0 and 1, each against a reference whose effect lists that dwell's offset
  *   transmission IDs; then custom, non-contiguous and unsorted transmission IDs in table and
  *   polynomial mode, and history pulses in polynomial mode, likewise.
- * - dwell.paths: the first dwell with targets pending (rebuilt), a collection_id change after
+ * - dwell.paths: the first dwell with targets pending (in place), a collection_id change after
  *   the first dwell (ignored, in place), in-place platform updates without and then with
  *   velocities and attitudes, the platform losing its trajectory, chips changed with the
- *   carrier, and a refused re-arm (test probe) falling back to a rebuild; every dwell against a
- *   YAML reference configured for it.
+ *   carrier (in place), and a refused re-arm (test probe) falling back to a rebuild; every dwell
+ *   against a YAML reference configured for it.
  * - dwell.rebuild_route: the sequence of dwell.equivalence with the pipeline marked as unable to
  *   re-arm (test probe): the first dwell runs as prepared, every later one is rebuilt for that
  *   reason, and each equals the normal route's dwell byte for byte (noise included) with the
@@ -57,20 +70,50 @@
  *   of 2^31-1 samples) before dwell 2: every dwell and its identity are unchanged.
  * - dwell.initial: the three trajectory targets in SimulatorConfig::targets: the first dwell
  *   runs the pipeline setup() prepared and equals, byte for byte, setup() without them followed
- *   by update_targets() (rebuilt for the first dwell) and reference_pd.yaml; with capacities too
+ *   by update_targets() (a restage of the first dwell) and reference_pd.yaml; with capacities too
  *   small for them (grown at setup()) it equals the updates' path with the same capacities.
  *   Dwell 1 with new targets by update_targets() runs in place and equals the updates' path and
  *   its reference; an update_targets() before the first dwell replaces the configuration's list
- *   (rebuilt). A configuration without targets runs as prepared and equals one with an empty
+ *   (a restage). A configuration without targets runs as prepared and equals one with an empty
  *   target list given and setup() followed by an empty update_targets().
+ * - dwell.routes: last_dwell() before setup, before the first dwell, as prepared, in place (a
+ *   beam, a range gate start, a receiver gain, a chip duration and a shorter code among them)
+ *   and for each rebuild reason a test can reach (the timing rebuild reasons other than the
+ *   samples are in simulator.timing.routes, the stepped-FM step count in
+ *   simulator.waveform.codes), each
+ *   against the test record; a refused execute() leaves the report, a failure is returned,
+ *   setup() clears it.
+ * - dwell.unread: for every waveform family, noise mode and phase-error mode, a change to the
+ *   fields it does not read gives the dwell without the change (in place); a change to a
+ *   waveform field it reads is in place, one to a noise or phase-error field rebuilds (and
+ *   changes the phase-error dwell); likewise the jitter seed without jitter,
+ * a -0.0 jitter bound, a -0.0 beam and the beam with isotropic antennas; a jitter bound, and the
+ * seed under one, are read (in place, and they move the pulse times); a turned beam with
+ * analytic antennas is in place and changes the dwell; a filter's ripple_db outside chebyshev1 is
+ * still refused.
+ * - dwell.transmit: a carrier, a peak power, a transmit loss and all three in place, each
+ *   against a reference configured for that dwell (noise power included) and changing the
+ *   dwell; pending before the first dwell (a restage); with a receive array, history pulses,
+ *   jitter, the direct path and polarized antennas, and combined with targets, knots, a beam
+ *   and a gain, against the same dwells rebuilt; a moving target's pulse-to-pulse phase is
+ *   -4 pi f v PRI / c and scales with the carrier.
+ * - dwell.phase_changes: with a receiver phase error, targets, a beam, a gain and a carrier
+ *   changed in place against the same dwells rebuilt; a phase-error parameter change rebuilds.
+ * - dwell.route_bistatic, dwell.route_sar, dwell.route_clutter: in the bistatic pulse-Doppler
+ *   geometry, SAR in the time domain and pulse-Doppler with land clutter, parameter changes
+ *   applied in place (a beam of each side, a carrier, a PRF, a gain; with clutter a peak power,
+ *   a PRF and a beam) equal, byte for byte, the same dwells rebuilt (test probe); with land
+ *   clutter a carrier, a range gate start and a waveform change rebuild with their reasons.
  */
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <cstring>
 #include <functional>
 #include <limits>
 #include <map>
+#include <numbers>
 
 #include "initial.hpp"
 #include "internal.hpp"
@@ -386,6 +429,15 @@ namespace {
     require(!nontrivial(typed_dwell(silent)), "a target-free dwell without noise is not zero");
   }
 
+  // The last dwell was applied in place: for a first dwell with updates pending, a restage of
+  // the pipeline setup() built.
+  void applied_in_place(const Simulator& simulator, const std::string& label) {
+    sim::DwellReport report;
+    ok(simulator.last_dwell(report), simulator, label + ": last_dwell");
+    require(report.route == sim::DwellRoute::in_place,
+            label + " was not applied in place (" + report.reason + ")");
+  }
+
   void jitter() {
     Base base;
     sim::SimulatorConfig config = base.config();
@@ -395,6 +447,8 @@ namespace {
     ok(simulator.setup(config), simulator, "setup");
     ok(simulator.update_targets(base.targets()), simulator, "update_targets");
     ok(simulator.execute(), simulator, "dwell 0");
+    // The targets were pending at the first execute(): a restage of the jittered pipeline.
+    applied_in_place(simulator, "the jittered first dwell");
     const Dwell typed = typed_dwell(simulator);
     const Dwell reference =
         run_reference({{"models.timeline.params.timing.jitter_bound_s", "2.0e-06"},
@@ -419,6 +473,7 @@ namespace {
     ok(stagger.setup(staggered), stagger, "setup staggered");
     ok(stagger.update_targets(base.targets()), stagger, "update_targets");
     ok(stagger.execute(), stagger, "staggered dwell");
+    applied_in_place(stagger, "the staggered first dwell");
     const Dwell staggered_dwell = typed_dwell(stagger);
     same(staggered_dwell,
          run_reference({{"models.timeline.params.timing",
@@ -444,6 +499,7 @@ namespace {
     ok(with_history.setup(history), with_history, "setup with history");
     ok(with_history.update_targets(base.targets()), with_history, "update_targets");
     ok(with_history.execute(), with_history, "dwell with history");
+    applied_in_place(with_history, "the first dwell with history pulses");
     const Dwell fills = typed_dwell(with_history);
     require(nontrivial(fills) && fills.pulse_times_s.front() == 0.0 &&
                 fills.pulse_times_s.back() == 63 * 1e-4,
@@ -468,7 +524,8 @@ namespace {
 
   // A receiver phase error on dwells 0 and 1, in polynomial and table mode and with jitter:
   // each dwell equals a reference that authors the effect for that dwell's transmission IDs
-  // (1 to 64 at dwell 0, 65 to 128 at dwell 1, after the offset max(T) = 64).
+  // (1 to 64 at dwell 0, 65 to 128 at dwell 1, after the offset max(T) = 64). Dwell 0 (targets
+  // pending) is a restage and dwell 1 a re-arm: both in place.
   void phase_error() {
     Base base;
     std::vector<double> table;
@@ -504,6 +561,7 @@ namespace {
       std::vector<Dwell> typed;
       for (int k = 0; k < 2; ++k) {
         ok(simulator.execute(), simulator, std::string(c.name) + ": dwell " + std::to_string(k));
+        applied_in_place(simulator, std::string(c.name) + ": dwell " + std::to_string(k));
         typed.push_back(typed_dwell(simulator));
       }
       for (int k = 0; k < 2; ++k) {
@@ -579,6 +637,7 @@ namespace {
       std::vector<Dwell> typed;
       for (int k = 0; k < 2; ++k) {
         ok(simulator.execute(), simulator, std::string(c.name) + ": dwell " + std::to_string(k));
+        applied_in_place(simulator, std::string(c.name) + ": dwell " + std::to_string(k));
         typed.push_back(typed_dwell(simulator));
       }
       const std::int64_t step = c.custom_ids ? 191 : c.history ? step_of(2) : 64;
@@ -694,7 +753,16 @@ namespace {
 
   // One scripted sequence of dwells: no-change dwells, targets up, down, to zero and back, a
   // platform update, same-length chips, an explicit start after a gap, the pulse count
-  // shrinking and growing, a receiver change and a beam change.
+  // shrinking and growing, a receiver change, beam changes (in azimuth; in elevation, which
+  // tilts the patterns, with targets and knots; back to zero), receiver gains (alone with
+  // targets, with the beam, and with another receiver field), the carrier, the peak power (with
+  // targets) and the transmit loss (with chips and a beam), a receiver phase error (a
+  // rebuild, then in place, with a carrier, a gain and targets), and timing changes (a PRF,
+  // a staggered PRI, a range gate start, jitter, pulse counts within and beyond
+  // capacity.max_pulses, listed IDs), and waveform changes (a chip duration and support
+  // origin, codes of other lengths within and beyond capacity.max_chips, a family switch and
+  // another polyphase code), and antenna updates (polarized patterns with a receive array, a
+  // beam with them, and the analytic patterns again).
   struct Sequence {
     std::vector<Dwell> dwells;
     std::vector<detail::DwellRecord> records;
@@ -797,6 +865,164 @@ namespace {
     ok(simulator.update_beam({0.05, 0.0}), simulator, "beam");
     run("dwell 11, beam");
     run("dwell 12, no change");
+    receiver.gain = 3.5;
+    ok(simulator.update_receiver(receiver), simulator, "gain");
+    ok(simulator.update_targets(four.update()), simulator, "targets with the gain");
+    run("dwell 13, gain and targets");
+    // A beam steered in elevation tilts the patterns (they become polarized), with new
+    // targets and platform knots in the same dwell.
+    ok(simulator.update_beam({-0.1, 0.08}), simulator, "tilting beam");
+    ok(simulator.update_targets(three.update()), simulator, "targets with the beam");
+    ok(simulator.update_platform(start_tracks.platform()), simulator, "platform with the beam");
+    run("dwell 14, beam in elevation, targets and platform");
+    // Back to zero, with another gain.
+    ok(simulator.update_beam({0.0, 0.0}), simulator, "beam back to zero");
+    receiver.gain = 0.5;
+    ok(simulator.update_receiver(receiver), simulator, "gain with the beam");
+    run("dwell 15, beam back to zero and gain");
+    // A gain together with another receiver field rebuilds.
+    receiver.gain = 2.0;
+    receiver.noise->rms_sqrt_w = 3e-6;
+    ok(simulator.update_receiver(receiver), simulator, "gain and noise");
+    run("dwell 16, gain and noise");
+    run("dwell 17, no change");
+    // The carrier, then the peak power with targets, then the transmit loss with chips and a
+    // beam: the timeline's values, in place.
+    sim::Waveform transmit = waveform;
+    transmit.carrier_hz = 9.6e9;
+    ok(simulator.update_waveform(transmit), simulator, "carrier");
+    run("dwell 18, carrier");
+    transmit.peak_power_w = 150.0;
+    ok(simulator.update_waveform(transmit), simulator, "peak power");
+    ok(simulator.update_targets(two.update()), simulator, "targets with the power");
+    run("dwell 19, peak power and targets");
+    transmit.tx_loss = 1.5;
+    transmit.chips = base.waveform().chips;
+    ok(simulator.update_waveform(transmit), simulator, "loss and chips");
+    ok(simulator.update_beam({0.02, 0.0}), simulator, "beam with the loss");
+    run("dwell 20, transmit loss, chips and beam");
+    // A receiver phase error rebuilds once; then it stays in place.
+    receiver.phase_error = sim::PhaseError{.quadratic_rad = 0.4, .cubic_rad = -0.3};
+    ok(simulator.update_receiver(receiver), simulator, "phase error");
+    run("dwell 21, phase error");
+    run("dwell 22, no change with a phase error");
+    transmit.carrier_hz = 9.5e9;
+    ok(simulator.update_waveform(transmit), simulator, "carrier with a phase error");
+    receiver.gain = 1.0;
+    ok(simulator.update_receiver(receiver), simulator, "gain with a phase error");
+    ok(simulator.update_targets(moved.update()), simulator, "targets with a phase error");
+    run("dwell 23, carrier, gain and targets with a phase error");
+    // Timing in place: a PRF with the phase error (a pulse count with it rebuilds); then,
+    // without it, a staggered PRI with a range gate start and targets, jitter with a pulse
+    // count within the capacity raised at dwell 8 (128), listed IDs of another count with a
+    // beam, a count beyond the capacity (rebuilt, raised to 256) and a PRF with a count within
+    // it.
+    timing.prf_hz = 8000.0;
+    ok(simulator.update_timing(timing), simulator, "a PRF with a phase error");
+    run("dwell 24, a PRF with a phase error");
+    timing.pulses = 72;
+    ok(simulator.update_timing(timing), simulator, "72 pulses with a phase error");
+    run("dwell 25, 72 pulses with a phase error");
+    receiver.phase_error.reset();
+    ok(simulator.update_receiver(receiver), simulator, "no phase error");
+    run("dwell 26, no phase error");
+    const std::vector<double> pattern{1.0e-4, 1.25e-4};
+    timing.prf_hz = 0;
+    timing.pri_pattern_s = pattern;
+    timing.sample_delay_s = 3.0e-6;
+    ok(simulator.update_timing(timing), simulator, "a staggered PRI and range gate");
+    ok(simulator.update_targets(three.update()), simulator, "targets with the staggered PRI");
+    run("dwell 27, staggered PRI, range gate and targets");
+    timing.jitter_bound_s = 2.0e-6;
+    timing.jitter_seed = 5;
+    timing.pulses = 100;
+    ok(simulator.update_timing(timing), simulator, "jitter and 100 pulses");
+    run("dwell 28, jitter and 100 pulses");
+    std::vector<std::int64_t> listed;
+    for (std::int64_t i = 0; i < 40; ++i) listed.push_back(300 - (i * 7) % 40 * 5);
+    timing.pulses = 40;
+    timing.transmission_ids = listed;
+    ok(simulator.update_timing(timing), simulator, "40 listed IDs");
+    ok(simulator.update_beam({0.03, 0.01}), simulator, "a beam with the listed IDs");
+    run("dwell 29, 40 listed IDs and a beam");
+    run("dwell 30, no change");
+    timing.transmission_ids = {};
+    timing.pulses = 200;
+    ok(simulator.update_timing(timing), simulator, "200 pulses");
+    run("dwell 31, 200 pulses beyond the capacity");
+    timing.pri_pattern_s = {};
+    timing.prf_hz = 12000.0;
+    timing.pulses = 150;
+    ok(simulator.update_timing(timing), simulator, "a PRF and 150 pulses");
+    run("dwell 32, a PRF and 150 pulses");
+    // The waveform's parameters in place: a chip duration and support origin with targets and
+    // 64 pulses at 10 kHz; a code of 20 chips beyond capacity.max_chips (13, rebuilt, raised
+    // to 26); 7 chips with a gain and a beam; 26 chips with a PRF and a carrier; a polyphase
+    // code (a family switch, rebuilt); another polyphase code and length with a beam.
+    timing.prf_hz = 10000.0;
+    timing.pulses = 64;
+    timing.jitter_bound_s = 0;
+    ok(simulator.update_timing(timing), simulator, "64 pulses at 10 kHz");
+    transmit.chip_duration_s = 1.2e-7;
+    transmit.support_origin_s = 5.0e-8;
+    ok(simulator.update_waveform(transmit), simulator, "chip duration and origin");
+    ok(simulator.update_targets(four.update()), simulator, "targets with the chip duration");
+    run("dwell 33, chip duration, support origin, targets and timing");
+    const auto unit_chips = [](std::size_t count, double rate) {
+      std::vector<std::array<double, 2>> chips;
+      for (std::size_t j = 0; j < count; ++j) {
+        const double phase = rate * static_cast<double>(j * j);
+        chips.push_back({std::cos(phase), std::sin(phase)});
+      }
+      return chips;
+    };
+    const std::vector<std::array<double, 2>> twenty = unit_chips(20, 0.3),
+                                             seven = unit_chips(7, 0.9),
+                                             twenty_six = unit_chips(26, 0.11);
+    transmit.chips = twenty;
+    ok(simulator.update_waveform(transmit), simulator, "20 chips");
+    run("dwell 34, 20 chips beyond capacity.max_chips");
+    transmit.chips = seven;
+    ok(simulator.update_waveform(transmit), simulator, "7 chips");
+    receiver.gain = 1.5;
+    ok(simulator.update_receiver(receiver), simulator, "gain with 7 chips");
+    ok(simulator.update_beam({0.01, 0.0}), simulator, "beam with 7 chips");
+    run("dwell 35, 7 chips, gain and beam");
+    transmit.chips = twenty_six;
+    transmit.carrier_hz = 9.55e9;
+    ok(simulator.update_waveform(transmit), simulator, "26 chips and a carrier");
+    timing.prf_hz = 9000.0;
+    ok(simulator.update_timing(timing), simulator, "a PRF with 26 chips");
+    run("dwell 36, 26 chips, a carrier and a PRF");
+    sim::Waveform polyphase = transmit;
+    polyphase.family = sim::WaveformFamily::polyphase;
+    polyphase.code = sim::PolyphaseCode::frank;
+    polyphase.chip_count = 16;
+    ok(simulator.update_waveform(polyphase), simulator, "a Frank code");
+    run("dwell 37, a polyphase family");
+    polyphase.code = sim::PolyphaseCode::p4;
+    polyphase.chip_count = 25;
+    ok(simulator.update_waveform(polyphase), simulator, "a P4 code of 25 chips");
+    ok(simulator.update_beam({0.0, 0.0}), simulator, "beam with the P4 code");
+    run("dwell 38, a P4 code of 25 chips and a beam");
+    // The antennas: polarized patterns with a four-element receive array and new targets (a
+    // rebuild), a beam with them (in place), and the analytic patterns again (a rebuild).
+    static const std::vector<std::array<double, 3>> kFour{{0.0, -0.0225, 0.0},
+                                                          {0.0, -0.0075, 0.0},
+                                                          {0.0, 0.0075, 0.0},
+                                                          {0.0, 0.0225, 0.0}};
+    sim::Antenna polarized{};
+    polarized.transmit = config.antenna.transmit;
+    polarized.transmit.type = sim::AntennaType::polarized;
+    polarized.receive = polarized.transmit;
+    polarized.array = sim::ReceiveArray{kFour, std::nullopt};
+    ok(simulator.update_antenna(polarized), simulator, "polarized antennas and an array");
+    ok(simulator.update_targets(four.update()), simulator, "targets with the antennas");
+    run("dwell 39, polarized antennas, a receive array and targets");
+    ok(simulator.update_beam({0.02, 0.01}), simulator, "a beam with the array");
+    run("dwell 40, a beam with the array");
+    ok(simulator.update_antenna(config.antenna), simulator, "analytic antennas again");
+    run("dwell 41, analytic antennas again");
     return sequence;
   }
 
@@ -804,19 +1030,16 @@ namespace {
     const Sequence in_place = run_sequence({});
     const Sequence rebuilt = run_sequence({.force_rebuild = true});
     using detail::Route;
-    const std::vector<Route> expected{Route::prepared,
-                                      Route::in_place,
-                                      Route::in_place,
-                                      Route::in_place,
-                                      Route::in_place,
-                                      Route::in_place,
-                                      Route::in_place,
-                                      Route::rebuilt,
-                                      Route::rebuilt,
-                                      Route::in_place,
-                                      Route::rebuilt,
-                                      Route::rebuilt,
-                                      Route::in_place};
+    const std::vector<Route> expected{
+        Route::prepared, Route::in_place, Route::in_place, Route::in_place, Route::in_place,
+        Route::in_place, Route::in_place, Route::in_place, Route::rebuilt,  Route::in_place,
+        Route::rebuilt,  Route::in_place, Route::in_place, Route::in_place, Route::in_place,
+        Route::in_place, Route::rebuilt,  Route::in_place, Route::in_place, Route::in_place,
+        Route::in_place, Route::rebuilt,  Route::in_place, Route::in_place, Route::in_place,
+        Route::rebuilt,  Route::rebuilt,  Route::in_place, Route::in_place, Route::in_place,
+        Route::in_place, Route::rebuilt,  Route::in_place, Route::in_place, Route::rebuilt,
+        Route::in_place, Route::in_place, Route::rebuilt,  Route::in_place, Route::rebuilt,
+        Route::in_place, Route::rebuilt};
     require(in_place.dwells.size() == expected.size(), "the sequence length differs");
     for (std::size_t k = 0; k < expected.size(); ++k) {
       const std::string label = "dwell " + std::to_string(k);
@@ -830,8 +1053,16 @@ namespace {
                   route_name(expected[k]) + " (" + in_place.records[k].reason + ")");
       require(rebuilt.records[k].route == Route::rebuilt, label + " was not rebuilt when forced");
       same(in_place.dwells[k], rebuilt.dwells[k], label + " in place against rebuilt");
-      // Dwells 0, 1 and 5 have no target; every other one carries the targets' signal.
-      if (k != 0 && k != 1 && k != 5) signal_present(in_place.dwells[k], label);
+      // Dwells 0, 1 and 5 have no target; every other one carries the targets' signal (from
+      // dwell 18 on the targets leave the beam and the gate, and their power is checked
+      // against the noise without the margin of kSignalFactor).
+      if (k != 0 && k != 1 && k != 5) {
+        if (k < 18)
+          signal_present(in_place.dwells[k], label);
+        else
+          require(mean_power(in_place.dwells[k]) > 2 * in_place.dwells[k].noise_power,
+                  label + ": no target signal");
+      }
       require(in_place.records[k].collection_id == rebuilt.records[k].collection_id &&
                   in_place.records[k].id_offset == rebuilt.records[k].id_offset &&
                   in_place.records[k].transmission_ids == rebuilt.records[k].transmission_ids,
@@ -1199,11 +1430,12 @@ namespace {
     }
   }
 
-  // Update paths, each dwell against a YAML reference configured for it: a collection_id change
-  // after the first dwell (ignored, in place); in-place platform updates that drop and then
-  // restore the velocities and attitudes; the platform losing its trajectory (rebuilt); chips
-  // changed together with the carrier (rebuilt); and an in-place update whose re-arm is
-  // refused (test probe), which falls back to one rebuild with the same dwell.
+  // Update paths, each dwell against a YAML reference configured for it: the first targets
+  // (in place, a restage); a collection_id change after the first dwell (ignored, in place);
+  // in-place platform updates that drop and then restore the velocities and attitudes; the platform
+  // losing its trajectory (rebuilt); chips changed together with the carrier (in place); and an
+  // in-place update whose re-arm is refused (test probe), which falls back to one rebuild with the
+  // same dwell.
   void paths() {
     Base base;
     const Tracks tracks(3), later(2, 3);
@@ -1241,8 +1473,9 @@ namespace {
     recoded.chips = code;
     recoded.carrier_hz = 9.6e9;
     const std::vector<Step> steps{
-        // The targets given after setup() are pending at the first dwell, which rebuilds.
-        {"dwell 0", [] {}, detail::Route::rebuilt, scene, moving, {}},
+        // The targets given after setup() are pending at the first dwell: a restage of the
+        // pipeline setup() built takes them in place.
+        {"dwell 0", [] {}, detail::Route::in_place, scene, moving, {}},
         {"dwell 1, collection_id 99 after the first dwell",
          [&] { ok(simulator.update_timing(renumbered), simulator, "collection_id"); },
          detail::Route::in_place,
@@ -1269,7 +1502,7 @@ namespace {
          {}},
         {"dwell 5, chips and carrier",
          [&] { ok(simulator.update_waveform(recoded), simulator, "chips and carrier"); },
-         detail::Route::rebuilt,
+         detail::Route::in_place,
          scene,
          static_platform,
          {{"models.waveform.params.chips", chips_text(code)},
@@ -1295,7 +1528,8 @@ namespace {
       require(record.collection_id == 1 + static_cast<std::int64_t>(k),
               std::string(step.label) + ": collection ID " + std::to_string(record.collection_id));
       if (k == 6)
-        require(record.reason == "the re-arm was refused: the test probe refused the re-arm",
+        require(record.reason ==
+                    "the pipeline refused the in-place update: the test probe refused the re-arm",
                 "the fallback rebuild gives another reason: " + record.reason);
       Overrides edits = dwell_overrides(static_cast<std::int64_t>(k),
                                         kEpoch + static_cast<std::int64_t>(k) * 6400000,
@@ -1306,6 +1540,1466 @@ namespace {
       same(typed_dwell(simulator), run_reference(edits, 64, 1, 256).front(), step.label);
       std::printf("%s: %s, equals its reference\n", step.label, route_name(record.route));
     }
+  }
+
+  // The route, collection ID and transmission-ID offset of the last dwell.
+  void ran(const Simulator& simulator,
+           detail::Route route,
+           std::int64_t collection_id,
+           std::int64_t id_offset,
+           const std::string& label) {
+    const detail::DwellRecord record = record_of(simulator);
+    require(record.route == route,
+            label + " ran " + route_name(record.route) + ", expected " + route_name(route) + " (" +
+                record.reason + ")");
+    require(record.collection_id == collection_id && record.id_offset == id_offset,
+            label + ": collection ID " + std::to_string(record.collection_id) + ", offset " +
+                std::to_string(record.id_offset));
+  }
+
+  // A static platform for a dwell around the epoch: four knots that cover -10 ms to +30 ms.
+  sim::PlatformTrajectory early_platform(const std::vector<double>& times,
+                                         const std::vector<std::array<double, 3>>& positions) {
+    return {{Epoch{kEpoch}, times}, positions, {}, {}};
+  }
+
+  // Updates pending at the first execute() after setup(): targets, platform knots, same-count
+  // chips, no target and execute(start) at another start (before or after config.epoch) are
+  // applied in place, by a restage of the pipeline setup() built, which keeps collection ID 1
+  // and offset 0; a refused restage (test probe) falls back to one rebuild; a pending
+  // collection_id rebuilds with that collection ID, and the next dwell continues from it in
+  // place. Every dwell against a YAML reference configured for it.
+  void first_updates() {
+    Base base;
+    const std::vector<std::array<double, 2>> code = p4_chips();
+    sim::Waveform recoded = base.waveform();
+    recoded.chips = code;
+    const std::vector<double> times{-0.01, 0.0, 0.005, 0.01, 0.03};
+    const std::vector<std::array<double, 3>> positions{{-0.1, 0.2, 0.0},
+                                                       {0.0, 0.2, 0.0},
+                                                       {0.05, 0.25, 0.0},
+                                                       {0.1, 0.3, 0.0},
+                                                       {0.3, 0.5, 0.0}};
+    const sim::PlatformTrajectory path = early_platform(times, positions);
+    const Overrides no_targets{{"models.scene.params.trajectory", trajectory_yaml({})}};
+    const auto with = [](Overrides edits, const Overrides& more) {
+      edits.insert(edits.end(), more.begin(), more.end());
+      return edits;
+    };
+
+    // Targets, platform knots and chips together.
+    {
+      Simulator s;
+      ok(s.setup(base.config()), s, "setup");
+      ok(s.update_targets(base.targets()), s, "targets");
+      ok(s.update_platform(path), s, "platform");
+      ok(s.update_waveform(recoded), s, "chips");
+      ok(s.execute(), s, "targets, platform and chips");
+      ran(s, detail::Route::in_place, 1, 0, "targets, platform and chips");
+      const Dwell typed = typed_dwell(s);
+      signal_present(typed, "targets, platform and chips");
+      same(typed,
+           run_reference({{"models.platform", platform_yaml(path)},
+                          {"models.waveform.params.chips", chips_text(code)}},
+                         64,
+                         1,
+                         256)
+               .front(),
+           "targets, platform and chips");
+    }
+    // Each alone: targets (the reference of dwell.first), platform knots, chips, no target.
+    const auto alone = [&](const std::string& label,
+                           const std::function<void(Simulator&)>& update,
+                           const Overrides& edits) {
+      Simulator s;
+      ok(s.setup(base.config()), s, "setup");
+      update(s);
+      ok(s.execute(), s, label);
+      ran(s, detail::Route::in_place, 1, 0, label);
+      same(typed_dwell(s), run_reference(edits, 64, 1, 256).front(), label);
+      std::printf("%s before the first dwell: in place, equals its reference\n", label.c_str());
+    };
+    alone("targets", [&](Simulator& s) { ok(s.update_targets(base.targets()), s, "targets"); }, {});
+    alone(
+        "platform knots",
+        [&](Simulator& s) { ok(s.update_platform(path), s, "platform"); },
+        with(no_targets, {{"models.platform", platform_yaml(path)}}));
+    alone(
+        "chips",
+        [&](Simulator& s) { ok(s.update_waveform(recoded), s, "chips"); },
+        with(no_targets, {{"models.waveform.params.chips", chips_text(code)}}));
+    alone("no target", [&](Simulator& s) { ok(s.update_targets({}), s, "no target"); }, no_targets);
+
+    // Another start: 3 ms before config.epoch with nothing pending, and 1.234567 ms after it
+    // with the targets, then the next dwell in place (collection 2, offset 64).
+    {
+      Simulator s;
+      ok(s.setup(base.config()), s, "setup");
+      const Epoch early{kEpoch - 3000000};
+      ok(s.execute(early), s, "an earlier start");
+      ran(s, detail::Route::in_place, 1, 0, "an earlier start");
+      same(typed_dwell(s),
+           run_reference(with(identity_overrides(1, 0, early.gps_ns), no_targets), 64, 1, 256)
+               .front(),
+           "an earlier start");
+    }
+    {
+      Simulator s;
+      ok(s.setup(base.config()), s, "setup");
+      ok(s.update_targets(base.targets()), s, "targets");
+      const Epoch later{kEpoch + 1234567};
+      ok(s.execute(later), s, "a later start with targets");
+      ran(s, detail::Route::in_place, 1, 0, "a later start with targets");
+      const Dwell typed = typed_dwell(s);
+      signal_present(typed, "a later start with targets");
+      same(typed,
+           run_reference(identity_overrides(1, 0, later.gps_ns), 64, 1, 256).front(),
+           "a later start with targets");
+      ok(s.execute(), s, "the dwell after it");
+      ran(s, detail::Route::in_place, 2, 64, "the dwell after it");
+      same(typed_dwell(s),
+           run_reference(identity_overrides(2, 64, later.gps_ns + 6400000), 64, 1, 256).front(),
+           "the dwell after it");
+    }
+
+    // A refused restage falls back to one rebuild with the same dwell.
+    {
+      Simulator s;
+      ok(s.setup(base.config()), s, "setup");
+      probe(s, {.refuse_rearm = true});
+      ok(s.update_targets(base.targets()), s, "targets");
+      ok(s.execute(), s, "a refused restage");
+      ran(s, detail::Route::rebuilt, 1, 0, "a refused restage");
+      const std::string reason = record_of(s).reason;
+      require(
+          reason == "the pipeline refused the in-place update: the test probe refused the re-arm",
+          "a refused restage gives another reason: " + reason);
+      same(typed_dwell(s), run_reference({}, 64, 1, 256).front(), "a refused restage");
+    }
+
+    // A pending collection_id rebuilds: the restage would keep collection 1.
+    for (const bool targets : {false, true}) {
+      const std::string label =
+          targets ? "collection_id 7 with targets" : "collection_id 7 before the first dwell";
+      Simulator s;
+      ok(s.setup(base.config()), s, "setup");
+      sim::Timing renumbered = base.timing();
+      renumbered.collection_id = 7;
+      ok(s.update_timing(renumbered), s, "collection_id");
+      if (targets) ok(s.update_targets(base.targets()), s, "targets");
+      ok(s.execute(), s, label);
+      ran(s, detail::Route::rebuilt, 7, 0, label);
+      const std::string reason = record_of(s).reason;
+      require(reason == "timing.collection_id changed before the first dwell",
+              label + ": rebuilt for another reason: " + reason);
+      const Overrides edits = identity_overrides(7, 0, kEpoch);
+      same(typed_dwell(s),
+           run_reference(targets ? edits : with(edits, no_targets), 64, 1, 256).front(),
+           label);
+      ok(s.execute(), s, label + ", next dwell");
+      ran(s, detail::Route::in_place, 8, 64, label + ", next dwell");
+      same(typed_dwell(s),
+           run_reference(with(identity_overrides(8, 64, kEpoch + 6400000),
+                              targets ? Overrides{} : no_targets),
+                         64,
+                         1,
+                         256)
+               .front(),
+           label + ", next dwell");
+      std::printf("%s: rebuilt, then in place with collection 8\n", label.c_str());
+    }
+  }
+
+  // Rebuilt dwells take their targets as arrays after prepare (a restage of the new
+  // pipeline's dwell): rebuilt dwells with targets, without targets and with forward-scatter
+  // targets equal the same dwells in place and their YAML references; a refused target load
+  // releases the new pipeline, leaves the last dwell, and the next execute() rebuilds.
+  void rebuilt_targets() {
+    Base base;
+    Moved moved;
+    const auto sequence = [&](bool force) {
+      Simulator s;
+      ok(s.setup(base.config()), s, "setup");
+      probe(s, {.force_rebuild = force});
+      std::vector<Dwell> dwells;
+      std::vector<detail::DwellRecord> records;
+      ok(s.update_targets(base.targets()), s, "targets");
+      ok(s.execute(), s, "dwell 0");
+      dwells.push_back(typed_dwell(s));
+      records.push_back(record_of(s));
+      ok(s.update_targets(moved.update()), s, "moved targets");
+      ok(s.execute(), s, "dwell 1");
+      dwells.push_back(typed_dwell(s));
+      records.push_back(record_of(s));
+      ok(s.update_targets({}), s, "no target");
+      ok(s.execute(), s, "dwell 2");
+      dwells.push_back(typed_dwell(s));
+      records.push_back(record_of(s));
+      return std::pair{dwells, records};
+    };
+    const auto [rebuilt, rebuilt_records] = sequence(true);
+    const auto [in_place, in_place_records] = sequence(false);
+    const std::vector<Overrides> references{
+        {},
+        [&] {
+          Overrides edits = dwell_overrides(1, kEpoch + 6400000, 64);
+          for (const auto& edit : moved.overrides()) edits.push_back(edit);
+          return edits;
+        }(),
+        [&] {
+          Overrides edits = dwell_overrides(2, kEpoch + 2 * 6400000, 64);
+          edits.push_back({"models.scene.params.trajectory", trajectory_yaml({})});
+          return edits;
+        }()};
+    for (std::size_t k = 0; k < references.size(); ++k) {
+      const std::string label = "dwell " + std::to_string(k);
+      require(rebuilt_records[k].route == detail::Route::rebuilt, label + " was not rebuilt");
+      require(in_place_records[k].route == detail::Route::in_place, label + " was not in place");
+      same(rebuilt[k], in_place[k], label + " rebuilt against in place");
+      same(rebuilt[k], run_reference(references[k], 64, 1, 256).front(), label + " rebuilt");
+    }
+    signal_present(rebuilt[1], "dwell 1 rebuilt with moved targets");
+
+    // Forward scatter: the first targets add a lobe (a rebuild with the lobed target listed in
+    // the scenario and every target loaded as arrays); the next targets keep it (in place).
+    std::vector<sim::TargetTrajectory> lobed = base.target_list;
+    lobed[1].silhouette_area_m2 = 2.0;
+    const Overrides lobe_models{
+        {"models.rcs",
+         "{type: curf.simulation.rcs.forward_scatter, params: {targets: [{id: 2, "
+         "silhouette_area_m2: 2.0}]}, models: {base: rcs_swerling}}"},
+        {"models.rcs_swerling", "{type: curf.simulation.rcs.swerling, params: {seed: 42}}"}};
+    const auto lobed_dwells = [&](bool force) {
+      Simulator s;
+      ok(s.setup(base.config()), s, "setup");
+      probe(s, {.force_rebuild = force});
+      ok(s.update_targets({{Epoch{kEpoch}, base.times}, lobed}), s, "lobed targets");
+      ok(s.execute(), s, "lobed dwell 0");
+      require(record_of(s).route == detail::Route::rebuilt, "the first lobe did not rebuild");
+      std::vector<Dwell> dwells{typed_dwell(s)};
+      std::vector<sim::TargetTrajectory> next = lobed;
+      next[0].rcs_sqm = 3.0;
+      ok(s.update_targets({{Epoch{kEpoch}, base.times}, next}), s, "lobed targets again");
+      ok(s.execute(), s, "lobed dwell 1");
+      require(record_of(s).route == (force ? detail::Route::rebuilt : detail::Route::in_place),
+              "the kept lobe took another route");
+      dwells.push_back(typed_dwell(s));
+      return dwells;
+    };
+    const std::vector<Dwell> lobes = lobed_dwells(false), lobes_rebuilt = lobed_dwells(true);
+    Overrides lobe0 = lobe_models;
+    lobe0.push_back(
+        {"models.scene.params.trajectory", trajectory_yaml({{Epoch{kEpoch}, base.times}, lobed})});
+    same(lobes[0], run_reference(lobe0, 64, 1, 256).front(), "lobed dwell 0");
+    Overrides lobe1 = dwell_overrides(1, kEpoch + 6400000, 64);
+    lobe1.insert(lobe1.end(), lobe_models.begin(), lobe_models.end());
+    lobe1.push_back(
+        {"models.scene.params.trajectory", trajectory_yaml({{Epoch{kEpoch}, base.times}, lobed})});
+    lobe1.push_back({"models.scene.params.trajectory.targets.0.rcs_sqm", "3.0"});
+    same(lobes[1], run_reference(lobe1, 64, 1, 256).front(), "lobed dwell 1");
+    same(lobes_rebuilt[1], lobes[1], "lobed dwell 1 rebuilt against in place");
+    // The lobe changes the dwell: the same targets without it differ.
+    require(lobes[0].iq != run_reference({}, 64, 1, 256).front().iq, "the lobe changed nothing");
+
+    // A refused target load: the new pipeline is released, the refusal is returned with the
+    // last dwell kept, and it repeats while the update is pending; the next execute() without
+    // the probe rebuilds (no prepared pipeline) and equals its reference.
+    Simulator s;
+    ok(s.setup(base.config()), s, "setup");
+    ok(s.update_targets(base.targets()), s, "targets");
+    ok(s.execute(), s, "dwell 0");
+    const Dwell dwell0 = typed_dwell(s);
+    probe(s, {.force_rebuild = true, .refuse_load = true});
+    ok(s.update_targets(moved.update()), s, "moved targets");
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      const Status refused = s.execute();
+      require(refused.code == StatusCode::invalid_argument &&
+                  std::string(refused.message) == "the pipeline refused the targets",
+              std::string("a refused target load returned: ") +
+                  (refused.message ? refused.message : ""));
+      require(std::string(s.last_error().message).find("re-arm targets name no model 'no_scene'") !=
+                  std::string::npos,
+              std::string("the refused load's detail: ") + s.last_error().message);
+      same(typed_dwell(s), dwell0, "the last dwell after a refused target load");
+    }
+    probe(s, {});
+    ok(s.execute(), s, "dwell 1 after the refused load");
+    const detail::DwellRecord record = record_of(s);
+    require(record.route == detail::Route::rebuilt &&
+                record.reason == "no prepared pipeline (a refusal released it)",
+            "after a refused load the dwell was not rebuilt for no pipeline: " + record.reason);
+    same(typed_dwell(s),
+         run_reference(references[1], 64, 1, 256).front(),
+         "dwell 1 after the refused load");
+  }
+
+  sim::DwellRoute public_route(detail::Route route) {
+    switch (route) {
+      case detail::Route::prepared:
+        return sim::DwellRoute::as_prepared;
+      case detail::Route::in_place:
+        return sim::DwellRoute::in_place;
+      case detail::Route::rebuilt:
+        break;
+    }
+    return sim::DwellRoute::rebuilt;
+  }
+
+  const char* public_name(sim::DwellRoute route) {
+    switch (route) {
+      case sim::DwellRoute::as_prepared:
+        return "as prepared";
+      case sim::DwellRoute::in_place:
+        return "in place";
+      case sim::DwellRoute::rebuilt:
+        break;
+    }
+    return "rebuilt";
+  }
+
+  // last_dwell() reports `route` and `reason`, and agrees with the test record: the same route,
+  // and the record's reason is the report's (followed by ": " and the Session's detail when the
+  // pipeline refused the in-place update).
+  void reported(const Simulator& simulator,
+                sim::DwellRoute route,
+                const std::string& reason,
+                const std::string& label) {
+    sim::DwellReport report;
+    ok(simulator.last_dwell(report), simulator, label + ": last_dwell");
+    require(report.reason != nullptr, label + ": the reason is null");
+    const std::string text = report.reason;
+    require(report.route == route && text == reason,
+            label + ": last_dwell reports " + public_name(report.route) + " (\"" + text +
+                "\"), expected " + public_name(route) + " (\"" + reason + "\")");
+    const detail::DwellRecord record = record_of(simulator);
+    require(public_route(record.route) == report.route &&
+                (record.reason == text || record.reason.rfind(text + ": ", 0) == 0),
+            label + ": the test record (" + route_name(record.route) + ", \"" + record.reason +
+                "\") differs from last_dwell");
+    std::printf("%s: %s%s%s\n",
+                label.c_str(),
+                public_name(report.route),
+                text.empty() ? "" : " - ",
+                text.c_str());
+  }
+
+  // last_dwell() returns `code` and leaves `report` as it was.
+  void unreported(const Simulator& simulator, StatusCode code, const std::string& label) {
+    sim::DwellReport report{sim::DwellRoute::rebuilt, "untouched"};
+    const Status status = simulator.last_dwell(report);
+    require(status.code == code && report.route == sim::DwellRoute::rebuilt &&
+                std::string(report.reason) == "untouched",
+            label + ": last_dwell returned code " + std::to_string(static_cast<int>(status.code)) +
+                " or changed the report");
+  }
+
+  // last_dwell() over every route and each rebuild reason a test can reach (all but "out of
+  // memory comparing the forward-scatter targets"), against the test record; refused calls
+  // leave the report, a failure is returned, and setup() clears it.
+  void routes() {
+    Base base;
+    Tracks three(3), five(5), lobed(3, 0, 1.0);
+    lobed.list[0].silhouette_area_m2 = 2.0;
+    sim::SimulatorConfig config = base.config();
+    std::vector<sim::Platform> platforms{base.platforms.front()};
+    platforms.front().trajectory = three.platform();
+    config.platforms = platforms;
+    config.antenna.transmit = {.type = sim::AntennaType::analytic,
+                               .family = sim::PatternFamily::gaussian,
+                               .az_beamwidth_rad = 0.9,
+                               .el_beamwidth_rad = 0.9,
+                               .power_gain = 1000.0};
+    config.antenna.receive = config.antenna.transmit;
+    const auto rebuilt = sim::DwellRoute::rebuilt;
+
+    Simulator simulator;
+    unreported(simulator, StatusCode::invalid_argument, "before setup");
+    ok(simulator.setup(config), simulator, "setup");
+    unreported(simulator, StatusCode::invalid_argument, "before the first dwell");
+    require(std::string(simulator.last_error().message) == "no dwell has run",
+            std::string("before the first dwell: ") + simulator.last_error().message);
+    ok(simulator.execute(), simulator, "dwell 0");
+    reported(simulator, sim::DwellRoute::as_prepared, "", "dwell 0, nothing pending");
+    require(simulator.execute(Epoch{kEpoch}).code == StatusCode::invalid_argument,
+            "an overlapping start was not refused");
+    reported(simulator, sim::DwellRoute::as_prepared, "", "after a refused execute()");
+    ok(simulator.update_targets(three.update()), simulator, "targets");
+    ok(simulator.execute(), simulator, "dwell 1");
+    reported(simulator, sim::DwellRoute::in_place, "", "dwell 1, targets");
+
+    const auto step = [&](const std::string& label,
+                          const std::function<void()>& change,
+                          const std::string& reason) {
+      change();
+      ok(simulator.execute(), simulator, label);
+      reported(simulator, rebuilt, reason, label);
+    };
+    step(
+        "forced",
+        [&] { probe(simulator, {.force_rebuild = true}); },
+        "rebuilds forced by the test probe");
+    probe(simulator, {});
+    step(
+        "timing",
+        [&] {
+          sim::Timing timing = base.timing();
+          timing.samples = 200;
+          ok(simulator.update_timing(timing), simulator, "update_timing");
+        },
+        "the samples or sample rate changed");
+    // The range gate start alone is applied in place (the timeline's); the samples stay 200.
+    {
+      sim::Timing timing = base.timing();
+      timing.samples = 200;
+      timing.sample_delay_s = 3.0e-6;
+      ok(simulator.update_timing(timing), simulator, "a range gate start");
+      ok(simulator.execute(), simulator, "range gate");
+      reported(simulator, sim::DwellRoute::in_place, "", "range gate");
+    }
+    sim::Receiver receiver;
+    receiver.noise = sim::Noise{};
+    receiver.gain = 2.0;
+    step(
+        "receiver",
+        [&] { ok(simulator.update_receiver(receiver), simulator, "update_receiver"); },
+        "the receiver changed");
+    // The beam and the receiver gain alone are applied in place.
+    ok(simulator.update_beam({0.05, 0.02}), simulator, "update_beam");
+    ok(simulator.execute(), simulator, "beam");
+    reported(simulator, sim::DwellRoute::in_place, "", "beam");
+    receiver.gain = 3.0;
+    ok(simulator.update_receiver(receiver), simulator, "a receiver gain");
+    ok(simulator.execute(), simulator, "gain");
+    reported(simulator, sim::DwellRoute::in_place, "", "gain");
+    // The carrier, peak power and transmit loss are applied in place (the timeline's).
+    sim::Waveform waveform = base.waveform();
+    waveform.carrier_hz = 9.6e9;
+    waveform.peak_power_w = 150.0;
+    waveform.tx_loss = 1.5;
+    ok(simulator.update_waveform(waveform), simulator, "a carrier, power and loss");
+    ok(simulator.execute(), simulator, "carrier");
+    reported(simulator, sim::DwellRoute::in_place, "", "carrier, power and loss");
+    // A chip duration and a shorter code within capacity.max_chips (13) are the waveform
+    // model's, in place; a longer code rebuilds with the capacity raised, a family switch
+    // rebuilds.
+    waveform.chip_duration_s = 1.2e-7;
+    ok(simulator.update_waveform(waveform), simulator, "a chip duration");
+    ok(simulator.execute(), simulator, "chip duration");
+    reported(simulator, sim::DwellRoute::in_place, "", "chip duration");
+    const std::vector<std::array<double, 2>> barker11{{1, 0},
+                                                      {1, 0},
+                                                      {1, 0},
+                                                      {-1, 0},
+                                                      {-1, 0},
+                                                      {-1, 0},
+                                                      {1, 0},
+                                                      {-1, 0},
+                                                      {-1, 0},
+                                                      {1, 0},
+                                                      {-1, 0}};
+    waveform.chips = barker11;
+    ok(simulator.update_waveform(waveform), simulator, "eleven chips");
+    ok(simulator.execute(), simulator, "eleven chips");
+    reported(simulator, sim::DwellRoute::in_place, "", "eleven chips");
+    const std::vector<std::array<double, 2>> twenty(20, {1.0, 0.0});
+    waveform.chips = twenty;
+    step(
+        "chips",
+        [&] { ok(simulator.update_waveform(waveform), simulator, "twenty chips"); },
+        "the code length exceeded capacity.max_chips");
+    sim::Waveform rectangular = waveform;
+    rectangular.family = sim::WaveformFamily::rectangular;
+    rectangular.duration_s = 1.3e-6;
+    step(
+        "waveform",
+        [&] { ok(simulator.update_waveform(rectangular), simulator, "a rectangular pulse"); },
+        "waveform.family changed");
+    step(
+        "capacity",
+        [&] { ok(simulator.update_targets(five.update()), simulator, "five targets"); },
+        "a scene capacity was raised");
+    step(
+        "platform",
+        [&] { ok(simulator.update_platform({}), simulator, "a static platform"); },
+        "the platform gained or lost its trajectory");
+    step(
+        "forward scatter",
+        [&] { ok(simulator.update_targets(lobed.update()), simulator, "a lobed target"); },
+        "the forward-scatter targets changed");
+    step(
+        "refused re-arm",
+        [&] {
+          probe(simulator, {.refuse_rearm = true});
+          ok(simulator.update_targets(lobed.update()), simulator, "the same lobed target");
+        },
+        "the pipeline refused the in-place update");
+    probe(simulator, {});
+    ok(simulator.update_targets(lobed.update()), simulator, "the lobed target again");
+    ok(simulator.execute(), simulator, "in place again");
+    reported(simulator, sim::DwellRoute::in_place, "", "in place again");
+    receiver.phase_error = sim::PhaseError{.quadratic_rad = 0.4, .cubic_rad = -0.3};
+    step(
+        "phase error added",
+        [&] { ok(simulator.update_receiver(receiver), simulator, "a phase error"); },
+        "the receiver changed");
+    // A phase error kept is applied in place, as every other unchanged receiver.
+    ok(simulator.execute(), simulator, "phase error kept");
+    reported(simulator, sim::DwellRoute::in_place, "", "phase error kept");
+    require(simulator.execute(Epoch{kEpoch}).code == StatusCode::invalid_argument,
+            "an overlapping start was not refused");
+    reported(simulator, sim::DwellRoute::in_place, "", "after a refused execute()");
+
+    // A failure breaks the Simulator: last_dwell() returns it; setup() clears the report.
+    probe(simulator, {.fail_block = 0});
+    require(simulator.execute().code == StatusCode::internal, "the injected failure");
+    unreported(simulator, StatusCode::internal, "a broken Simulator");
+    ok(simulator.setup(config), simulator, "setup again");
+    unreported(simulator, StatusCode::invalid_argument, "after setup() again");
+
+    // An exception other than std::bad_alloc inside execute() is returned as internal (the
+    // call is noexcept) and breaks the Simulator, like any runtime failure.
+    probe(simulator, {.throw_update = true});
+    require(simulator.execute().code == StatusCode::internal, "the injected exception");
+    require(std::string(simulator.last_error().message) == "the Simulator failed internally",
+            "the injected exception left another message");
+    unreported(simulator, StatusCode::internal, "after an exception");
+    require(simulator.execute().code == StatusCode::internal, "execute() on a broken Simulator");
+    ok(simulator.setup(config), simulator, "setup after the exception");
+    unreported(simulator, StatusCode::invalid_argument, "after setup() once more");
+    sim::Timing renumbered = base.timing();
+    renumbered.collection_id = 7;
+    ok(simulator.update_timing(renumbered), simulator, "collection_id 7");
+    ok(simulator.execute(), simulator, "dwell 0 with collection_id 7");
+    reported(simulator,
+             rebuilt,
+             "timing.collection_id changed before the first dwell",
+             "collection_id before the first dwell");
+
+    // A refused target load before the first dwell leaves no report; the next dwell rebuilds.
+    Simulator released;
+    ok(released.setup(base.config()), released, "setup");
+    ok(released.update_targets(base.targets()), released, "targets");
+    probe(released, {.force_rebuild = true, .refuse_load = true});
+    require(released.execute().code == StatusCode::invalid_argument, "the refused target load");
+    unreported(released, StatusCode::invalid_argument, "after a refused first dwell");
+    probe(released, {});
+    ok(released.execute(), released, "dwell 0 after the refused load");
+    reported(released,
+             rebuilt,
+             "no prepared pipeline (a refusal released it)",
+             "after a refused target load");
+    same(typed_dwell(released), run_reference({}, 64, 1, 256).front(), "dwell 0 after the load");
+  }
+
+  // Dwell 1 of a Simulator set up with `config` and the base targets, after `change` between
+  // dwells 0 and 1; its route and reason must be `route` and `reason`. With `then`, applied
+  // after dwell 1, a dwell 2 must be rebuilt for `then_reason`.
+  Dwell second_dwell(const sim::SimulatorConfig& config,
+                     const std::function<void(Simulator&)>& change,
+                     sim::DwellRoute route,
+                     const std::string& reason,
+                     const std::string& label,
+                     const std::function<void(Simulator&)>& then = {},
+                     const std::string& then_reason = "",
+                     sim::DwellRoute then_route = sim::DwellRoute::rebuilt) {
+    Base base;
+    Simulator simulator;
+    ok(simulator.setup(config), simulator, label + ": setup");
+    ok(simulator.update_targets(base.targets()), simulator, label + ": targets");
+    ok(simulator.execute(), simulator, label + ": dwell 0");
+    change(simulator);
+    ok(simulator.execute(), simulator, label + ": dwell 1");
+    reported(simulator, route, reason, label + ", dwell 1");
+    const Dwell dwell = typed_dwell(simulator);
+    if (then) {
+      then(simulator);
+      ok(simulator.execute(), simulator, label + ": dwell 2");
+      reported(simulator, then_route, then_reason, label + ", a field it reads");
+    }
+    return dwell;
+  }
+
+  // A change only to fields the pipeline does not read is no change: for every waveform family,
+  // noise mode and phase-error mode, the jitter seed without jitter, a -0.0 jitter bound and
+  // beam, and the beam with isotropic antennas, the next dwell is in place (with a phase error
+  // too) and equals the dwell without the change; a waveform field it reads is applied in place
+  // (the waveform model's parameters), a receiver field it reads still rebuilds, and a jitter
+  // bound or seed it reads changes the pulse times in place.
+  // The filter's ripple_db is still refused outside chebyshev1.
+  void unread() {
+    Base base;
+    const auto nothing = [](Simulator&) {};
+    const auto in_place = sim::DwellRoute::in_place;
+
+    // Waveform families: the fields the family does not read, then one it reads.
+    struct Family {
+      const char* name;
+      std::function<void(sim::Waveform&)> set, read;
+    };
+    const std::vector<Family> families{
+        {"lfm",
+         [](sim::Waveform& w) {
+           w.family = sim::WaveformFamily::lfm;
+           w.duration_s = 1e-6;
+           w.bandwidth_hz = -5e6;
+         },
+         [](sim::Waveform& w) { w.bandwidth_hz = -4e6; }},
+        {"gaussian",
+         [](sim::Waveform& w) {
+           w.family = sim::WaveformFamily::gaussian;
+           w.sigma_s = 2e-7;
+           w.support_sigma = 4.0;
+         },
+         [](sim::Waveform& w) { w.sigma_s = 2.5e-7; }},
+        {"rectangular",
+         [](sim::Waveform& w) {
+           w.family = sim::WaveformFamily::rectangular;
+           w.duration_s = 5e-7;
+           w.support_origin_s = -1e-7;
+         },
+         [](sim::Waveform& w) { w.duration_s = 6e-7; }},
+        {"barker13",
+         [](sim::Waveform& w) {
+           w.family = sim::WaveformFamily::barker13;
+           w.chip_duration_s = 1e-7;
+         },
+         [](sim::Waveform& w) { w.chip_duration_s = 1.2e-7; }},
+        {"phase_code", [](sim::Waveform&) {}, [](sim::Waveform& w) { w.chip_duration_s = 1.2e-7; }},
+        {"barker",
+         [](sim::Waveform& w) {
+           w.family = sim::WaveformFamily::barker;
+           w.chip_count = 7;
+           w.chip_duration_s = 1e-7;
+           w.maximum_setup_bytes = 100000;
+         },
+         [](sim::Waveform& w) { w.chip_count = 5; }},
+        {"polyphase frank",
+         [](sim::Waveform& w) {
+           w.family = sim::WaveformFamily::polyphase;
+           w.code = sim::PolyphaseCode::frank;
+           w.chip_count = 16;
+           w.chip_duration_s = 1e-7;
+         },
+         [](sim::Waveform& w) { w.chip_duration_s = 1.2e-7; }},
+        {"polyphase zadoff_chu",
+         [](sim::Waveform& w) {
+           w.family = sim::WaveformFamily::polyphase;
+           w.code = sim::PolyphaseCode::zadoff_chu;
+           w.chip_count = 13;
+           w.sequence_index = 5;
+           w.chip_duration_s = 1e-7;
+         },
+         [](sim::Waveform& w) { w.sequence_index = 6; }},
+        {"stepped_fm",
+         [](sim::Waveform& w) {
+           w.family = sim::WaveformFamily::stepped_fm;
+           w.sample_rate_hz = 40e6;
+           w.num_steps = 8;
+           w.step_duration_s = 2e-7;
+           w.frequency_step_hz = 1e6;
+           w.start_frequency_hz = -4e6;
+           w.frequency_offset_hz = 1e5;
+         },
+         [](sim::Waveform& w) { w.frequency_step_hz = 1.5e6; }}};
+    for (const Family& family : families) {
+      sim::SimulatorConfig config = base.config();
+      family.set(config.waveform);
+      sim::Waveform unread = config.waveform;
+      change_unread(unread);
+      // Only zadoff_chu reads the sequence index.
+      if (unread.family == sim::WaveformFamily::polyphase &&
+          unread.code != sim::PolyphaseCode::zadoff_chu)
+        unread.sequence_index = 9;
+      sim::Waveform read = config.waveform;
+      family.read(read);
+      const std::string label = std::string("waveform ") + family.name;
+      const Dwell control = second_dwell(config, nothing, in_place, "", label + " unchanged");
+      same(second_dwell(
+               config,
+               [&](Simulator& s) { ok(s.update_waveform(unread), s, "unread fields"); },
+               in_place,
+               "",
+               label + " with unread fields changed",
+               [&](Simulator& s) { ok(s.update_waveform(read), s, "a read field"); },
+               "",
+               in_place),
+           control,
+           label + ": unread fields against the unchanged dwell");
+    }
+
+    // Noise modes: the fields the mode does not read, then one it reads.
+    struct Mode {
+      const char* name;
+      sim::Noise noise;
+      std::function<void(sim::Noise&)> read;
+    };
+    const std::vector<Mode> modes{
+        {"hardware", sim::Noise{}, [](sim::Noise& n) { n.temperature_k = 300.0; }},
+        {"rms",
+         sim::Noise{.mode = sim::NoiseMode::rms, .rms_sqrt_w = 2e-6},
+         [](sim::Noise& n) { n.rms_sqrt_w = 3e-6; }},
+        {"off", sim::Noise{.mode = sim::NoiseMode::off}, [](sim::Noise& n) {
+           n.system_loss = 2.0;
+         }}};
+    for (const Mode& mode : modes) {
+      sim::SimulatorConfig config = base.config();
+      config.receiver.noise = mode.noise;
+      sim::Receiver unread = config.receiver;
+      change_unread(unread);
+      sim::Receiver read = config.receiver;
+      mode.read(*read.noise);
+      const std::string label = std::string("noise ") + mode.name;
+      const Dwell control = second_dwell(config, nothing, in_place, "", label + " unchanged");
+      same(second_dwell(
+               config,
+               [&](Simulator& s) { ok(s.update_receiver(unread), s, "unread fields"); },
+               in_place,
+               "",
+               label + " with unread fields changed",
+               [&](Simulator& s) { ok(s.update_receiver(read), s, "a read field"); },
+               "the receiver changed"),
+           control,
+           label + ": unread fields against the unchanged dwell");
+    }
+
+    // Phase-error modes: the owned copies are compared, and the dwell (in place) equals the one
+    // without the change; a field the mode reads rebuilds and changes the dwell.
+    std::vector<double> table;
+    for (int i = 0; i < 64; ++i) table.push_back(0.03 * i);
+    for (const sim::PhaseErrorMode mode :
+         {sim::PhaseErrorMode::polynomial, sim::PhaseErrorMode::table}) {
+      sim::SimulatorConfig config = base.config();
+      sim::PhaseError& error = config.receiver.phase_error.emplace();
+      error.mode = mode;
+      if (mode == sim::PhaseErrorMode::polynomial) {
+        error.quadratic_rad = 0.4;
+        error.cubic_rad = -0.3;
+      } else {
+        error.phase_rad = table;
+        error.source_id = "table";
+      }
+      sim::Receiver unread = config.receiver;
+      change_unread(unread);
+      sim::Receiver read = config.receiver;
+      std::vector<double> other_table = table;
+      other_table[3] += 0.5;
+      if (mode == sim::PhaseErrorMode::polynomial)
+        read.phase_error->quadratic_rad = 0.5;
+      else
+        read.phase_error->phase_rad = other_table;
+      const std::string label =
+          mode == sim::PhaseErrorMode::polynomial ? "phase error polynomial" : "phase error table";
+      detail::ReceiverData owned, owned_unread;
+      config::Error error_detail{};
+      require(is_ok(detail::own_receiver(config.receiver, owned, error_detail)) &&
+                  is_ok(detail::own_receiver(unread, owned_unread, error_detail)),
+              label + ": own_receiver");
+      require(owned.phase_rad == owned_unread.phase_rad &&
+                  owned.source_id == owned_unread.source_id &&
+                  owned.value.phase_error->quadratic_rad ==
+                      owned_unread.value.phase_error->quadratic_rad &&
+                  owned.value.phase_error->cubic_rad == owned_unread.value.phase_error->cubic_rad,
+              label + ": the owned copies differ in a field the mode does not read");
+      const Dwell control = second_dwell(config, nothing, in_place, "", label + " unchanged");
+      same(second_dwell(
+               config,
+               [&](Simulator& s) { ok(s.update_receiver(unread), s, "unread fields"); },
+               in_place,
+               "",
+               label + " with unread fields changed"),
+           control,
+           label + ": unread fields against the unchanged dwell");
+      const Dwell changed = second_dwell(
+          config,
+          [&](Simulator& s) { ok(s.update_receiver(read), s, "a read field"); },
+          sim::DwellRoute::rebuilt,
+          "the receiver changed",
+          label + " with a read field changed");
+      require(changed.iq != control.iq, label + ": a field the mode reads changed nothing");
+    }
+
+    // Timing: the jitter seed without jitter, a jitter bound, the seed under one, and a -0.0
+    // jitter bound; the beam with isotropic antennas (the base configuration's).
+    const sim::SimulatorConfig plain = base.config();
+    const Dwell control = second_dwell(plain, nothing, in_place, "", "base unchanged");
+    sim::Timing seeded = base.timing();
+    seeded.jitter_seed = 99;
+    sim::Timing jittered = seeded;
+    jittered.jitter_bound_s = 1e-6;
+    same(second_dwell(
+             plain,
+             [&](Simulator& s) { ok(s.update_timing(seeded), s, "a jitter seed"); },
+             in_place,
+             "",
+             "a jitter seed without jitter"),
+         control,
+         "a jitter seed without jitter against the unchanged dwell");
+    // A jitter bound is read: it is applied in place and moves the pulse times.
+    const Dwell jittered_dwell = second_dwell(
+        plain,
+        [&](Simulator& s) { ok(s.update_timing(jittered), s, "jitter"); },
+        in_place,
+        "",
+        "a jitter bound");
+    require(jittered_dwell.pulse_times_s != control.pulse_times_s,
+            "a jitter bound left the pulse times unchanged");
+    // With jitter the seed is read: changing it alone is applied in place and moves the pulse
+    // times.
+    sim::SimulatorConfig with_jitter = base.config();
+    with_jitter.timing.jitter_bound_s = 1e-6;
+    with_jitter.timing.jitter_seed = 9;
+    const Dwell jitter_control =
+        second_dwell(with_jitter, nothing, in_place, "", "jitter unchanged");
+    sim::Timing reseeded = with_jitter.timing;
+    reseeded.jitter_seed = 10;
+    const Dwell reseeded_dwell = second_dwell(
+        with_jitter,
+        [&](Simulator& s) { ok(s.update_timing(reseeded), s, "a jitter seed with jitter"); },
+        in_place,
+        "",
+        "a jitter seed with jitter");
+    require(reseeded_dwell.pulse_times_s != jitter_control.pulse_times_s,
+            "a jitter seed changed with jitter on left the pulse times unchanged");
+    sim::Timing negative_zero = base.timing();
+    negative_zero.jitter_bound_s = -0.0;
+    same(second_dwell(
+             plain,
+             [&](Simulator& s) { ok(s.update_timing(negative_zero), s, "a -0.0 jitter bound"); },
+             in_place,
+             "",
+             "a -0.0 jitter bound"),
+         control,
+         "a -0.0 jitter bound against the unchanged dwell");
+    same(second_dwell(
+             plain,
+             [&](Simulator& s) { ok(s.update_beam({0.3, -0.1}), s, "a beam"); },
+             in_place,
+             "",
+             "a beam with isotropic antennas"),
+         control,
+         "a beam with isotropic antennas against the unchanged dwell");
+
+    // -0.0 beam angles with analytic antennas, which read the beam: in place and equal; a turn
+    // is applied in place too (the antennas replace their mounting) and changes the dwell.
+    sim::SimulatorConfig analytic = base.config();
+    analytic.antenna.transmit = {.type = sim::AntennaType::analytic,
+                                 .family = sim::PatternFamily::gaussian,
+                                 .az_beamwidth_rad = 0.9,
+                                 .el_beamwidth_rad = 0.9,
+                                 .power_gain = 1000.0};
+    analytic.antenna.receive = analytic.antenna.transmit;
+    const Dwell analytic_control =
+        second_dwell(analytic, nothing, in_place, "", "analytic antennas unchanged");
+    same(second_dwell(
+             analytic,
+             [&](Simulator& s) { ok(s.update_beam({-0.0, -0.0}), s, "a -0.0 beam"); },
+             in_place,
+             "",
+             "a -0.0 beam with analytic antennas"),
+         analytic_control,
+         "a -0.0 beam against the unchanged dwell");
+    require(second_dwell(
+                analytic,
+                [&](Simulator& s) { ok(s.update_beam({0.05, 0.0}), s, "a turned beam"); },
+                in_place,
+                "",
+                "a turned beam with analytic antennas")
+                    .iq != analytic_control.iq,
+            "a turned beam with analytic antennas changed nothing");
+
+    // ripple_db outside chebyshev1 is kept, so the filter still refuses it.
+    if (detail::receiver_hardware_available()) {
+      Simulator simulator;
+      ok(simulator.setup(base.config()), simulator, "setup");
+      ok(simulator.execute(), simulator, "dwell 0");
+      sim::Receiver filtered;
+      filtered.noise = sim::Noise{};
+      filtered.filter = sim::Filter{.family = sim::FilterFamily::butterworth, .ripple_db = 0.5};
+      ok(simulator.update_receiver(filtered), simulator, "a Butterworth filter with ripple_db");
+      const Status refused = simulator.execute();
+      std::printf("ripple_db with a Butterworth filter: code %d, %s\n",
+                  static_cast<int>(refused.code),
+                  describe(refused, simulator.last_error()).c_str());
+      require(refused.code == StatusCode::invalid_argument,
+              "ripple_db outside chebyshev1 was not refused");
+    } else {
+      std::printf("SKIPPED (receiver hardware effects not built): the filter's ripple_db\n");
+    }
+  }
+
+  // The waveform of `base` with another carrier, peak power and transmit loss.
+  sim::Waveform transmit_of(const Base& base, double carrier_hz, double power_w, double loss) {
+    sim::Waveform waveform = base.waveform();
+    waveform.carrier_hz = carrier_hz;
+    waveform.peak_power_w = power_w;
+    waveform.tx_loss = loss;
+    return waveform;
+  }
+
+  Overrides transmit_overrides(double carrier_hz, double power_w, double loss) {
+    return {{"models.timeline.params.carrier_hz", real(carrier_hz)},
+            {"models.timeline.params.peak_power_w", real(power_w)},
+            {"models.timeline.params.tx_loss", real(loss)}};
+  }
+
+  // Dwells 0 to `changes.size()` of a Simulator set up with `config` and `targets` (default:
+  // the base targets),
+  // `changes[k - 1]` applied before dwell k, each dwell after the first in place, against the
+  // same dwells with every dwell rebuilt (test probe).
+  void against_rebuilt(const sim::SimulatorConfig& config,
+                       const std::vector<std::function<void(Simulator&)>>& changes,
+                       const std::string& label,
+                       const std::optional<sim::TargetUpdate>& targets = std::nullopt) {
+    Base base;
+    const auto run = [&](bool rebuild) {
+      Simulator simulator;
+      ok(simulator.setup(config), simulator, label + ": setup");
+      probe(simulator, {.force_rebuild = rebuild});
+      ok(simulator.update_targets(targets ? *targets : base.targets()),
+         simulator,
+         label + ": targets");
+      std::vector<Dwell> dwells;
+      for (std::size_t k = 0; k <= changes.size(); ++k) {
+        if (k) changes[k - 1](simulator);
+        ok(simulator.execute(), simulator, label + ": dwell " + std::to_string(k));
+        if (k && !rebuild) applied_in_place(simulator, label + ": dwell " + std::to_string(k));
+        dwells.push_back(typed_dwell(simulator));
+      }
+      return dwells;
+    };
+    const std::vector<Dwell> in_place = run(false), rebuilt = run(true);
+    for (std::size_t k = 0; k < in_place.size(); ++k)
+      same(in_place[k], rebuilt[k], label + ": dwell " + std::to_string(k) + " against rebuilt");
+    for (std::size_t k = 1; k < in_place.size(); ++k)
+      require(in_place[k].iq != in_place[k - 1].iq,
+              label + ": dwell " + std::to_string(k) + " equals the one before");
+    std::printf("%s: in place, equal to the dwells rebuilt\n", label.c_str());
+  }
+
+  // The carrier, the peak power and the transmit loss (the timeline's values), each alone and
+  // together, in place: against the same dwells rebuilt and against YAML references; with a
+  // receive array, history pulses, jitter, the direct path and polarized antennas; pending
+  // before the first dwell (a restage); combined with targets, knots, a beam and a gain; and a
+  // carrier change scales a moving target's pulse-to-pulse phase as the carrier.
+  void transmit() {
+    Base base;
+    {
+      // Targets on a long knot grid and a static platform, so that five dwells are covered.
+      const Tracks three(3);
+      sim::SimulatorConfig config = base.config();
+      config.platforms = {};
+      Simulator simulator;
+      ok(simulator.setup(config), simulator, "setup");
+      ok(simulator.update_targets(three.update()), simulator, "targets");
+      ok(simulator.execute(), simulator, "dwell 0");
+      const std::vector<std::array<double, 3>> steps{{9.6e9, 100.0, 1.0},
+                                                     {9.6e9, 150.0, 1.0},
+                                                     {9.6e9, 150.0, 1.5},
+                                                     {9.4e9, 80.0, 1.2}};
+      const char* labels[] = {"a carrier", "a peak power", "a transmit loss", "all three"};
+      Dwell previous = typed_dwell(simulator);
+      for (std::size_t k = 0; k < steps.size(); ++k) {
+        const auto& [carrier, power, loss] = steps[k];
+        ok(simulator.update_waveform(transmit_of(base, carrier, power, loss)),
+           simulator,
+           labels[k]);
+        ok(simulator.execute(), simulator, labels[k]);
+        applied_in_place(simulator, labels[k]);
+        const Dwell typed = typed_dwell(simulator);
+        const auto dwell = static_cast<std::int64_t>(k + 1);
+        Overrides edits = dwell_overrides(dwell, kEpoch + dwell * 6400000, 64);
+        for (const auto& edit : transmit_overrides(carrier, power, loss)) edits.push_back(edit);
+        edits.emplace_back("models.scene.params.trajectory", trajectory_yaml(three.update()));
+        edits.emplace_back("models.platform", static_platform_yaml());
+        same(typed, run_reference(edits, 64, 1, 256).front(), std::string(labels[k]) + " alone");
+        require(typed.iq != previous.iq, std::string(labels[k]) + " changed nothing");
+        signal_present(typed, labels[k]);
+        previous = typed;
+      }
+      std::printf(
+          "a carrier, a peak power, a transmit loss and all three: in place, equal to "
+          "references\n");
+    }
+    // Pending before the first dwell: a restage of the pipeline setup() built.
+    {
+      Simulator simulator;
+      ok(simulator.setup(base.config()), simulator, "setup");
+      ok(simulator.update_waveform(transmit_of(base, 9.6e9, 150.0, 1.5)), simulator, "pending");
+      ok(simulator.update_targets(base.targets()), simulator, "targets");
+      ok(simulator.execute(), simulator, "dwell 0");
+      applied_in_place(simulator, "a carrier pending before the first dwell");
+      same(typed_dwell(simulator),
+           run_reference(transmit_overrides(9.6e9, 150.0, 1.5), 64, 1, 256).front(),
+           "a carrier pending before the first dwell");
+      std::printf("pending before the first dwell: restaged, equal to the reference\n");
+    }
+    const auto change = [&base](double carrier, double power, double loss) {
+      return [&base, carrier, power, loss](Simulator& s) {
+        ok(s.update_waveform(transmit_of(base, carrier, power, loss)), s, "update_waveform");
+      };
+    };
+    const std::vector<std::function<void(Simulator&)>> transmit_changes{change(9.6e9, 150.0, 1.5),
+                                                                        change(9.4e9, 100.0, 1.0)};
+    // A receive array: the channels' phases follow the wavelength.
+    {
+      const std::vector<std::array<double, 3>> offsets{{0.0, -0.0225, 0.0},
+                                                       {0.0, -0.0075, 0.0},
+                                                       {0.0, 0.0075, 0.0},
+                                                       {0.0, 0.0225, 0.0}};
+      sim::SimulatorConfig config = base.config();
+      config.antenna.array = sim::ReceiveArray{offsets, std::nullopt};
+      against_rebuilt(config, transmit_changes, "a receive array");
+    }
+    {
+      sim::SimulatorConfig config = base.config();
+      config.timing.history_pulses = 2;
+      config.advanced.pulses_per_block = 32;
+      against_rebuilt(config, transmit_changes, "history pulses");
+    }
+    {
+      sim::SimulatorConfig config = base.config();
+      config.timing.jitter_bound_s = 2.0e-6;
+      config.timing.jitter_seed = 9;
+      against_rebuilt(config, transmit_changes, "jitter");
+    }
+    {
+      sim::SimulatorConfig config = base.config();
+      // From a transmitter 0.1 m from the one receive element.
+      config.advanced.synthesis.direct_path = true;
+      const std::vector<std::array<double, 3>> element{{0.0, 0.0, 0.0}};
+      config.antenna.array = sim::ReceiveArray{element, std::array<double, 3>{0.1, 0.0, 0.0}};
+      against_rebuilt(config, transmit_changes, "the direct path");
+    }
+    {
+      sim::SimulatorConfig config = base.config();
+      config.antenna.transmit = {.type = sim::AntennaType::polarized,
+                                 .family = sim::PatternFamily::gaussian,
+                                 .az_beamwidth_rad = 0.9,
+                                 .el_beamwidth_rad = 0.9,
+                                 .power_gain = 1000.0,
+                                 .polarization = {.kind = sim::PolarizationKind::v}};
+      config.antenna.receive = config.antenna.transmit;
+      config.antenna.receive.polarization = {.kind = sim::PolarizationKind::rhc};
+      against_rebuilt(config, transmit_changes, "polarized antennas");
+    }
+    // Targets, knots, a beam, a gain and the transmit values in one dwell.
+    {
+      sim::SimulatorConfig config = base.config();
+      config.antenna.transmit = {.type = sim::AntennaType::analytic,
+                                 .family = sim::PatternFamily::gaussian,
+                                 .az_beamwidth_rad = 0.9,
+                                 .el_beamwidth_rad = 0.9,
+                                 .power_gain = 1000.0};
+      config.antenna.receive = config.antenna.transmit;
+      config.receiver.gain = 2.0;
+      Moved moved;
+      sim::PlatformTrajectory platform = base.platforms.front().trajectory;
+      std::vector<std::array<double, 3>> shifted = base.platform_position;
+      for (auto& row : shifted) row[1] += 0.5;
+      platform.position_m = shifted;
+      against_rebuilt(config,
+                      {[&](Simulator& s) {
+                        ok(s.update_targets(moved.update()), s, "targets");
+                        ok(s.update_platform(platform), s, "platform");
+                        ok(s.update_beam({0.03, 0.02}), s, "beam");
+                        sim::Receiver receiver = config.receiver;
+                        receiver.gain = 3.0;
+                        ok(s.update_receiver(receiver), s, "gain");
+                        change(9.6e9, 150.0, 1.5)(s);
+                      }},
+                      "targets, knots, a beam, a gain and the transmit values");
+    }
+
+    // One target moving radially at 5 m/s, no noise, a static platform: the echo's phase
+    // advances by -4 pi f v PRI / c per pulse, so a carrier 1.2 times higher advances it 1.2
+    // times faster.
+    {
+      sim::SimulatorConfig config = base.config();
+      config.receiver = {};
+      config.platforms = {};
+      const std::vector<double> times{-0.01, 0.0, 0.01, 0.02, 0.03};
+      std::vector<std::array<double, 3>> positions, velocities;
+      for (const double t : times) {
+        positions.push_back({600.0 + 5.0 * t, 0.0, 0.0});
+        velocities.push_back({5.0, 0.0, 0.0});
+      }
+      sim::TargetTrajectory target;
+      target.id = 1;
+      target.rcs_sqm = 10.0;
+      target.position_m = positions;
+      target.velocity_m_s = velocities;
+      const std::vector<sim::TargetTrajectory> list{target};
+      Simulator simulator;
+      ok(simulator.setup(config), simulator, "setup (moving target)");
+      ok(simulator.update_targets({{Epoch{kEpoch}, times}, list}), simulator, "target");
+      const auto increment = [&](double carrier_hz) {
+        ok(simulator.update_waveform(transmit_of(base, carrier_hz, 100.0, 1.0)),
+           simulator,
+           "carrier");
+        ok(simulator.execute(), simulator, "moving target");
+        applied_in_place(simulator, "moving target");
+        const Dwell dwell = typed_dwell(simulator);
+        std::vector<std::complex<float>> iq(dwell.iq.size() / sizeof(std::complex<float>));
+        std::memcpy(iq.data(), dwell.iq.data(), dwell.iq.size());
+        const auto samples = static_cast<std::size_t>(dwell.samples);
+        std::size_t peak = 0;
+        for (std::size_t i = 0; i < samples; ++i)
+          if (std::abs(iq[i]) > std::abs(iq[peak])) peak = i;
+        std::complex<double> sum{};
+        for (std::size_t p = 0; p + 1 < static_cast<std::size_t>(dwell.pulses); ++p)
+          sum += std::complex<double>(iq[(p + 1) * samples + peak]) *
+                 std::conj(std::complex<double>(iq[p * samples + peak]));
+        return std::arg(sum);
+      };
+      const double low = increment(9.5e9), high = increment(11.4e9);
+      const double expected_low = -4 * std::numbers::pi * 9.5e9 * 5.0 * 1e-4 / 299792458.0;
+      std::printf(
+          "pulse-to-pulse phase: %.6f rad at 9.5 GHz (expected %.6f), %.6f rad at "
+          "11.4 GHz (ratio %.6f, expected 1.2)\n",
+          low,
+          expected_low,
+          high,
+          high / low);
+      require(std::abs(low - expected_low) < 1e-3 * std::abs(expected_low),
+              "the pulse-to-pulse phase at 9.5 GHz differs from -4 pi f v PRI / c");
+      require(std::abs(high / low - 1.2) < 1e-3,
+              "the pulse-to-pulse phase does not scale with the carrier");
+    }
+  }
+
+  // A receiver phase error with targets, a beam, a gain and a carrier changed in place (against
+  // the same dwells rebuilt); a change of its parameters rebuilds.
+  void phase_changes() {
+    Base base;
+    sim::SimulatorConfig config = base.config();
+    config.antenna.transmit = {.type = sim::AntennaType::analytic,
+                               .family = sim::PatternFamily::gaussian,
+                               .az_beamwidth_rad = 0.9,
+                               .el_beamwidth_rad = 0.9,
+                               .power_gain = 1000.0};
+    config.antenna.receive = config.antenna.transmit;
+    config.receiver.phase_error = sim::PhaseError{.quadratic_rad = 0.4, .cubic_rad = -0.3};
+    config.receiver.gain = 2.0;
+    config.platforms = {};
+    const Tracks three(3), two(2, 3);
+    sim::Receiver gained = config.receiver;
+    gained.gain = 3.0;
+    against_rebuilt(config,
+                    {[&](Simulator& s) { ok(s.update_targets(two.update()), s, "targets"); },
+                     [&](Simulator& s) { ok(s.update_beam({0.04, 0.03}), s, "beam"); },
+                     [&](Simulator& s) { ok(s.update_receiver(gained), s, "gain"); },
+                     [&](Simulator& s) {
+                       sim::Waveform waveform = base.waveform();
+                       waveform.carrier_hz = 9.6e9;
+                       ok(s.update_waveform(waveform), s, "carrier");
+                     }},
+                    "a phase error with targets, a beam, a gain and a carrier",
+                    three.update());
+    Simulator simulator;
+    ok(simulator.setup(config), simulator, "setup");
+    ok(simulator.update_targets(base.targets()), simulator, "targets");
+    ok(simulator.execute(), simulator, "dwell 0");
+    sim::Receiver other = config.receiver;
+    other.phase_error->quadratic_rad = 0.5;
+    ok(simulator.update_receiver(other), simulator, "another phase error");
+    ok(simulator.execute(), simulator, "dwell 1");
+    const detail::DwellRecord record = record_of(simulator);
+    require(record.route == detail::Route::rebuilt && record.reason == "the receiver changed",
+            "a phase-error parameter change did not rebuild (" + record.reason + ")");
+    std::printf("a phase-error parameter change rebuilds\n");
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // dwell.route_bistatic, dwell.route_sar, dwell.route_clutter
+
+  // One dwell of a mode's route check: the updates before it, and the route and reason it
+  // must take when nothing forces a rebuild.
+  struct ModeStep {
+    std::string what;
+    std::function<void(Simulator&)> update;
+    sim::DwellRoute route = sim::DwellRoute::in_place;
+    std::string reason;
+  };
+
+  // Static targets for every dwell of a route check: still at `positions` from 1 s before the
+  // epoch to 10 s after it.
+  struct StillTargets {
+    std::vector<double> times{-1.0, 10.0};
+    std::vector<std::vector<std::array<double, 3>>> rows;
+    std::vector<sim::TargetTrajectory> list;
+    explicit StillTargets(const std::vector<std::array<double, 3>>& positions) {
+      rows.reserve(positions.size());
+      for (std::size_t i = 0; i < positions.size(); ++i) {
+        rows.push_back({positions[i], positions[i]});
+        sim::TargetTrajectory target;
+        target.id = static_cast<std::int64_t>(i) + 1;
+        target.rcs_sqm = 10.0;
+        target.fluctuation =
+            i % 2 == 0 ? sim::Fluctuation::swerling_0 : sim::Fluctuation::swerling_1;
+        target.position_m = rows.back();
+        list.push_back(target);
+      }
+    }
+    StillTargets(const StillTargets&) = delete;
+    StillTargets& operator=(const StillTargets&) = delete;
+    [[nodiscard]] sim::TargetUpdate update() const { return {{Epoch{kEpoch}, times}, list}; }
+  };
+
+  // A platform that stands at `at` (attitude identity) from 1 s before the epoch to 10 s after.
+  sim::PlatformTrajectory standing(const std::vector<double>& times,
+                                   const std::vector<std::array<double, 3>>& rows) {
+    return {{Epoch{kEpoch}, times}, rows, {}, {}};
+  }
+
+  // `config` (its targets in the configuration) runs `steps` twice: as the routes go, where each
+  // dwell takes its step's route and reason (dwell 0 as prepared), and with every dwell rebuilt
+  // (test probe). The two runs agree byte for byte, noise included, and each in-place change
+  // changes the dwell. `each` checks the dwell of the routed run after each step.
+  void mode_routes(const sim::SimulatorConfig& config,
+                   const std::vector<ModeStep>& steps,
+                   const std::string& label,
+                   const std::function<void(Simulator&, std::size_t)>& each = {}) {
+    const auto run = [&](bool rebuild) {
+      Simulator simulator;
+      ok(simulator.setup(config), simulator, label + ": setup");
+      if (rebuild) probe(simulator, {.force_rebuild = true});
+      std::vector<Dwell> dwells;
+      ok(simulator.execute(), simulator, label + ": dwell 0");
+      if (!rebuild) reported(simulator, sim::DwellRoute::as_prepared, "", label + ": dwell 0");
+      dwells.push_back(typed_dwell(simulator));
+      for (std::size_t k = 0; k < steps.size(); ++k) {
+        const std::string name = label + ": dwell " + std::to_string(k + 1) + ", " + steps[k].what;
+        steps[k].update(simulator);
+        ok(simulator.execute(), simulator, name);
+        if (rebuild) {
+          require(record_of(simulator).route == detail::Route::rebuilt, name + ": not rebuilt");
+        } else {
+          reported(simulator, steps[k].route, steps[k].reason, name);
+          if (each) each(simulator, k + 1);
+        }
+        dwells.push_back(typed_dwell(simulator));
+      }
+      return dwells;
+    };
+    const std::vector<Dwell> routed = run(false), rebuilt = run(true);
+    signal_present(routed.front(), label + ": dwell 0");
+    for (std::size_t k = 0; k < routed.size(); ++k)
+      same(routed[k], rebuilt[k], label + ": dwell " + std::to_string(k) + " against rebuilt");
+    for (std::size_t k = 1; k < routed.size(); ++k)
+      if (steps[k - 1].route == sim::DwellRoute::in_place)
+        require(routed[k].iq != routed[k - 1].iq,
+                label + ": dwell " + std::to_string(k) + " (" + steps[k - 1].what +
+                    ") equals the one before");
+    std::printf("%s: %zu dwells equal the same dwells rebuilt\n", label.c_str(), routed.size());
+  }
+
+  // Analytic Gaussian patterns, wide enough that small steers keep the targets in the beam.
+  sim::AntennaPattern wide_gaussian() {
+    return {.type = sim::AntennaType::analytic,
+            .family = sim::PatternFamily::gaussian,
+            .az_beamwidth_rad = 0.6,
+            .el_beamwidth_rad = 0.6,
+            .power_gain = 1000.0};
+  }
+
+  // A transmit beam, a receive beam, a carrier, a PRF and a receiver gain, each in place.
+  std::vector<ModeStep> parameter_steps(const sim::SimulatorConfig& config) {
+    const sim::Waveform waveform = config.waveform;
+    const sim::Timing timing = config.timing;
+    const sim::Receiver receiver = config.receiver;
+    return {{"a transmit beam",
+             [](Simulator& s) {
+               ok(s.update_beam(sim::AntennaSide::transmit, {0.05, 0.0}), s, "transmit beam");
+             }},
+            {"a receive beam",
+             [](Simulator& s) {
+               ok(s.update_beam(sim::AntennaSide::receive, {-0.04, 0.0}), s, "receive beam");
+             }},
+            {"a carrier",
+             [waveform](Simulator& s) {
+               sim::Waveform w = waveform;
+               w.carrier_hz *= 1.02;
+               ok(s.update_waveform(w), s, "carrier");
+             }},
+            {"a PRF",
+             [timing](Simulator& s) {
+               sim::Timing t = timing;
+               t.prf_hz *= 0.8;
+               ok(s.update_timing(t), s, "PRF");
+             }},
+            {"a receiver gain", [receiver](Simulator& s) {
+               sim::Receiver r = receiver;
+               r.gain = 3.0;
+               ok(s.update_receiver(r), s, "gain");
+             }}};
+  }
+
+  // The bistatic pulse-Doppler geometry (a transmitter and a receiver platform 400 m apart, each
+  // standing on knots): the parameter changes are applied in place to models named as in the
+  // monostatic pipeline (tx_antenna, rx_antenna, timeline, receiver_gain) and equal the same
+  // dwells rebuilt.
+  void route_bistatic() {
+    const std::vector<double> times{-1.0, 10.0};
+    const std::vector<std::array<double, 3>> tx_rows{{0.0, 0.0, 10.0}, {0.0, 0.0, 10.0}},
+        rx_rows{{0.0, 400.0, 10.0}, {0.0, 400.0, 10.0}};
+    std::vector<sim::Platform> platforms(2);
+    platforms[0].role = sim::PlatformRole::transmitter;
+    platforms[0].entity_id = 1;
+    platforms[0].trajectory = standing(times, tx_rows);
+    platforms[1].role = sim::PlatformRole::receiver;
+    platforms[1].entity_id = 2;
+    platforms[1].trajectory = standing(times, rx_rows);
+    const StillTargets targets({{1500.0, 100.0, 20.0}, {1800.0, 300.0, 0.0}});
+    Base base;
+    sim::SimulatorConfig config = base.config();
+    config.waveform.chips = {};
+    config.waveform.family = sim::WaveformFamily::lfm;
+    config.waveform.duration_s = 1.0e-6;
+    config.waveform.bandwidth_hz = 5.0e6;
+    config.timing.samples = 512;
+    config.timing.sample_delay_s = 4.0e-6;
+    config.antenna.transmit = config.antenna.receive = wide_gaussian();
+    config.receiver.gain = 2.0;
+    config.platforms = platforms;
+    config.targets = targets.update();
+    mode_routes(config, parameter_steps(config), "bistatic pulse-Doppler");
+  }
+
+  // SAR in the time domain: a platform passing along +y at 100 m/s, the targets broadside at
+  // +x. The parameter changes and a bandwidth are applied in place and equal the same dwells
+  // rebuilt; collection() describes each dwell with the carrier, PRF and waveform it ran.
+  void route_sar() {
+    const std::vector<double> times{-1.0, 10.0};
+    const std::vector<std::array<double, 3>> rows{{0.0, -100.0, 50.0}, {0.0, 1000.0, 50.0}},
+        velocities{{0.0, 100.0, 0.0}, {0.0, 100.0, 0.0}};
+    std::vector<sim::Platform> platforms(1);
+    platforms[0].trajectory = standing(times, rows);
+    platforms[0].trajectory.velocity_m_s = velocities;
+    const StillTargets targets({{1000.0, 0.0, 0.0}, {1010.0, 5.0, 0.0}});
+    Base base;
+    sim::SimulatorConfig config = base.config();
+    config.mode = sim::Mode::sar;
+    config.waveform.chips = {};
+    config.waveform.family = sim::WaveformFamily::lfm;
+    config.waveform.duration_s = 1.0e-6;
+    config.waveform.bandwidth_hz = 5.0e6;
+    config.timing.samples = 512;
+    config.timing.sample_delay_s = 6.0e-6;
+    config.antenna.transmit = config.antenna.receive = wide_gaussian();
+    config.receiver.gain = 2.0;
+    config.platforms = platforms;
+    config.targets = targets.update();
+    std::vector<ModeStep> steps = parameter_steps(config);
+    const sim::Waveform waveform = config.waveform;
+    steps.push_back({"a bandwidth", [waveform](Simulator& s) {
+                       sim::Waveform w = waveform;
+                       w.carrier_hz *= 1.02;
+                       w.bandwidth_hz = 8.0e6;
+                       ok(s.update_waveform(w), s, "bandwidth");
+                     }});
+    // The description follows the dwell: dwell 3 on has the new carrier, dwell 4 on the PRF's
+    // pulse spacing, dwell 6 the bandwidth.
+    const double carrier = config.waveform.carrier_hz * 1.02, prf = config.timing.prf_hz * 0.8;
+    const auto described = [&](Simulator& s, std::size_t k) {
+      sim::SarDescription d;
+      ok(s.collection(d), s, "collection");
+      require(d.waveform.carrier_hz == (k >= 3 ? carrier : config.waveform.carrier_hz),
+              "SAR dwell " + std::to_string(k) + ": the description's carrier");
+      require(d.waveform.bandwidth_hz == (k >= 6 ? 8.0e6 : 5.0e6),
+              "SAR dwell " + std::to_string(k) + ": the description's bandwidth");
+      require(d.transmit_time_s.size() == 64 &&
+                  std::abs((d.transmit_time_s[1] - d.transmit_time_s[0]) -
+                           1.0 / (k >= 4 ? prf : config.timing.prf_hz)) < 1e-12,
+              "SAR dwell " + std::to_string(k) + ": the description's pulse times");
+    };
+    mode_routes(config, steps, "SAR in the time domain", described);
+  }
+
+  // Land clutter in pulse-Doppler: a peak power, a PRF, a beam and a gain in place equal the
+  // same dwells rebuilt; a carrier, a range gate start and a waveform change rebuild with
+  // their reasons (the clutter's lattice and tables follow them), each equal to the dwell
+  // rebuilt.
+  void route_clutter() {
+    const std::vector<double> times{-1.0, 10.0};
+    const std::vector<std::array<double, 3>> rows{{0.0, 0.0, 20.0}, {0.0, 0.0, 20.0}};
+    std::vector<sim::Platform> platforms(1);
+    platforms[0].trajectory = standing(times, rows);
+    sim::ClutterRegion region;
+    region.shape.annulus = {{0.0, 0.0}, {300.0, 1500.0}, std::array<double, 2>{-20.0, 20.0}};
+    region.terrain.kind = sim::ClutterTerrainKind::gamma;
+    region.terrain.gamma_db = -20.0;
+    region.distribution = sim::ClutterDistribution{sim::ClutterFamily::k, 1.0};
+    region.seed = 11;
+    const std::vector<sim::ClutterRegion> regions{region};
+    const StillTargets targets({{900.0, 10.0, 5.0}, {1200.0, -40.0, 0.0}});
+    Base base;
+    sim::SimulatorConfig config = base.config();
+    config.waveform.chips = {};
+    config.waveform.family = sim::WaveformFamily::lfm;
+    config.waveform.duration_s = 1.0e-6;
+    config.waveform.bandwidth_hz = 1.0e7;
+    config.timing.prf_hz = 5000.0;
+    config.timing.samples = 512;
+    config.timing.sample_delay_s = 1.0e-6;
+    config.antenna.transmit = config.antenna.receive = wide_gaussian();
+    config.receiver.gain = 2.0;
+    config.platforms = platforms;
+    config.clutter = sim::LandClutter{8000, regions};
+    config.advanced.device_memory_budget_bytes = std::int64_t{2} << 30;
+    config.targets = targets.update();
+    const sim::Waveform waveform = config.waveform;
+    const sim::Timing timing = config.timing;
+    const sim::Receiver receiver = config.receiver;
+    const std::vector<ModeStep> steps{
+        {"a peak power",
+         [waveform](Simulator& s) {
+           sim::Waveform w = waveform;
+           w.peak_power_w = 400.0;
+           ok(s.update_waveform(w), s, "peak power");
+         }},
+        {"a PRF",
+         [timing](Simulator& s) {
+           sim::Timing t = timing;
+           t.prf_hz = 4000.0;
+           ok(s.update_timing(t), s, "PRF");
+         }},
+        {"a beam", [](Simulator& s) { ok(s.update_beam({0.05, 0.0}), s, "beam"); }},
+        {"a receiver gain",
+         [receiver](Simulator& s) {
+           sim::Receiver r = receiver;
+           r.gain = 3.0;
+           ok(s.update_receiver(r), s, "gain");
+         }},
+        {"a carrier",
+         [waveform](Simulator& s) {
+           sim::Waveform w = waveform;
+           w.peak_power_w = 400.0;
+           w.carrier_hz = 9.6e9;
+           ok(s.update_waveform(w), s, "carrier");
+         },
+         sim::DwellRoute::rebuilt,
+         "waveform.carrier_hz changed with land clutter"},
+        {"a range gate start",
+         [timing](Simulator& s) {
+           sim::Timing t = timing;
+           t.prf_hz = 4000.0;
+           t.sample_delay_s = 1.5e-6;
+           ok(s.update_timing(t), s, "range gate start");
+         },
+         sim::DwellRoute::rebuilt,
+         "timing.sample_delay_s changed with land clutter"},
+        {"a bandwidth",
+         [waveform](Simulator& s) {
+           sim::Waveform w = waveform;
+           w.peak_power_w = 400.0;
+           w.carrier_hz = 9.6e9;
+           w.bandwidth_hz = 8.0e6;
+           ok(s.update_waveform(w), s, "bandwidth");
+         },
+         sim::DwellRoute::rebuilt,
+         "the waveform changed with land clutter"},
+        {"in place after the rebuilds", [](Simulator&) {}}};
+    mode_routes(config, steps, "pulse-Doppler with land clutter");
   }
 
   // ------------------------------------------------------------------------------------------
@@ -1353,7 +3047,8 @@ namespace {
     ok(replaced.setup(config), replaced, "setup with targets");
     ok(replaced.update_targets(moved.update()), replaced, "update_targets before dwell 0");
     ok(replaced.execute(), replaced, "dwell 0 with the update");
-    expect_route(replaced, detail::Route::rebuilt, kFirstDwellReason, "an update before dwell 0");
+    // A restage of the prepared dwell: the same three targets' slots and knots.
+    expect_route(replaced, detail::Route::in_place, "", "an update before dwell 0");
     sim::SimulatorConfig moved_config = base.config();
     moved_config.targets = moved.update();
     same(typed_dwell(replaced),
@@ -1388,7 +3083,16 @@ namespace {
       {"dwell.gather", gather},
       {"dwell.phase_error", phase_error},
       {"dwell.paths", paths},
-      {"dwell.rebuild_route", rebuild_route}};
+      {"dwell.rebuild_route", rebuild_route},
+      {"dwell.first_updates", first_updates},
+      {"dwell.rebuilt_targets", rebuilt_targets},
+      {"dwell.routes", routes},
+      {"dwell.unread", unread},
+      {"dwell.transmit", transmit},
+      {"dwell.phase_changes", phase_changes},
+      {"dwell.route_bistatic", route_bistatic},
+      {"dwell.route_sar", route_sar},
+      {"dwell.route_clutter", route_clutter}};
 }  // namespace
 
 int main(int argc, char** argv) { return simtest::run_checks(argc, argv, kChecks); }

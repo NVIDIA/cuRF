@@ -21,8 +21,8 @@ if [[ -d "${run_dir}" && -n "$(ls -A "${run_dir}")" ]]; then
 fi
 mkdir -p "${run_dir}"
 run_dir="$(cd "${run_dir}" && pwd)"
-git -C "${study_dir}" rev-parse HEAD > "${run_dir}/commit.txt"
-git -C "${study_dir}" status --short -- . > "${run_dir}/git_status.txt"
+{ git -C "${study_dir}" rev-parse HEAD 2>/dev/null || echo unknown; } > "${run_dir}/commit.txt"
+{ git -C "${study_dir}" status --short -- . 2>/dev/null || echo "(not a git checkout)"; } > "${run_dir}/git_status.txt"
 
 cd "${study_dir}"
 status=0

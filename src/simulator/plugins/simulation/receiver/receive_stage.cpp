@@ -9,8 +9,15 @@
  * input port's signal description and publishes the result on its output
  * port. Each block, the effects run in list order: the first from the input
  * into the runtime-owned output, the rest in place, and the output header
- * takes the described noise power, unit and dtype.
+ * takes the described noise power, unit and dtype. At a collection start
+ * (Session::rearm and Session::restage) that follows a replacement of an
+ * effect's parameters (IParamUpdate, such as the gain; seen as a changed
+ * params_revision()), the stage describes the chain again from the first such
+ * effect, so the dwell runs with the descriptions a pipeline composed with the
+ * new parameters would have. Any other collection start keeps the
+ * descriptions and calls no describe().
  */
+#include <algorithm>
 #include <cstddef>
 #include <curf/simulator/runtime/capacity.hpp>
 #include <vector>
@@ -39,10 +46,22 @@ namespace curf::scene::detail {
     class Receive final : public IStage,
                           public StagePlanning,
                           public IStageCapacity,
-                          public CollectionIndependent {
+                          public IStageDescriptionUpdate,
+                          public ICollectionStart,
+                          public IParamUpdateStage {
       std::vector<IReceiverEffect*> effects_;
+      // The effects' replaceable-parameter interfaces (null for an effect without one).
+      std::vector<const IParamUpdate*> updates_;
       // descriptions_[0] is the input; descriptions_[i + 1] follows effects_[i].
       std::vector<SignalDescription> descriptions_;
+      // The params_revision() of each effect when descriptions_ were derived.
+      std::vector<std::uint64_t> revisions_;
+      // The descriptions and revisions check_collection_start derived for the next collection,
+      // which apply_collection_start installs; sized at composition, so neither call
+      // allocates.
+      mutable std::vector<SignalDescription> staged_;
+      mutable std::vector<std::uint64_t> staged_revisions_;
+      mutable bool staged_valid_ = false;
       SignalBlock signal_{};
       FieldCapacity signal_capacity_{};
       bool described_ = false, configured_ = false, prepared_ = false;
@@ -90,6 +109,15 @@ namespace curf::scene::detail {
               return unsupported("receive effects may not change the domain or dtype");
             descriptions_.push_back(out);
           }
+          updates_.clear();
+          revisions_.clear();
+          for (const IReceiverEffect* effect : effects_) {
+            const auto* update = dynamic_cast<const IParamUpdate*>(effect);
+            updates_.push_back(update);
+            revisions_.push_back(update != nullptr ? update->params_revision() : 0);
+          }
+          staged_ = descriptions_;
+          staged_revisions_ = revisions_;
           described_ = true;
           signal_capacity_ = {offsetof(SignalBlock, data), *input_data};
           // Receiver effects keep the scene: forward the input's mechanisms.
@@ -192,6 +220,59 @@ namespace curf::scene::detail {
 
       // Runtime and model ownership cover any queued work.
       Status finish(const RunContext& /*run*/) noexcept override { return success(); }
+
+      // A re-arm that replaced an effect's parameters has applied them before this check, and
+      // the effect's params_revision() changed. From the first such effect on, describe the
+      // chain again over the description before it; the earlier effects keep theirs, and
+      // without such an effect nothing is described. An effect that refuses the new
+      // description (an ADC whose step would move, say) refuses the re-arm with
+      // not_supported, and nothing changes; an effect whose describe() faults fails the
+      // re-arm with that fault's code.
+      Status check_collection_start(const CollectionStart& /*start*/) const noexcept override {
+        staged_valid_ = false;
+        if (!described_ || staged_.size() != descriptions_.size() ||
+            staged_revisions_.size() != revisions_.size())
+          return invalid("receive effects were not described at composition");
+        std::copy(descriptions_.begin(), descriptions_.end(), staged_.begin());
+        std::copy(revisions_.begin(), revisions_.end(), staged_revisions_.begin());
+        std::size_t first = effects_.size();
+        for (std::size_t i = 0; i < effects_.size() && first == effects_.size(); ++i)
+          if (updates_[i] != nullptr && updates_[i]->params_revision() != revisions_[i]) first = i;
+        for (std::size_t i = first; i < effects_.size(); ++i) {
+          if (updates_[i] != nullptr) staged_revisions_[i] = updates_[i]->params_revision();
+          const SignalDescription& in = staged_[i];
+          SignalDescription out{};
+          const Status status = effects_[i]->describe(in, out);
+          if (!is_ok(status)) {
+            // A refusal of the description (the codes describe() refuses an input with) is
+            // not_supported here: the chain cannot take the new parameters in place. A
+            // fault (out_of_memory, cuda_error, io_error, internal) keeps its code, so no
+            // caller mistakes it for a refusal it can answer with a new pipeline.
+            const bool refused = status.code == StatusCode::invalid_argument ||
+                                 status.code == StatusCode::not_supported ||
+                                 status.code == StatusCode::work_limit;
+            return {refused ? StatusCode::not_supported : status.code, status.message};
+          }
+          if (out.domain != in.domain || out.dtype != in.dtype)
+            return unsupported("receive effects may not change the domain or dtype");
+          staged_[i + 1] = out;
+        }
+        staged_valid_ = true;
+        return success();
+      }
+
+      // Install the descriptions the check derived; the next blocks take their noise power.
+      Status apply_collection_start(const CollectionStart& /*start*/) noexcept override {
+        if (!staged_valid_) return invalid("receive collection start was not checked");
+        std::copy(staged_.begin(), staged_.end(), descriptions_.begin());
+        std::copy(staged_revisions_.begin(), staged_revisions_.end(), revisions_.begin());
+        staged_valid_ = false;
+        return success();
+      }
+
+      const SignalDescription* staged_description(std::size_t port) const noexcept override {
+        return port == 0 && staged_valid_ ? &staged_.back() : nullptr;
+      }
     };
   }  // namespace
 

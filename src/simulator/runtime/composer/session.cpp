@@ -253,6 +253,14 @@ namespace curf {
                  : kUnavailable;
   }
 
+  Status Session::restage(const DwellUpdate& update) noexcept {
+    return impl_ ? impl_->call(kBusy,
+                               [&](Composition& composition) {
+                                 return composition.session_restage(update);
+                               })
+                 : kUnavailable;
+  }
+
   Status Session::close() noexcept {
     return impl_ ? impl_->call(kBusy,
                                [](Composition& composition) { return composition.session_close(); })

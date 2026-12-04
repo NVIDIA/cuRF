@@ -217,7 +217,12 @@ namespace curf {
   class CURF_CONTRACTS_EXPORT ITimeline : public IModel {
    public:
     ~ITimeline() override;
-    /** Collection summary and capabilities; fixed for the model's lifetime. */
+    /**
+     * Collection summary and capabilities of the current collection. It changes only at a
+     * collection start (ICollectionStart, after ICollectionTimeline::next_collection or
+     * ICollectionRestage::restage_collection staged it) and when replaced parameters
+     * (IParamUpdate) change values it carries; otherwise it is fixed for the model's lifetime.
+     */
     virtual Status describe(TimelineDescription& out) const noexcept = 0;
     /** Receive-window count, or -1 for an unbounded (real-time) timeline. */
     virtual std::int64_t total_windows() const noexcept = 0;
@@ -269,16 +274,40 @@ namespace curf {
                                  TransmitSlice& out) const noexcept = 0;
   };
 
+  /** CollectionStart::transmission_id_shift of a timeline that does not report it. */
+  inline constexpr std::int64_t kUnknownTransmissionIdShift =
+      std::numeric_limits<std::int64_t>::min();
+
   /**
    * The start of the next collection (dwell) of a prepared pipeline, sent by
    * Session::rearm. `timeline` is the restarted timeline's description: only
-   * collection_id and collection_epoch differ from the previous dwell's.
+   * collection_id and collection_epoch differ from the previous dwell's, unless
+   * the re-arm replaced the timeline's parameters (DwellUpdate::params,
+   * IParamUpdate), which may also change the values its type documents as
+   * replaceable (for curf.simulation.timeline, carrier_hz and tx_loss).
    * `dwell` counts the collections the pipeline has started (1 at the first
-   * re-arm; the configured collection is dwell 0).
+   * re-arm; the configured collection is dwell 0). Session::restage sends the
+   * configured collection again before any of its blocks ran: dwell 0, the
+   * same collection_id, and only collection_epoch (and replaced values) may
+   * differ.
    */
   struct CollectionStart {
     TimelineDescription timeline;
     std::uint64_t dwell;
+    /**
+     * How far every transmission ID of this collection lies from the same
+     * transmission's ID in the configured collection (dwell 0): the same
+     * amount for every transmission, fills included, and 0 for dwell 0. For
+     * curf.simulation.timeline it is the sum of max(base IDs) over the
+     * earlier collections, dwell * max(base IDs) while the base IDs stay as
+     * configured (see ICollectionTimeline). kUnknownTransmissionIdShift when
+     * the timeline does not report it, which includes a collection whose base
+     * IDs a parameter replacement changed (its transmissions have no
+     * counterpart in the configured collection); a component that follows the
+     * transmission IDs (the receiver phase error) then refuses the collection
+     * start.
+     */
+    std::int64_t transmission_id_shift = kUnknownTransmissionIdShift;
   };
 
   /**
@@ -328,22 +357,60 @@ namespace curf {
    * - the epoch is *start, or the end of the current collection when start is
    *   null; a start before that end is refused ("dwells may not overlap");
    * - the collection ID is the current one plus one;
-   * - every transmission ID (fills included) is its base ID plus
-   *   dwell * max(base IDs), so the dwells' IDs are disjoint; the base IDs
-   *   are the configured ones (for curf.simulation.timeline, the authored
-   *   IDs plus transmission_id_offset, with the step taken from the authored
-   *   IDs alone);
+   * - every transmission ID (fills included) is its base ID plus a shift,
+   *   the sum of max(base IDs) over the earlier collections (dwell *
+   *   max(base IDs) while the base IDs stay as configured), so the dwells'
+   *   IDs are disjoint; the base IDs are the configured ones, or those of
+   *   parameters the timeline took (IParamUpdate) for this collection (for
+   *   curf.simulation.timeline, the authored IDs plus
+   *   transmission_id_offset, with the step taken from the authored IDs
+   *   alone); `out.transmission_id_shift` reports that shift while the base
+   *   IDs are the configured ones, and kUnknownTransmissionIdShift otherwise
+   *   or when the timeline does not report it;
    * - pulse times keep their offsets from the epoch, with any jitter redrawn
    *   from the new collection and transmission IDs, as a fresh run would.
-   * A restart that would change anything else in the description is refused.
-   * The timeline's own ICollectionStart commits the staged collection; a new
-   * call replaces an uncommitted one.
+   * A restart that would change anything else in the description is refused;
+   * values the timeline took from new parameters earlier in the same re-arm
+   * (IParamUpdate) are part of the description it stages, and so is a
+   * receive layout they replace (curf.simulation.timeline: the window
+   * count, axis0, the pulse times and the base IDs). The timeline's own
+   * ICollectionStart commits the staged collection; a new call replaces an
+   * uncommitted one.
    */
   class CURF_CONTRACTS_EXPORT ICollectionTimeline {
    public:
     virtual ~ICollectionTimeline();
     /** Stage the next collection; `start` may be null (see above). */
     virtual Status next_collection(const Epoch* start, CollectionStart& out) noexcept = 0;
+  };
+
+  /**
+   * Optional extension of an ICollectionTimeline that stages its current collection again, as
+   * Session::restage does before any block of the configured collection was pushed.
+   * restage_collection fills `out` as next_collection does, without changing anything a query
+   * can see, for the same collection:
+   * - the epoch is *start, or the current collection epoch when start is null; any epoch in
+   *   the Epoch range is accepted, since no earlier collection ran;
+   * - the collection ID and the dwell count stay as they are; so does every transmission ID,
+   *   unless replaced parameters (IParamUpdate) gave the timeline other base IDs, which the
+   *   staged collection then uses (curf.simulation.timeline: the base IDs plus its
+   *   transmission_id_offset); `out.transmission_id_shift` is 0, or kUnknownTransmissionIdShift
+   *   when the IDs are not the configured ones or the timeline does not report it;
+   * - pulse times keep their offsets from the epoch, with any jitter drawn as for the current
+   *   collection (the same collection and transmission IDs give the same draws), unless
+   *   replaced parameters gave the timeline another receive layout (window count, pulse
+   *   timing, axis0), which the staged collection then has, as next_collection stages one.
+   * Only the configured collection (dwell 0) can be staged again; a timeline that has started
+   * a later collection refuses with invalid_argument. The timeline's own ICollectionStart
+   * commits the staged collection; a new call replaces an uncommitted one, and so does a
+   * next_collection call. Without this interface a pipeline refuses Session::restage with
+   * not_supported.
+   */
+  class CURF_CONTRACTS_EXPORT ICollectionRestage {
+   public:
+    virtual ~ICollectionRestage();
+    /** Stage the current collection again; `start` may be null (see above). */
+    virtual Status restage_collection(const Epoch* start, CollectionStart& out) noexcept = 0;
   };
 
   /**
@@ -421,6 +488,77 @@ namespace curf {
      * check_knots accepts and changes nothing on a refusal.
      */
     virtual Status replace_knots(const MotionKnots& knots) noexcept = 0;
+  };
+
+  struct Params;
+
+  /**
+   * Optional IModel extension whose parameters can be replaced in place, as Session::rearm and
+   * Session::restage do between dwells (DwellUpdate::params). The Session finds it by
+   * dynamic_cast. `params` is the model's whole parameter object, as it would be configured
+   * under `models:`, normalized against the type's schema as configure normalizes it (defaults
+   * filled in). It is borrowed and read only during the call: the model copies what it keeps.
+   * Both calls run on a quiescent pipeline, on the caller's thread.
+   *
+   * The Session calls check_params for every entry first. When every check of the re-arm that
+   * comes before it succeeded, it calls replace_params, still in the re-arm's check phase, so
+   * that the other components' checks (ICollectionStart::check_collection_start) see the new
+   * values; when a later check refuses, it calls replace_params again with the parameters the
+   * model had, which restores it. A model therefore accepts its current parameters in both
+   * calls.
+   */
+  class CURF_CONTRACTS_EXPORT IParamUpdate {
+   public:
+    virtual ~IParamUpdate();
+    /**
+     * Whether replace_params would accept `params`; changes no state. Refuses, with
+     * invalid_argument, what the model's construction refuses, and with not_supported a change
+     * the model cannot make in place (a change of anything other than the values it documents
+     * as replaceable). May allocate host memory.
+     */
+    virtual Status check_params(const Params& params) const noexcept = 0;
+    /**
+     * Replace the parameters: afterwards the model equals one constructed from `params` (and,
+     * for state the model takes after construction, such as a loaded table, given the same).
+     * A model may hold part of the replacement for the next collection start instead, when
+     * it describes the collection rather than the model: a timeline's receive layout (window
+     * count, pulse times, base IDs, axis0) keeps answering for the current collection until
+     * the start commits the staged one. Does not allocate device memory or run device work;
+     * accepts exactly what check_params accepts and changes nothing on a refusal.
+     */
+    virtual Status replace_params(const Params& params) noexcept = 0;
+    /**
+     * A value that identifies the parameters the model holds: it differs from an earlier
+     * value whenever replace_params has since given the model other parameters than it held
+     * then, and may equal it again once they are restored (a count of the replace_params
+     * calls that succeeded qualifies, and so does the replaced value itself). A stage that
+     * derived something from the model (the receive stage: the descriptions of its effects)
+     * compares it with the value it derived at, and derives again only when it differs.
+     */
+    virtual std::uint64_t params_revision() const noexcept = 0;
+  };
+
+  /**
+   * Optional marker of a model that follows parameter replacement in another model: a re-arm
+   * or restage whose update carries parameter entries (DwellUpdate::params, IParamUpdate) is
+   * accepted only when every model of the pipeline implements it; otherwise the Session
+   * refuses it with not_supported, naming the first model without it, before any model takes
+   * the new parameters. A re-arm without parameter entries does not consult it. It is the
+   * models' counterpart of IParamUpdateStage (<curf/simulator/runtime/capacity.hpp>).
+   *
+   * By implementing it, a model promises that it keeps no value derived from another model's
+   * parameters or from the timeline description (a carrier, a range gate, a pulse interval, a
+   * waveform's support or bandwidth) across a collection start: it reads such values per
+   * block or per query, derives them again in its apply_collection_start, or refuses the
+   * changes it cannot follow in its check_collection_start (as land clutter refuses a new
+   * carrier, range gate or waveform support). A model declares it by name: nothing inherits
+   * it by default, CollectionIndependent included, so a model whose author has not
+   * considered parameter replacement refuses it instead of running on stale values. Every
+   * shipped model that implements ICollectionStart implements it.
+   */
+  class CURF_CONTRACTS_EXPORT IParamUpdateModel {
+   public:
+    virtual ~IParamUpdateModel();
   };
 
   /** IAntennaPattern::capabilities() bits. */
@@ -673,8 +811,9 @@ namespace curf {
     /**
      * Replace the chip values of a phase-coded ID with these host chips,
      * borrowed for this call only. Only the values change: the form's family,
-     * count, timing, support and energy_s stay as configured, and its device
-     * pointers stay fixed. Session::rearm calls it in its apply phase on a
+     * count, timing, support and energy_s stay as they are (as configured, or
+     * as replaced parameters set them, IParamUpdate), and its device pointers
+     * stay fixed. Session::rearm calls it in its apply phase on a
      * quiescent pipeline, before every component's collection-start apply;
      * the new chips are on the device when it returns. The default refuses.
      */
@@ -1427,6 +1566,25 @@ namespace curf {
    * list of effects in order. describe() is called at composition, once per
    * stream the effect is applied to and before prepare; an effect may keep
    * what apply needs from that description (for example a noise bandwidth).
+   *
+   * describe() is called again only after a re-arm or restage replaced the
+   * parameters of an effect of the same chain (IParamUpdate, seen through a
+   * changed params_revision()): at that collection start, on the caller's
+   * thread with the pipeline quiescent, the receive stage describes that
+   * effect and every later effect of its chain again, from the description
+   * the earlier effects already had; the earlier effects are not described
+   * again. A later check of the same re-arm may still refuse it; the effect's
+   * parameters are then restored. If its params_revision() does not return to
+   * the value it had before (a count of replacements, say), the next collection
+   * start describes the chain again from that effect with the restored
+   * parameters; if it does (the gain reports the bits of its value), nothing is
+   * described again and the descriptions installed before stay. A re-arm that
+   * replaces no parameter of the chain calls no describe(). An effect that
+   * may follow (or be) an effect with replaceable parameters therefore
+   * accepts a describe() of an input that differs from the one it was
+   * composed with, or refuses it (the re-arm is then refused with
+   * not_supported and nothing changes), and keeps nothing from a describe()
+   * whose re-arm is refused that a later apply() would read.
    */
   class CURF_CONTRACTS_EXPORT IReceiverEffect : public IModel {
    public:

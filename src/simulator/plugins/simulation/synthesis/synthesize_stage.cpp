@@ -13,9 +13,9 @@
  * c64[channel,window,sample] CUDA output in sqrt(W). The receive stage adds
  * noise afterwards. The optional direct path, the only part that still needs
  * the antennas, is added once after every input; its TX and RX antennas are
- * bound only then. When a carrier input can carry a large batch, the stage
- * also owns device scratch for the engine's per-carrier terms
- * (SynthesisScratch).
+ * bound only then. When a carrier input can carry a batch that forms rows
+ * (Synthesizer::forms_rows), the stage also owns device scratch for the
+ * engine's per-carrier terms (SynthesisScratch).
  */
 #include <algorithm>
 #include <curf/simulator/runtime/run_outcome.hpp>
@@ -132,7 +132,8 @@ namespace curf::scene::detail {
                              public StagePlanning,
                              public IStageCapacity,
                              public IStageDrainStatus,
-                             public ICollectionStart {
+                             public ICollectionStart,
+                             public IParamUpdateStage {
       std::optional<Synthesizer> engine_;
       const ITimeline* timeline_ = nullptr;
       TimelineDescription timing_{};
@@ -302,19 +303,25 @@ namespace curf::scene::detail {
         try {
           for (const std::size_t bytes : engine_->fd_table_bytes())
             if (bytes) plan_private(Device::cuda, bytes, 0);
-          // A batch that can reach kLargeBatchCarriers without echo history
-          // gets per-window carrier rows, and a recurrence its partial sums;
-          // with echo history, only one that sums by recurrence once per
-          // look-back source (history_passes), which also keeps the FP64 sum
-          // of its passes after the partials.
-          if (!timing_.ddm_transmitters && carriers_ >= kLargeBatchCarriers &&
+          // A batch that forms rows without echo history (a fast-time batch
+          // that sums by recurrence from kTdRecurrenceCarriers, others from
+          // kLargeBatchCarriers) gets per-window carrier rows, and a
+          // recurrence its partial sums (fast time only for the carrier
+          // groups its largest batch can fill); with echo history, only one
+          // that sums by recurrence once per look-back source
+          // (history_passes), which also keeps the FP64 sum of its passes
+          // after the partials.
+          if (!timing_.ddm_transmitters && engine_->forms_rows(carriers_) &&
               (!engine_->receive_history() || engine_->history_passes() > 0)) {
             const auto channels = static_cast<std::size_t>(row_slots_);
             const auto samples = static_cast<std::size_t>(timing_.sample_count);
             row_words_ = SynthesisScratch::row_words(static_cast<std::size_t>(carriers_), channels);
             if (engine_->sums_by_recurrence())
               partial_values_ =
-                  SynthesisScratch::partial_values(samples, channels) +
+                  SynthesisScratch::partial_values(
+                      samples,
+                      channels,
+                      engine_->recurrence_groups(static_cast<std::size_t>(carriers_))) +
                   (engine_->receive_history() ? SynthesisScratch::history_values(samples, channels)
                                               : 0);
             // NOLINTEND(bugprone-unchecked-optional-access)
@@ -352,19 +359,50 @@ namespace curf::scene::detail {
         return success();
       }
 
-      // A re-arm replaces the cached descriptions. Synthesis keeps no echo
+      // A re-arm replaces the cached descriptions (with the carrier and transmit loss of a
+      // timeline whose parameters it replaced; each transmission's carrier and power arrive in
+      // the block's transmit rows). Synthesis keeps no echo
       // history between blocks (each block re-reads the transmit history), so
       // the next dwell hears only its own transmissions, as a fresh run does.
       // Physical-FD weights are refilled on the next block from the current
       // waveform (it may have new chips); at quiescence no work reads them.
       // Today the timeline refuses to restart stepped FD, so this is latent.
-      Status check_collection_start(const CollectionStart& /*start*/) const noexcept override {
-        return engine_ ? success() : invalid("synthesis is not configured");
+      // A re-arm that replaced an antenna's parameters (IParamUpdate) has applied them
+      // before this check: the direct path still needs scalar patterns. One that replaced
+      // the waveform's parameters has too: the engine takes the new form (support, energy,
+      // law) at the apply, after the checks of Synthesizer::next_form. With receive history,
+      // a large batch sums by recurrence (once per look-back source) only with the scratch
+      // planned at configure, which exists only when the pass count (history_passes, which
+      // the support origin and the PRI set) was above 0 there; without it the engine keeps
+      // the direct sum. A collection whose pass count, from its own timeline description and
+      // the new form, is above 0 without that scratch would sum directly where a pipeline
+      // composed for it sums by recurrence, so it is refused; a count that drops to 0 keeps
+      // the direct sum, as a composed pipeline does, and is accepted.
+      Status check_collection_start(const CollectionStart& start) const noexcept override {
+        if (!engine_) return invalid("synthesis is not configured");
+        if (tx_ != nullptr && rx_ != nullptr &&
+            ((tx_->capabilities() | rx_->capabilities()) & kAntennaPolarized) != 0)
+          return unsupported("the direct path needs scalar tx_pattern and rx_pattern antennas");
+        WaveformForm form{};
+        const Status status = engine_->next_form(form);
+        if (!is_ok(status)) return status;
+        if (carriers_ >= kLargeBatchCarriers && partial_values_ == 0 &&
+            engine_->history_passes(form, start.timeline) > 0)
+          return unsupported(
+              "synthesis's look-back scratch is planned for the waveform support it was "
+              "composed with");
+        return success();
       }
       Status apply_collection_start(const CollectionStart& start) noexcept override {
         if (!engine_) return invalid("synthesis is not configured");
+        WaveformForm form{};
+        const Status status = engine_->next_form(form);
+        if (!is_ok(status)) return status;
+        engine_->form = form;
         timing_ = start.timeline;
         engine_->timing = start.timeline;
+        // A re-arm that replaced the timeline's parameters may carry another transmit loss.
+        engine_->tx_loss = start.timeline.tx_loss;
         engine_->fd_weights_queued = false;
         return success();
       }
@@ -397,7 +435,7 @@ namespace curf::scene::detail {
         if (is_ok(status) && tx_)
           status = direct_.prepare(run, transmissions, static_cast<std::size_t>(channels_));
         // The scratch scales with the planner's selected window count; without
-        // a selected shape the large batches keep their direct sums. Echo
+        // a selected shape every batch keeps the direct sum. Echo
         // history that runs without a memory plan holds a chunk of the pulse
         // input's windows instead, as many as fit in kHistoryScratchShare of
         // the device budget (at least one); the engine then sums a block chunk
@@ -607,7 +645,7 @@ namespace curf::scene::detail {
         // The optional direct path is added once, after all inputs.
         if (is_ok(status) && tx_) {
           TensorView gain{};
-          status = direct_.apply(ctx, *pulse, *tx_, *rx_, gain);
+          status = direct_.apply(ctx, *pulse, *tx_, *rx_, engine.intra_pulse_velocity, gain);
           if (is_ok(status)) status = engine.add_direct(*pulse, gain, candidate, engine_context);
         }
         if (is_ok(status)) status = engine.end_block(*pulse, candidate, engine_context);

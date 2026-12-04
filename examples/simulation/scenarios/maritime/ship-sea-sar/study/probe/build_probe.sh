@@ -15,7 +15,7 @@
 # cannot change the probe. Compile flags follow the complex_scene unit tests.
 set -euo pipefail
 
-root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+root="$(cd "$(dirname "$0")/../../../../../../.." && pwd)"
 output_dir="${1:?usage: build_probe.sh OUTPUT_DIR [CORE_LIBRARY]}"
 core_library="${2:-${root}/build/ship-sea/src/simulation/complex_scene/libcurf_complex_scene_core.a}"
 sdk="${root}/build/ship-sea-sdk"
@@ -30,8 +30,8 @@ done
 {
   sha256sum "${output_dir}"/libcurf_*.a
   stat -c '%y %n' "${core_library}" "${trace_library}" "${internal_library}"
-  echo "headers: ${root}/src/simulation/complex_scene at $(git -C "${root}" rev-parse HEAD); SDK ${sdk}/include"
-  git -C "${root}" status --short -- src/simulation/complex_scene
+  echo "headers: ${root}/src/simulation/complex_scene at $(git -C "${root}" rev-parse HEAD 2>/dev/null || echo unknown); SDK ${sdk}/include"
+  { git -C "${root}" status --short -- src/simulation/complex_scene 2>/dev/null || echo "(not a git checkout)"; }
 } > "${output_dir}/provenance.txt"
 
 cuda=/usr/local/cuda/targets/x86_64-linux

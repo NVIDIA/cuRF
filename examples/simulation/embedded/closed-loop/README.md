@@ -100,11 +100,13 @@ How to read it:
 - **Shape.** `[channels, pulses, samples]`; dwell 5 has 200 pulses after `update_timing`.
 - **`execute_ms`.** The first dwell runs the pipeline `setup()` prepared with the configuration's
   aircraft and ship: nothing is built (it is the first run of that pipeline, so it takes a little
-  longer than an in-place dwell). Later dwells take the least time when only the knots, the chips
-  or the output storage changed (applied to the prepared pipeline in place), and about twice that
-  when the pipeline was rebuilt: the beam changes and the timing change
-  ([which changes rebuild](../../../../docs/reference/simulation/embedded-dwells.md#in-place-or-rebuilt)).
-  In the sample above, in-place dwells took about 18–26 ms and rebuilt dwells about 40–47 ms.
+  longer than an in-place dwell). Every later dwell is applied to the prepared pipeline in place:
+  the knots, the chips, the beam, the output storage and the timing (dwell 5's 200 pulses are
+  within `capacity.max_pulses`, which defaults to the 256 of `setup()`); nothing here rebuilds
+  ([which changes rebuild](../../../../docs/reference/simulation/embedded-dwells.md#in-place-or-rebuilt);
+  `Simulator::last_dwell()` reports the route of each dwell). The times in the sample above were
+  measured when the beam and timing changes still rebuilt the pipeline (dwells 2, 5 and 6, about
+  40–47 ms against 18–26 ms in place); those dwells now take about as long as the others.
 - **Power.** `noise_W` is k T F B = 1.38e-23 × 290 × 3 × 10 MHz = 1.20e-13 W per complex
   sample. The mean sample power rises from about 2.2× to 5.6× the noise once the beam points
   at the aircraft (dwell 2).
@@ -131,9 +133,17 @@ execute: a Simulator input is outside its range [targets.times: the target knots
   `silhouette_area_m2` (none here), their IDs, areas or order also rebuilds.
 - **Fluctuation.** Both aircraft are Swerling 0; set `TargetTrajectory::fluctuation` for
   fluctuating returns.
-- **The waveform.** Any pulsed family of `sim::WaveformFamily` except `fmcw`; only a
-  `phase_code` code of the same chip count, with every other waveform field unchanged, changes
-  in place; chips changed together with another field (the carrier, say) rebuild.
+- **The timing.** Without history pulses, a new PRF or PRI pattern, jitter, range gate start
+  (`sample_delay_s`) and pulse count up to `capacity.max_pulses` change in place; the samples
+  per pulse and the sample rate rebuild. Set `capacity.max_pulses` to the longest dwell the
+  program will run: a longer one rebuilds once and raises it. A pipeline prepared for a short
+  dwell runs a longer one as more blocks of its prepared size, so prepare it (`setup()`) with
+  the dwell length that dominates.
+- **The waveform.** Any pulsed family of `sim::WaveformFamily` except `fmcw`. A new carrier,
+  peak power or transmit loss and any field the family reads (a bandwidth, a pulse length, a
+  chip duration, a code) change in place, a code of another length up to
+  `capacity.max_chips` included; another family, a stepped-FM step count and a longer code
+  rebuild. Set `capacity.max_chips` to the longest code the program will send.
 - **The output.** `device_output()` gives the device pointer for a consumer kernel;
   `host_output()` copies once per dwell to pinned host memory. Caller storage
   (`set_output_storage`) may be device, managed, pinned or pageable host memory.

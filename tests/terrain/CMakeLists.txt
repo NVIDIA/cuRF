@@ -264,7 +264,8 @@ target_compile_definitions(curf_terrain_objects_test PRIVATE
   "CURF_TERRAIN_TEST_MESHES_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/meshes\"")
 add_dependencies(curf_terrain_objects_test curf_simulation_plugin)
 set(_terrain_complex_scene_plugin none)
-if(TARGET curf_complex_scene_plugin)
+# The plug-in is built without OptiX too, but meshes on objects need its tracer and solvers.
+if(TARGET cuRF::complex_scene_core)
   set(_terrain_complex_scene_plugin "$<TARGET_FILE:curf_complex_scene_plugin>")
   add_dependencies(curf_terrain_objects_test curf_complex_scene_plugin)
 endif()
@@ -310,7 +311,7 @@ target_compile_definitions(curf_terrain_mesh_occlusion_test PRIVATE
   "CURF_TERRAIN_REFERENCES_DIR=\"${_terrain_references_dir}\""
   "CURF_TERRAIN_TEST_MESHES_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/meshes\"")
 add_dependencies(curf_terrain_mesh_occlusion_test curf_simulation_plugin)
-if(TARGET curf_complex_scene_plugin)
+if(TARGET cuRF::complex_scene_core)
   add_dependencies(curf_terrain_mesh_occlusion_test curf_complex_scene_plugin)
 endif()
 # Stage B: mesh shadows in the clutter, the meshes slot's refusals and capture,

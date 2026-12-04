@@ -30,6 +30,10 @@ These pages list every option, key, interface and limit. Use them to look someth
   with units, defaults and typical values.
 - [Embedded dwell contracts](simulation/embedded-dwells.md) cover lifecycle, ownership, and errors.
 - [Contracts](simulation/contracts.md): the data blocks passed between stages, field by field.
+- [`curf-bake-scatterers`](simulation/curf-bake-scatterers.md): every option, the output line
+  and the exit codes of the tool that bakes a mesh into a scatterer table.
+- [Scatterer table file format](simulation/scatterer-table-format.md): the file of baked
+  scattering centers, byte by byte, for tools that write tables.
 - [Callable radio library](simulation/radio-library.md)
 - [Shipped plug-ins](simulation/plugins/index.md): what each plug-in registers, its parameters,
   costs and limits.

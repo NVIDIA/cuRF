@@ -19,7 +19,7 @@
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=8
 
-root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+root="$(cd "$(dirname "$0")/../../../../../.." && pwd)"
 study_dir="${root}/examples/simulation/scenarios/maritime/wake-sar/study"
 usage="usage: run_panel.sh RUN WORKERS STAGE..."
 run="${1:?${usage}}"
@@ -32,9 +32,9 @@ mkdir -p "${out}"
 cd "${study_dir}"
 
 for stage in "$@"; do
-  echo "${stage} $(git -C "${root}" rev-parse HEAD) $(date -u +%FT%TZ)" >> "${out}/commit.txt"
+  echo "${stage} $(git -C "${root}" rev-parse HEAD 2>/dev/null || echo unknown) $(date -u +%FT%TZ)" >> "${out}/commit.txt"
   { echo "## ${stage} $(date -u +%FT%TZ)"
-    git --no-optional-locks -C "${root}" status --short -- "${study_dir}"
+    { git --no-optional-locks -C "${root}" status --short -- "${study_dir}" 2>/dev/null || echo "(not a git checkout)"; }
     sha256sum w0_common.py kelvin_green.py kelvin_spectral.py kelvin_steady.py benchmark_common.py \
       panel_influence.py panel_geometry.py panel_hulls.py panel_dawson.py panel_kochin.py panel_case.py \
       panel_stern.py panel_cuts_gpu.py panel_study.py panel_report.py run_panel.sh

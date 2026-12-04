@@ -8,12 +8,16 @@
  *
  * execute() takes the current configuration and the pending updates, checks the result
  * (combination rules, IDs, knot coverage, output storage) and applies it: in place through
- * one Session::rearm when the prepared pipeline can take every change, otherwise by building
- * a pipeline for the dwell, configured with the dwell's epoch, collection ID and
- * transmission-ID offset (FMCW: its first window, moved by the offset). A pipeline that cannot run
- * a second dwell at all (rearm_blocker, dwell.cpp) is built anew for every dwell after the first.
- * Either way the dwell is the same. Each completed block is gathered into one [channels, pulses,
- * samples] buffer at its window offset in the dwell's shape (dwell_shape, dwell.cpp).
+ * one Session::rearm when the prepared pipeline can take every change (Session::restage for
+ * the first dwell of the pipeline setup() built), new model parameters included (the
+ * timeline's, the waveform's, the antennas' mounting and the receiver gain, taken from the
+ * pipeline tree a rebuild would configure), otherwise by building a pipeline for the dwell,
+ * configured with the dwell's epoch, collection ID and transmission-ID offset (FMCW: its first
+ * window, moved by the offset) and, when the pipeline can restage, without the trajectory
+ * targets, which it then takes as arrays with one Session::restage. A pipeline that cannot run
+ * a second dwell at all (rearm_blocker, dwell.cpp) is built anew for every dwell after the
+ * first. Either way the dwell is the same. Each completed block is gathered into one [channels,
+ * pulses, samples] buffer at its window offset in the dwell's shape (dwell_shape, dwell.cpp).
  */
 #include <cuda_runtime_api.h>
 
@@ -36,6 +40,7 @@
 #include <memory>
 #include <new>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -59,9 +64,32 @@
 #include "src/registration.hpp"
 #endif
 
+#if defined(CURF_SIMULATOR_TEST_HOOKS)
+// Test build: CURF_SIMULATOR_MARK starts a steady_clock mark, and CURF_SIMULATOR_LAP sets
+// the dwell profile's `field` to the milliseconds since `mark`, then moves `mark` to now. The
+// shipped build has no profile and no clock reads: both expand to nothing. The argument of
+// CURF_SIMULATOR_MARK names the variable it declares, so it cannot be parenthesized.
+// NOLINTNEXTLINE(bugprone-macro-parentheses)
+#define CURF_SIMULATOR_MARK(mark) auto mark = std::chrono::steady_clock::now()
+#define CURF_SIMULATOR_LAP(mark, field) (profile.field = lap(mark))
+#else
+#define CURF_SIMULATOR_MARK(mark) static_cast<void>(0)
+#define CURF_SIMULATOR_LAP(mark, field) static_cast<void>(0)
+#endif
+
 namespace curf {
   namespace {
     using namespace simulator_detail;
+
+#if defined(CURF_SIMULATOR_TEST_HOOKS)
+    // Milliseconds from `mark` to now; `mark` moves to now.
+    double lap(std::chrono::steady_clock::time_point& mark) noexcept {
+      const auto now = std::chrono::steady_clock::now();
+      const double ms = std::chrono::duration<double, std::milli>(now - mark).count();
+      mark = now;
+      return ms;
+    }
+#endif
 
     constexpr std::int64_t kInt64Max = std::numeric_limits<std::int64_t>::max();
 
@@ -75,7 +103,7 @@ namespace curf {
       if (!is_ok(terrain::register_models(*registry))) return 1;
       if (!is_ok(terrain::register_placement_model(*registry))) return 1;
       if (!is_ok(terrain::register_clutter_model(*registry))) return 1;
-      if (complex_scene_available() && !is_ok(register_complex_scene(*registry))) return 1;
+      if (scatterer_tables_available() && !is_ok(register_complex_scene(*registry))) return 1;
       if (!is_ok(ocean_surface::register_models(*registry))) return 1;
       if (!is_ok(sea_clutter::register_ocean_mechanism(*registry))) return 1;
       if (!is_ok(register_wakes(*registry))) return 1;
@@ -213,32 +241,46 @@ namespace curf {
     bool same(const IqImbalance& a, const IqImbalance& b) noexcept;
     bool same(const Adc& a, const Adc& b) noexcept;
     bool same(const Correction& a, const Correction& b) noexcept;
+    bool same(const std::array<Complex, 2>& a, const std::array<Complex, 2>& b) noexcept;
     template <class T>
     bool same(const std::optional<T>& a, const std::optional<T>& b) noexcept {
       return a.has_value() == b.has_value() && (!a || same(*a, *b));
     }
 
     // Timing that runs the same collections; the collection ID is the Simulator's counter.
+    // Without jitter the seed draws nothing (each jitter is 0 times a draw), so it is compared
+    // only with a jitter bound.
     bool same(const TimingData& a, const TimingData& b) noexcept {
       const Timing &x = a.value, &y = b.value;
       return same(x.prf_hz, y.prf_hz) && x.pulses == y.pulses && x.samples == y.samples &&
              same(x.sample_rate_hz, y.sample_rate_hz) && same(x.sample_delay_s, y.sample_delay_s) &&
              x.history_pulses == y.history_pulses && x.first_window == y.first_window &&
-             same(x.jitter_bound_s, y.jitter_bound_s) && x.jitter_seed == y.jitter_seed &&
+             same(x.jitter_bound_s, y.jitter_bound_s) &&
+             (x.jitter_bound_s == 0 || x.jitter_seed == y.jitter_seed) &&
              a.transmission_ids == b.transmission_ids && same(a.pri_pattern_s, b.pri_pattern_s) &&
              same(a.pulse_times_s, b.pulse_times_s);
     }
 
-    // Waveforms equal apart from their chips.
-    bool same_but_chips(const WaveformData& a, const WaveformData& b) noexcept {
+    // Waveforms with the same carrier, peak power and transmit loss: the timeline's values.
+    bool same_transmit(const WaveformData& a, const WaveformData& b) noexcept {
       const Waveform &x = a.value, &y = b.value;
       return same(x.carrier_hz, y.carrier_hz) && same(x.peak_power_w, y.peak_power_w) &&
-             same(x.tx_loss, y.tx_loss) && x.family == y.family &&
-             same(x.duration_s, y.duration_s) && same(x.bandwidth_hz, y.bandwidth_hz) &&
-             same(x.sigma_s, y.sigma_s) && same(x.support_sigma, y.support_sigma) &&
+             same(x.tx_loss, y.tx_loss);
+    }
+
+    // Waveforms equal apart from their chips and their transmit values (same_transmit). The
+    // owned copies hold defaults in the fields their family does not read (own_waveform); a
+    // polyphase code keeps its sequence_index, which only zadoff_chu reads.
+    bool same_form_but_chips(const WaveformData& a, const WaveformData& b) noexcept {
+      const Waveform &x = a.value, &y = b.value;
+      const bool root =
+          x.family == sim::WaveformFamily::polyphase && x.code == sim::PolyphaseCode::zadoff_chu;
+      return x.family == y.family && same(x.duration_s, y.duration_s) &&
+             same(x.bandwidth_hz, y.bandwidth_hz) && same(x.sigma_s, y.sigma_s) &&
+             same(x.support_sigma, y.support_sigma) &&
              same(x.support_origin_s, y.support_origin_s) &&
              same(x.chip_duration_s, y.chip_duration_s) && x.chip_count == y.chip_count &&
-             x.code == y.code && x.sequence_index == y.sequence_index &&
+             x.code == y.code && (!root || x.sequence_index == y.sequence_index) &&
              same(x.sample_rate_hz, y.sample_rate_hz) && x.num_steps == y.num_steps &&
              same(x.step_duration_s, y.step_duration_s) &&
              same(x.frequency_step_hz, y.frequency_step_hz) &&
@@ -276,17 +318,73 @@ namespace curf {
     bool same(const Correction& a, const Correction& b) noexcept {
       return same(a.coefficient, b.coefficient);
     }
-    bool same(const ReceiverData& a, const ReceiverData& b) noexcept {
+    // Receivers equal apart from the value of their gain, which both have or both lack: the
+    // chain keeps its effects.
+    bool same_but_gain(const ReceiverData& a, const ReceiverData& b) noexcept {
       const Receiver &x = a.value, &y = b.value;
       return same(x.gate_s, y.gate_s) && same(x.stc, y.stc) && same(x.noise, y.noise) &&
              same(x.phase_error, y.phase_error) && same(x.filter, y.filter) &&
-             same(x.gain, y.gain) && same(x.iq, y.iq) && same(x.dc_sqrt_w, y.dc_sqrt_w) &&
-             same(x.adc, y.adc) && same(x.correction, y.correction) &&
-             same(a.phase_rad, b.phase_rad) && a.source_id == b.source_id &&
-             a.correction_id == b.correction_id && same(a.blanks_s, b.blanks_s);
+             x.gain.has_value() == y.gain.has_value() && same(x.iq, y.iq) &&
+             same(x.dc_sqrt_w, y.dc_sqrt_w) && same(x.adc, y.adc) &&
+             same(x.correction, y.correction) && same(a.phase_rad, b.phase_rad) &&
+             a.source_id == b.source_id && a.correction_id == b.correction_id &&
+             same(a.blanks_s, b.blanks_s);
+    }
+    bool same(const ReceiverData& a, const ReceiverData& b) noexcept {
+      return same_but_gain(a, b) && same(a.value.gain, b.value.gain);
     }
     bool same(const Beam& a, const Beam& b) noexcept {
       return same(a.azimuth_rad, b.azimuth_rad) && same(a.elevation_rad, b.elevation_rad);
+    }
+    // Patterns that configure the same antenna model. The owned copies hold defaults in the
+    // fields the type, family and polarization kind do not read (own_antenna), so the whole
+    // value is compared. A table's fields are compared by their storage: the update shares the
+    // applied storage when its grid is equal bit for bit and installs new storage otherwise,
+    // and the applied configuration does not change while the update is pending, so storage
+    // that differs holds another grid (PatternData).
+    bool same(const AntennaPattern& a, const AntennaPattern& b) noexcept {
+      const AntennaTable &s = a.table, &t = b.table;
+      const Polarization &p = a.polarization, &q = b.polarization;
+      return a.type == b.type && a.family == b.family &&
+             same(a.az_beamwidth_rad, b.az_beamwidth_rad) &&
+             same(a.el_beamwidth_rad, b.el_beamwidth_rad) && same(a.az_null_rad, b.az_null_rad) &&
+             same(a.el_null_rad, b.el_null_rad) && same(a.az_exponent, b.az_exponent) &&
+             same(a.el_exponent, b.el_exponent) && same(a.power_gain, b.power_gain) &&
+             same(a.pattern_to_body, b.pattern_to_body) && p.kind == q.kind &&
+             same(p.angle_rad, q.angle_rad) && same(p.jones, q.jones) &&
+             same(s.reference_frequency_hz, t.reference_frequency_hz) &&
+             same(s.outside_h, t.outside_h) && same(s.outside_v, t.outside_v);
+    }
+    bool same(const PatternData& a, const PatternData& b) noexcept {
+      return same(a.value, b.value) &&
+             (a.value.type != sim::AntennaType::table ||
+              (same(a.azimuth_rad, b.azimuth_rad) && same(a.elevation_rad, b.elevation_rad) &&
+               a.field_h == b.field_h && a.field_v == b.field_v));
+    }
+    bool same(const std::array<Complex, 2>& a, const std::array<Complex, 2>& b) noexcept {
+      return same(a[0], b[0]) && same(a[1], b[1]);
+    }
+    // The receive elements and the transmit antennas: the channel count and the phase centers.
+    bool same_array(const AntennaData& a, const AntennaData& b) noexcept {
+      return a.has_array == b.has_array && same(a.rx_offsets_body_m, b.rx_offsets_body_m) &&
+             same(a.tx_offset_body_m, b.tx_offset_body_m) &&
+             same(a.tx_offsets_body_m, b.tx_offsets_body_m);
+    }
+
+    // Whether the pipeline reads a side's beam: an isotropic pattern ignores it.
+    bool beam_read(const PatternData& pattern) noexcept {
+      return pattern.value.type != sim::AntennaType::isotropic;
+    }
+
+    // Whether a model of `config` keeps a motion clock that the pipeline pins to the first
+    // dwell's start (DwellIdentity::motion_origin): land clutter's internal motion, the motion
+    // models' references, the plain scene's anchor and the meshes' own linear motion. A restage
+    // moves the collection, not these clocks, so the first dwell at another start than the prepared
+    // one needs a pipeline built for it.
+    bool motion_clocks(const ConfigData& config) noexcept {
+      // A mesh's own linear motion is referenced to the first dwell's start (meshes_edit).
+      return config.clutter.has_value() || !config.motions.empty() || plain_scene(config) ||
+             !config.meshes.empty();
     }
     bool same(const TrajectoryData& a, const TrajectoryData& b) noexcept {
       return a.reference.gps_ns == b.reference.gps_ns && same(a.times_s, b.times_s) &&
@@ -383,6 +481,7 @@ namespace curf {
     std::optional<TimingData> pending_timing;
     std::optional<WaveformData> pending_waveform;
     std::optional<ReceiverData> pending_receiver;
+    std::optional<AntennaData> pending_antenna;
     std::optional<Beam> pending_transmit_beam, pending_receive_beam;
     // Whether each side's pending beam came from the one-argument update_beam, whose refusals
     // name "beam." rather than the side's "beam.transmit." or "beam.receive.".
@@ -404,12 +503,13 @@ namespace curf {
     // unchanged dwell reuses.
     ClutterVerdict clutter_verdict;
 
-    // The prepared pipeline: `fresh` while it has not run a dwell yet.
+    // The prepared pipeline: `fresh` while it has not run a dwell yet, and the identity of the
+    // dwell it was built for (its epoch, collection ID and transmission-ID offset).
     Stream stream;
     std::unique_ptr<Session> session;
     RunContextOwner context;
     bool fresh = false;
-    Epoch prepared_epoch{};
+    DwellIdentity prepared{};
     std::size_t signal_node = 0, signal_port = 0, pulse_node = 0, pulse_port = 0;
 
     // Output storage and the last dwell.
@@ -418,6 +518,12 @@ namespace curf {
     std::size_t device_capacity = 0;
     void* host_buffer = nullptr;
     std::size_t host_capacity = 0;
+    // The pulses the library's buffers are sized for: capacity.max_pulses as setup() resolved
+    // it. A capacity that a longer dwell raised later (fit_capacity doubles it) decides only
+    // when a pulse count rebuilds; it reserves no memory.
+    std::int64_t reserve_pulses = 0;
+    // The bytes of a dwell of reserve_pulses pulses, for the pinned copy.
+    std::size_t host_reserve = 0;
     bool host_copied = false;
     bool output_valid = false;
     DwellOutput output{};
@@ -429,6 +535,10 @@ namespace curf {
     // The receive signal's sample axis as the last dwell's blocks declared it (collection()):
     // its first value and step (frequency domain: Hz).
     double axis0 = 0, axis_step = 0;
+    // How the last dwell was applied (last_dwell(), and the test record): its route, and the
+    // static reason when it was rebuilt ("" otherwise). Set only by a dwell that ran.
+    Route last_route = Route::prepared;
+    const char* last_reason = "";
 
     // The dwell being gathered: its shape and the nominal ID of each pulse.
     DwellShape shape;
@@ -440,6 +550,7 @@ namespace curf {
     DwellRecord record;
     std::vector<std::int64_t> listed_ids;
     std::string rearm_refusal_message;
+    DwellProfile profile;
 #else
     // The shipped build has no probe: every test branch below is constant and removed.
     static constexpr Probe probe{};
@@ -448,8 +559,8 @@ namespace curf {
     ~SimulatorImpl() { teardown(); }
 
     bool pending() const noexcept {
-      return pending_timing || pending_waveform || pending_receiver || pending_transmit_beam ||
-             pending_receive_beam || pending_targets || pending_platform ||
+      return pending_timing || pending_waveform || pending_receiver || pending_antenna ||
+             pending_transmit_beam || pending_receive_beam || pending_targets || pending_platform ||
              pending_receiver_platform;
     }
 
@@ -457,6 +568,7 @@ namespace curf {
       pending_timing.reset();
       pending_waveform.reset();
       pending_receiver.reset();
+      pending_antenna.reset();
       pending_transmit_beam.reset();
       pending_receive_beam.reset();
       transmit_beam_both = receive_beam_both = false;
@@ -530,7 +642,8 @@ namespace curf {
       next.ramp = current.ramp;
       next.timing = pending_timing ? *pending_timing : current.timing;
       next.waveform = pending_waveform ? *pending_waveform : current.waveform;
-      next.antenna = current.antenna;
+      // A table's fields are shared, not copied (PatternData).
+      next.antenna = pending_antenna ? *pending_antenna : current.antenna;
       next.receiver = pending_receiver ? *pending_receiver : current.receiver;
       next.platform.entity_id = current.platform.entity_id;
       next.platform.index = current.platform.index;
@@ -560,6 +673,7 @@ namespace curf {
       next.meshes = current.meshes;
       next.mesh_scene = current.mesh_scene;
       next.wakes = current.wakes;
+      next.capacity = current.capacity;
       fit_capacity(next);
       return next;
     }
@@ -599,21 +713,219 @@ namespace curf {
       } catch (const std::bad_alloc&) {
         describe(error, "", "out of memory");
         return failure(StatusCode::out_of_memory, "the Simulator is out of memory");
+      } catch (...) {
+        // Any other exception is internal; nothing changed.
+        describe(error, "", "the Simulator failed internally");
+        return failure(StatusCode::internal, "the Simulator failed internally");
       }
     }
 
+    // One trajectory's knots as the flat [knots, 3] and [knots, 4] arrays of a re-arm.
+    struct Flattened {
+      std::vector<double> positions, velocities, attitudes;
+      void assign(const TrajectoryData& path) {
+        positions.reserve(3 * path.position_m.size());
+        velocities.reserve(3 * path.velocity_m_s.size());
+        attitudes.reserve(4 * path.attitude.size());
+        for (const simulator_detail::Vec3& row : path.position_m)
+          positions.insert(positions.end(), row.begin(), row.end());
+        for (const simulator_detail::Vec3& row : path.velocity_m_s)
+          velocities.insert(velocities.end(), row.begin(), row.end());
+        for (const simulator_detail::Quat& row : path.attitude)
+          attitudes.insert(attitudes.end(), row.begin(), row.end());
+      }
+    };
+
+    // What one dwell changes in the prepared pipeline. `restage` applies it to the pipeline as
+    // setup() built it, before its first dwell, keeping that dwell's identity.
+    struct Changes {
+      Route route = Route::rebuilt;  // Route of internal.hpp
+      const char* reason = "";
+      bool targets = false, platform = false, receiver_platform = false, chips = false;
+      bool restage = false;
+      // New parameters for the transmit and receive antennas (their side's beam turns the
+      // mounting), the receiver gain, the timeline (the carrier, peak power and transmit loss;
+      // the pulse timing, pulse count, transmission IDs and range gate start) and the waveform
+      // (its family's parameters, the code and its length within capacity.max_chips).
+      bool transmit_beam = false, receive_beam = false, gain = false, transmit = false,
+           timing = false, waveform = false;
+
+      [[nodiscard]] bool params() const noexcept {
+        return transmit_beam || receive_beam || gain || transmit || timing || waveform;
+      }
+    };
+
+    // The arrays a DwellUpdate's spans point into while the Session reads them.
+    struct UpdateArrays {
+      std::vector<PointTarget> points;
+      std::vector<double> times, positions, velocities;
+      std::optional<DwellTargets> targets;
+      std::vector<c128> chip_values;
+      std::optional<DwellChips> chips;
+      // Up to two motion entries: the monostatic platform or the transmitter, and the receiver.
+      std::array<Flattened, 2> flattened;
+      std::array<DwellMotion, 2> motions{};
+      // The dwell's pipeline tree, whose model parameters the parameter entries view.
+      std::optional<PipelineBuild> build;
+      std::vector<DwellParams> parameters;
+    };
+
+    // The re-arm or restage of `changes` for `next`, starting at `start` (absent: the
+    // pipeline's default), into `update` with its arrays in `arrays`. New model parameters
+    // come from the pipeline built for the dwell `identity`, as a rebuild would configure
+    // them. The timeline's carry that dwell's epoch, collection ID and transmission-ID offset,
+    // which the timeline ignores: the re-arm or restage sets its identity.
+    static Status update_of(const ConfigData& next,
+                            std::optional<Epoch> start,
+                            const Changes& changes,
+                            UpdateArrays& arrays,
+                            DwellUpdate& update,
+                            const DwellIdentity& identity = {}) {
+      update.start = start;
+      if (changes.params()) {
+        config::Error detail{};
+        PipelineBuild& build = arrays.build.emplace();
+        const Status status = build_pipeline(next, identity, build, detail, TargetsIn::arrays);
+        if (!is_ok(status)) return status;
+        const ParamTree* models = build.pipeline.find("models");
+        const auto add = [&](std::string_view model_name) {
+          const ParamTree* model = models != nullptr ? models->find(model_name) : nullptr;
+          const ParamTree* params = model != nullptr ? model->find("params") : nullptr;
+          if (params == nullptr) return false;
+          arrays.parameters.push_back({name(model_name), params->view()});
+          return true;
+        };
+        // An isotropic pattern ignores the beam (beam_read): its parameters do not change.
+        bool found = true;
+        if (changes.transmit_beam) found = add(kTransmitAntennaModel) && found;
+        if (changes.receive_beam) found = add(kReceiveAntennaModel) && found;
+        if (changes.gain) found = add(kGainModel) && found;
+        if (changes.transmit || changes.timing) found = add(kTimelineModel) && found;
+        if (changes.waveform) found = add(kWaveformModel) && found;
+        // A refusal: the dwell falls back to a rebuild.
+        if (!found) return unsupported("the pipeline lacks a changed model");
+        update.params = arrays.parameters;
+      }
+      if (changes.targets) {
+        const TargetsData& data = next.targets;
+        arrays.times = scene_times(data);
+        bool any_velocity = false, every_velocity = true;
+        for (const TargetData& target : data.targets) {
+          any_velocity = any_velocity || !target.velocity_m_s.empty();
+          every_velocity = every_velocity && !target.velocity_m_s.empty();
+        }
+        // One allocation each for the flat [targets, knots, 3] arrays.
+        const std::size_t values = 3 * data.times_s.size() * data.targets.size();
+        arrays.points.reserve(data.targets.size());
+        arrays.positions.reserve(values);
+        if (any_velocity) arrays.velocities.reserve(values);
+        std::vector<simulator_detail::Vec3> derived;
+        for (const TargetData& target : data.targets) {
+          PointTarget point{};
+          point.target_id = static_cast<std::uint64_t>(target.value.id);
+          point.fluctuation_model = static_cast<std::uint32_t>(target.value.fluctuation);
+          point.state.effective_rcs_sqm = target.value.rcs_sqm;
+          point.state.coefficient = target.value.coefficient;
+          arrays.points.push_back(point);
+          for (const simulator_detail::Vec3& row : target.position_m)
+            arrays.positions.insert(arrays.positions.end(), row.begin(), row.end());
+          if (!any_velocity) continue;
+          // A list that mixes given and derived velocities passes them all, derived as the
+          // scene derives them.
+          const std::vector<simulator_detail::Vec3>* rows = &target.velocity_m_s;
+          if (!every_velocity && rows->empty()) {
+            if (!derive_velocities(data.times_s, target.position_m, derived))
+              return invalid("a derived target velocity is not finite");
+            rows = &derived;
+          }
+          for (const simulator_detail::Vec3& row : *rows)
+            arrays.velocities.insert(arrays.velocities.end(), row.begin(), row.end());
+        }
+        arrays.targets = DwellTargets{
+            name(kSceneModel),
+            Epoch{},
+            arrays.points,
+            TrajectoryKnots{data.reference, arrays.times, arrays.positions, arrays.velocities}};
+        update.targets = {&*arrays.targets, 1};
+      }
+
+      if (changes.chips) {
+        arrays.chip_values.reserve(next.waveform.chips.size());
+        for (const simulator_detail::Complex& chip : next.waveform.chips)
+          arrays.chip_values.emplace_back(chip[0], chip[1]);
+        arrays.chips = DwellChips{name(kWaveformModel), arrays.chip_values};
+        update.chips = {&*arrays.chips, 1};
+      }
+
+      // Up to two motion entries in one update: the monostatic platform or the transmitter,
+      // and the receiver; each entry's knots are flattened into its own arrays.
+      std::size_t count = 0;
+      const auto motion = [&](const TrajectoryData& path, std::string_view model) {
+        Flattened& rows = arrays.flattened[count];
+        rows.assign(path);
+        arrays.motions[count++] = DwellMotion{name(model),
+                                              MotionKnots{path.reference,
+                                                          path.times_s,
+                                                          rows.positions,
+                                                          rows.velocities,
+                                                          rows.attitudes}};
+      };
+      if (changes.platform) motion(next.platform.trajectory, kPlatformModel);
+      if (changes.receiver_platform)
+        motion(next.receiver_platform->trajectory, kReceiverPlatformModel);
+      if (count) update.motions = {arrays.motions.data(), count};
+      return success();
+    }
+
+    // Load the targets of `config` into the newly prepared pipeline `next`, built for them
+    // with TargetsIn::arrays: a restage of its dwell at the epoch it was configured with. It
+    // reads the test probe, a member in the test build only, so it is not static.
+    // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+    Status load_targets(Session& next, const ConfigData& config) const noexcept {
+      try {
+        Changes changes;
+        changes.targets = true;
+        UpdateArrays arrays;
+        DwellUpdate update;
+        const Status status = update_of(config, std::nullopt, changes, arrays, update);
+        if (!is_ok(status)) return status;
+        if (probe.refuse_load && arrays.targets) arrays.targets->scene = name("no_scene");
+        return next.restage(update);
+      } catch (const std::bad_alloc&) {
+        return failure(StatusCode::out_of_memory, "the Simulator is out of memory");
+      } catch (...) {
+        // Another failure to build the arrays (a std::length_error, say) is internal.
+        return failure(StatusCode::internal, "the Simulator failed internally");
+      }
+    }
+
+    // Where a pipeline built for `config` holds its targets: as arrays loaded after prepare
+    // when the scene is in the trajectory form and the pipeline can restage (rearm_blocker),
+    // otherwise in the tree.
+    static TargetsIn targets_in(const ConfigData& config) noexcept {
+      return targets_as_arrays(config) && rearm_blocker(config) == nullptr ? TargetsIn::arrays
+                                                                           : TargetsIn::tree;
+    }
+
     // Build, configure and prepare the pipeline of the dwell `identity` for `config`. The
-    // previous pipeline is released once the new one is configured. A refusal sets
-    // `refusal` (nothing else changed, apart from that release); anything else is a runtime
-    // failure.
+    // previous pipeline is released once the new one is configured and its antenna tables are
+    // loaded, before it is prepared. The targets go to the prepared pipeline as arrays with
+    // one restage of its dwell when targets_in() says so. A refusal sets `refusal` (nothing
+    // else changed, apart from that release), and `at_prepare` when given and the refusal came
+    // from the new pipeline's prepare; anything else is a runtime failure.
     Status rebuild(const ConfigData& config,
                    const DwellIdentity& identity,
                    Epoch origin,
                    bool& refusal,
+                   bool* at_prepare = nullptr,
                    bool setup = false) noexcept {
       refusal = true;
+      if (at_prepare) *at_prepare = false;
+      CURF_SIMULATOR_MARK(step);
+      const TargetsIn where = targets_in(config);
       PipelineBuild build;
-      Status status = build_pipeline(config, identity, build, error, setup);
+      Status status = build_pipeline(config, identity, build, error, where, setup);
+      CURF_SIMULATOR_LAP(step, build_ms);
       if (!is_ok(status)) {
         refusal = status.code == StatusCode::invalid_argument;
         return status;
@@ -621,11 +933,24 @@ namespace curf {
       try {
         ComposerOptions options;
         options.builtins = register_builtins;
-        options.config.max_nodes =
-            std::max<std::size_t>(options.config.max_nodes, 2 * build.nodes + 1024);
+        // An in-place waveform update carries up to capacity.max_chips chips as parameters,
+        // three nodes a chip (the pair and its two numbers), and an in-place timing update up
+        // to capacity.max_pulses listed transmission IDs and as many PRIs, one node each,
+        // whatever this dwell's code and pulse count are.
+        const auto reserved_chips =
+            static_cast<std::size_t>(std::max<std::int64_t>(config.capacity.max_chips, 0));
+        const auto reserved_pulses =
+            static_cast<std::size_t>(std::max<std::int64_t>(config.capacity.max_pulses, 0));
+        options.config.max_nodes = std::max<std::size_t>(
+            options.config.max_nodes,
+            2 * build.nodes + 1024 + 3 * reserved_chips + 2 * reserved_pulses);
         options.maximum_models = std::max<std::size_t>(options.maximum_models, build.models + 16);
         auto next = std::make_unique<Session>(options);
-        status = next->configure(build.pipeline.view(), error);
+        CURF_SIMULATOR_LAP(step, session_ms);
+        const Params pipeline = build.pipeline.view();
+        CURF_SIMULATOR_LAP(step, view_ms);
+        status = next->configure(pipeline, error);
+        CURF_SIMULATOR_LAP(step, configure_ms);
         if (!is_ok(status)) {
           note(error, status);
           refusal = configure_refusal(next->failure_origin(), status.code);
@@ -652,10 +977,13 @@ namespace curf {
             return stable(status, "the pipeline refused the configuration");
           }
         }
+        CURF_SIMULATOR_LAP(step, tables_ms);
         // From here on the old pipeline is gone.
         release_session();
+        CURF_SIMULATOR_LAP(step, release_ms);
         RunContextOwner run;
         status = RunContextOwner::from_params(run_context_tree(origin).view(), run, error);
+        CURF_SIMULATOR_LAP(step, context_ms);
         if (!is_ok(status)) {
           note(error, status);
           refusal = false;
@@ -673,9 +1001,11 @@ namespace curf {
         if (is_ok(status))
           status =
               next->output_endpoint(name(kScheduleStage), name(kPulsePort), pulse_node, pulse_port);
+        CURF_SIMULATOR_LAP(step, prepare_ms);
         if (!is_ok(status)) {
           note(error, status);
           refusal = prepare_refusal(status.code);
+          if (at_prepare) *at_prepare = refusal;
           // The meshes declare their device storage (tracer, tiles, path slots) to the memory
           // planner, which refuses a budget it does not fit at "$.execution". The refusal names
           // the device budget only when the planner's report says the device pool is short;
@@ -696,41 +1026,36 @@ namespace curf {
                         refusal ? "the pipeline does not fit its budgets or plan"
                                 : failure_message(status.code));
         }
+        if (where == TargetsIn::arrays) {
+          status = load_targets(*next, config);
+          CURF_SIMULATOR_LAP(step, load_ms);
+          if (!is_ok(status)) {
+            note(error, status);
+            refusal = rearm_refusal(status.code);
+            (void)next->close();
+            (void)run.drain();
+            return stable(
+                status,
+                refusal ? "the pipeline refused the targets" : failure_message(status.code));
+          }
+        }
         session = std::move(next);
         context = std::move(run);
         fresh = true;
-        prepared_epoch = identity.epoch;
+        prepared = identity;
         refusal = false;
         return success();
       } catch (const std::bad_alloc&) {
         refusal = false;
         describe(error, "", "out of memory");
         return failure(StatusCode::out_of_memory, "the Simulator is out of memory");
+      } catch (...) {
+        // Any other exception (a std::length_error, say) is internal, not a refusal.
+        refusal = false;
+        describe(error, "", "the Simulator failed internally");
+        return failure(StatusCode::internal, "the Simulator failed internally");
       }
     }
-
-    // One trajectory's knots as the flat [knots, 3] and [knots, 4] arrays of a re-arm.
-    struct Flattened {
-      std::vector<double> positions, velocities, attitudes;
-      void assign(const TrajectoryData& path) {
-        positions.reserve(3 * path.position_m.size());
-        velocities.reserve(3 * path.velocity_m_s.size());
-        attitudes.reserve(4 * path.attitude.size());
-        for (const simulator_detail::Vec3& row : path.position_m)
-          positions.insert(positions.end(), row.begin(), row.end());
-        for (const simulator_detail::Vec3& row : path.velocity_m_s)
-          velocities.insert(velocities.end(), row.begin(), row.end());
-        for (const simulator_detail::Quat& row : path.attitude)
-          attitudes.insert(attitudes.end(), row.begin(), row.end());
-      }
-    };
-
-    // What one dwell changes in the prepared pipeline.
-    struct Changes {
-      Route route = Route::rebuilt;  // Route of internal.hpp
-      const char* reason = "";
-      bool targets = false, platform = false, receiver_platform = false, chips = false;
-    };
 
     static Changes rebuild_because(const char* reason) noexcept {
       Changes changes;
@@ -738,43 +1063,114 @@ namespace curf {
       return changes;
     }
 
-    // How `next` applies to the prepared pipeline for a dwell at `start`.
-    Changes classify(const ConfigData& next, Epoch start) const noexcept {
-      if (!session) return rebuild_because("no prepared pipeline");
-      if (probe.force_rebuild) return rebuild_because("rebuilds forced");
-      if (fresh) {
+    // How `next` applies to the prepared pipeline for the dwell `identity`. Each reason is a
+    // static string from a fixed set, which last_dwell() reports.
+    Changes classify(const ConfigData& next, const DwellIdentity& identity) const noexcept {
+      if (!session) return rebuild_because("no prepared pipeline (a refusal released it)");
+      if (probe.force_rebuild) return rebuild_because("rebuilds forced by the test probe");
+      // The pipeline as built runs its first dwell when nothing changes.
+      if (fresh && !pending() && identity.epoch.gps_ns == prepared.epoch.gps_ns) {
         Changes changes;
         changes.route = Route::prepared;
-        // A re-arm always starts the next collection, so the first dwell's identity
-        // (collection timing.collection_id, offset 0) needs the pipeline as it was built.
-        if (pending() || start.gps_ns != prepared_epoch.gps_ns)
-          return rebuild_because("the first dwell after setup() cannot be re-armed");
         return changes;
       }
-      // A pipeline that cannot run a second dwell is built for every dwell's identity; this
-      // follows from the configuration, never from a re-arm that was tried and refused.
+      // A pipeline that cannot run a second dwell (nor restage its first) is built for every
+      // dwell's identity; this follows from the configuration, never from a re-arm that was
+      // tried and refused.
       if (const char* blocker = probe.cannot_rearm
                                     ? "the test probe marked the pipeline as unable to re-arm"
                                     : rearm_blocker(current))
         return rebuild_because(blocker);
-      if (!same(next.timing, current.timing)) return rebuild_because("the timing changed");
-      if (!same(next.receiver, current.receiver)) return rebuild_because("the receiver changed");
-      if (!same(next.transmit_beam, current.transmit_beam) ||
-          !same(next.receive_beam, current.receive_beam))
-        return rebuild_because("the beam changed");
+      if (fresh) {
+        // A change to the first dwell goes in with a restage of that dwell, which keeps the
+        // collection ID and transmission IDs the pipeline was built with, so a pending
+        // collection_id needs a pipeline built with it.
+        if (identity.collection_id != prepared.collection_id ||
+            identity.id_offset != prepared.id_offset)
+          return rebuild_because("timing.collection_id changed before the first dwell");
+        if (identity.epoch.gps_ns != prepared.epoch.gps_ns &&
+            (motion_clocks(current) || motion_clocks(next)))
+          return rebuild_because(
+              "the first dwell starts away from setup()'s epoch with motion clocks pinned there");
+      }
+      Changes changes;
+      changes.route = Route::in_place;
+      const bool clutter = current.clutter.has_value();
+      // The PRF or PRI pattern, the jitter, the range gate start, the pulse count within
+      // capacity.max_pulses and the transmission IDs are the timeline's, which takes them in
+      // place for generated timing without history pulses; anything else in the timing
+      // rebuilds.
+      if (!same(next.timing, current.timing)) {
+        const Timing &t = next.timing.value, &c = current.timing.value;
+        if (t.samples != c.samples || !same(t.sample_rate_hz, c.sample_rate_hz))
+          return rebuild_because("the samples or sample rate changed");
+        if (t.history_pulses != c.history_pulses)
+          return rebuild_because("timing.history_pulses changed");
+        if (c.history_pulses > 0) return rebuild_because("the timing changed with history pulses");
+        if (t.first_window != c.first_window) return rebuild_because("timing.first_window changed");
+        if (!next.timing.pulse_times_s.empty() || !current.timing.pulse_times_s.empty())
+          return rebuild_because("the timing changed with explicit pulse times");
+        if (next.capacity.max_pulses != current.capacity.max_pulses)
+          return rebuild_because("timing.pulses exceeded capacity.max_pulses");
+        // The phase error's table is keyed by the configured IDs, one phase per pulse.
+        if (next.receiver.value.phase_error &&
+            (t.pulses != c.pulses ||
+             next.timing.transmission_ids != current.timing.transmission_ids))
+          return rebuild_because(
+              "the pulse count or transmission IDs changed with a receiver phase error");
+        // Land clutter keeps the range gate it was prepared for.
+        if (clutter && !same(t.sample_delay_s, c.sample_delay_s))
+          return rebuild_because("timing.sample_delay_s changed with land clutter");
+        changes.timing = true;
+      }
+      // A receiver gain alone is replaced in place; any other receiver change rebuilds.
+      if (!same(next.receiver, current.receiver)) {
+        if (!same_but_gain(next.receiver, current.receiver))
+          return rebuild_because("the receiver changed");
+        changes.gain = true;
+      }
+      // Every antenna change rebuilds (update_antenna): the patterns, the receive array (the
+      // channel count sizes the pipeline's buffers and work limits) and the receive reference.
+      if (!same(next.antenna.transmit, current.antenna.transmit) ||
+          !same(next.antenna.receive, current.antenna.receive))
+        return rebuild_because("the antenna patterns changed");
+      if (!same_array(next.antenna, current.antenna))
+        return rebuild_because("the receive array changed");
+      if (!same(next.antenna.nominal_rx_jones, current.antenna.nominal_rx_jones))
+        return rebuild_because("antenna.nominal_rx_jones changed");
+      // A side's beam turns its pattern's mounting, which the antenna replaces in place.
+      changes.transmit_beam =
+          beam_read(next.antenna.transmit) && !same(next.transmit_beam, current.transmit_beam);
+      changes.receive_beam =
+          beam_read(next.antenna.receive) && !same(next.receive_beam, current.receive_beam);
       if (next.scene.max_targets != current.scene.max_targets ||
           next.scene.max_knots != current.scene.max_knots)
         return rebuild_because("a scene capacity was raised");
-      Changes changes;
-      changes.route = Route::in_place;
-      if (!same_but_chips(next.waveform, current.waveform))
-        return rebuild_because("the waveform changed");
-      if (!same(next.waveform.chips, current.waveform.chips)) {
-        if (next.waveform.value.family != sim::WaveformFamily::phase_code ||
-            next.waveform.chips.size() != current.waveform.chips.size())
-          return rebuild_because("the chips changed in count or family");
-        changes.chips = true;
-      }
+      // The carrier, peak power and transmit loss are the timeline's, which takes them in
+      // place. The waveform model takes its family's other fields in place, the code
+      // included, as long as its tables keep their size: a code within capacity.max_chips
+      // (raised by fit_capacity, which then rebuilds) and a stepped-FM pulse of the same step
+      // count. New chips of the same count, every other field equal, are replaced as chips
+      // (DwellChips), which builds no parameters.
+      const sim::Waveform &w = next.waveform.value, &c = current.waveform.value;
+      if (w.family != c.family) return rebuild_because("waveform.family changed");
+      if (w.family == sim::WaveformFamily::stepped_fm && w.num_steps != c.num_steps)
+        return rebuild_because("waveform.num_steps changed");
+      if (next.capacity.max_chips != current.capacity.max_chips)
+        return rebuild_because("the code length exceeded capacity.max_chips");
+      changes.transmit = !same_transmit(next.waveform, current.waveform);
+      const bool chips = !same(next.waveform.chips, current.waveform.chips);
+      if (!same_form_but_chips(next.waveform, current.waveform) ||
+          (chips && next.waveform.chips.size() != current.waveform.chips.size()))
+        changes.waveform = true;
+      else
+        changes.chips = chips;
+      // Land clutter keeps the carrier and the waveform support and bandwidth it was prepared
+      // for (its patch lattice and tables follow them).
+      if (clutter && !same(w.carrier_hz, c.carrier_hz))
+        return rebuild_because("waveform.carrier_hz changed with land clutter");
+      if (clutter && changes.waveform)
+        return rebuild_because("the waveform changed with land clutter");
       // A platform's motion model is a model of its own type: knots that replace it (or none)
       // need a new pipeline.
       if (next.platform.motion != current.platform.motion ||
@@ -787,9 +1183,9 @@ namespace curf {
       if (pending_targets && (plain_scene(next) || plain_scene(current)))
         return rebuild_because("the target update has or replaces plain targets");
       const TrajectoryData &platform = next.platform.trajectory,
-                           &prepared = current.platform.trajectory;
-      if (pending_platform && !same(platform, prepared)) {
-        if (platform.times_s.empty() || prepared.times_s.empty())
+                           &applied = current.platform.trajectory;
+      if (pending_platform && !same(platform, applied)) {
+        if (platform.times_s.empty() || applied.times_s.empty())
           return rebuild_because(current.receiver_platform
                                      ? "the transmitter platform gained or lost its trajectory"
                                      : "the platform gained or lost its trajectory");
@@ -808,112 +1204,50 @@ namespace curf {
           if (!same(forward_scatter(next.targets), forward_scatter(current.targets)))
             return rebuild_because("the forward-scatter targets changed");
         } catch (const std::bad_alloc&) {
-          return rebuild_because("the forward-scatter targets could not be compared");
+          return rebuild_because("out of memory comparing the forward-scatter targets");
         }
         changes.targets = true;
       }
+      changes.restage = fresh;
       return changes;
     }
 
-    // Apply `changes` to the prepared pipeline `session` with one re-arm for a dwell at
-    // `start`.
+    // Apply `changes` to the prepared pipeline `session` for the dwell `identity`: one re-arm,
+    // or one restage of the dwell the pipeline was built for.
     static Status rearm(Session& session,
                         const ConfigData& next,
-                        Epoch start,
+                        const DwellIdentity& identity,
                         const Changes& changes) {
+      UpdateArrays arrays;
       DwellUpdate update;
-      update.start = start;
-
-      std::vector<PointTarget> points;
-      std::vector<double> times, positions, velocities;
-      std::optional<DwellTargets> targets;
-      if (changes.targets) {
-        const TargetsData& data = next.targets;
-        times = scene_times(data);
-        bool any_velocity = false, every_velocity = true;
-        for (const TargetData& target : data.targets) {
-          any_velocity = any_velocity || !target.velocity_m_s.empty();
-          every_velocity = every_velocity && !target.velocity_m_s.empty();
-        }
-        // One allocation each for the flat [targets, knots, 3] arrays.
-        const std::size_t values = 3 * data.times_s.size() * data.targets.size();
-        points.reserve(data.targets.size());
-        positions.reserve(values);
-        if (any_velocity) velocities.reserve(values);
-        std::vector<simulator_detail::Vec3> derived;
-        for (const TargetData& target : data.targets) {
-          PointTarget point{};
-          point.target_id = static_cast<std::uint64_t>(target.value.id);
-          point.fluctuation_model = static_cast<std::uint32_t>(target.value.fluctuation);
-          point.state.effective_rcs_sqm = target.value.rcs_sqm;
-          point.state.coefficient = target.value.coefficient;
-          points.push_back(point);
-          for (const simulator_detail::Vec3& row : target.position_m)
-            positions.insert(positions.end(), row.begin(), row.end());
-          if (!any_velocity) continue;
-          // A list that mixes given and derived velocities passes them all, derived as the
-          // scene derives them.
-          const std::vector<simulator_detail::Vec3>* rows = &target.velocity_m_s;
-          if (!every_velocity && rows->empty()) {
-            if (!derive_velocities(data.times_s, target.position_m, derived))
-              return invalid("a derived target velocity is not finite");
-            rows = &derived;
-          }
-          for (const simulator_detail::Vec3& row : *rows)
-            velocities.insert(velocities.end(), row.begin(), row.end());
-        }
-        targets = DwellTargets{name(kSceneModel),
-                               Epoch{},
-                               points,
-                               TrajectoryKnots{data.reference, times, positions, velocities}};
-        update.targets = {&*targets, 1};
-      }
-
-      std::vector<c128> chip_values;
-      std::optional<DwellChips> chips;
-      if (changes.chips) {
-        chip_values.reserve(next.waveform.chips.size());
-        for (const simulator_detail::Complex& chip : next.waveform.chips)
-          chip_values.emplace_back(chip[0], chip[1]);
-        chips = DwellChips{name(kWaveformModel), chip_values};
-        update.chips = {&*chips, 1};
-      }
-
-      // Up to two motion entries in one re-arm: the monostatic platform or the transmitter,
-      // and the receiver; each entry's knots are flattened into its own arrays.
-      std::array<Flattened, 2> flattened;
-      std::array<DwellMotion, 2> motions{};
-      std::size_t count = 0;
-      const auto motion = [&](const TrajectoryData& path, std::string_view model) {
-        Flattened& rows = flattened[count];
-        rows.assign(path);
-        motions[count++] = DwellMotion{name(model),
-                                       MotionKnots{path.reference,
-                                                   path.times_s,
-                                                   rows.positions,
-                                                   rows.velocities,
-                                                   rows.attitudes}};
-      };
-      if (changes.platform) motion(next.platform.trajectory, kPlatformModel);
-      if (changes.receiver_platform)
-        motion(next.receiver_platform->trajectory, kReceiverPlatformModel);
-      if (count) update.motions = {motions.data(), count};
-      return session.rearm(update);
+      const Status status = update_of(next, identity.epoch, changes, arrays, update, identity);
+      if (!is_ok(status)) return status;
+      return changes.restage ? session.restage(update) : session.rearm(update);
     }
 
     // Apply `next` to the pipeline for the dwell `identity`: as prepared, in place, or by a
-    // rebuild. A refusal sets `refusal`; anything else that fails is a runtime failure.
-    Status apply(const ConfigData& next,
+    // rebuild. A refusal sets `refusal`; anything else that fails is a runtime failure. A
+    // rebuild that raised the chip capacity above the code's length and is refused with
+    // work_limit at the new pipeline's prepare (where the memory plan counts the chip table) is
+    // tried once more with the capacity at the code's own length, as the output buffer's
+    // reservation falls back to the dwell's size; `next` then keeps that capacity.
+    Status apply(ConfigData& next,
                  const DwellIdentity& identity,
                  bool& refusal,
                  Route& route,
                  const char*& reason) {
       refusal = false;
-      Changes changes = classify(next, identity.epoch);
+#if defined(CURF_SIMULATOR_TEST_HOOKS)
+      rearm_refusal_message.clear();
+#endif
+      if (probe.throw_update) throw std::runtime_error("the test probe threw");
+      Changes changes = classify(next, identity);
       reason = changes.reason;
       if (changes.route == Route::in_place) {
+        CURF_SIMULATOR_MARK(step);
         const Status status = probe.refuse_rearm ? unsupported("the test probe refused the re-arm")
-                                                 : rearm(*session, next, identity.epoch, changes);
+                                                 : rearm(*session, next, identity, changes);
+        CURF_SIMULATOR_LAP(step, rearm_ms);
         if (is_ok(status)) {
           route = Route::in_place;
           return status;
@@ -924,7 +1258,7 @@ namespace curf {
         }
         // The re-arm changed nothing; a pipeline built for the dwell may take it (or refuses
         // it, and execute() returns that refusal). Either way this happens once per call.
-        reason = "the re-arm was refused";
+        reason = "the pipeline refused the in-place update";
 #if defined(CURF_SIMULATOR_TEST_HOOKS)
         rearm_refusal_message = status.message ? status.message : "";
 #endif
@@ -932,11 +1266,22 @@ namespace curf {
       }
       route = changes.route;
       if (changes.route == Route::prepared) return success();
-      return rebuild(next, identity, current.epoch, refusal);
+      bool at_prepare = false;
+      Status status = rebuild(next, identity, current.epoch, refusal, &at_prepare);
+      const std::int64_t length = next.mode == Mode::fmcw ? 0 : code_length(next.waveform);
+      if (!is_ok(status) && refusal && at_prepare && status.code == StatusCode::work_limit &&
+          next.capacity.max_chips > length && length > current.capacity.max_chips) {
+        next.capacity.max_chips = length;
+        status = rebuild(next, identity, current.epoch, refusal);
+      }
+      return status;
     }
 
-    // Where the next dwell goes, and whether caller storage fits it.
-    Status destination(std::size_t bytes, void*& data) noexcept {
+    // Where the next dwell of `bytes` goes. The library's buffer, when it must grow, is sized
+    // for `reserve` bytes (a dwell of setup()'s capacity.max_pulses pulses) when that is more
+    // and the device can hold it, so a later dwell within that capacity does not allocate;
+    // otherwise for `bytes`.
+    Status destination(std::size_t bytes, std::size_t reserve, void*& data) noexcept {
       if (storage.data) {
         data = storage.data;
         return success();
@@ -945,13 +1290,23 @@ namespace curf {
         if (device_buffer) (void)cudaFree(device_buffer);
         device_buffer = nullptr;
         device_capacity = 0;
-        const cudaError_t result = cudaMalloc(&device_buffer, bytes);
+        // The reservation is best-effort: when the device cannot hold it, the buffer holds
+        // this dwell, and a longer dwell later allocates again. Only a failure at the dwell's
+        // own size is one.
+        std::size_t size = std::max(bytes, reserve);
+        const cudaError_t pending = cudaPeekAtLastError();
+        cudaError_t result = cudaMalloc(&device_buffer, size);
+        if (result != cudaSuccess && size > bytes) {
+          clear_own_error(pending);
+          size = bytes;
+          result = cudaMalloc(&device_buffer, size);
+        }
         if (result != cudaSuccess) {
           device_buffer = nullptr;
           describe(error, "", cudaGetErrorString(result));
           return cuda_status(result);
         }
-        device_capacity = bytes;
+        device_capacity = size;
       }
       data = device_buffer;
       return success();
@@ -1123,6 +1478,11 @@ namespace curf {
     }
 
     Status execute(std::optional<Epoch> requested) noexcept {
+#if defined(CURF_SIMULATOR_TEST_HOOKS)
+      profile = {};
+#endif
+      CURF_SIMULATOR_MARK(entry);
+      CURF_SIMULATOR_MARK(step);
       Status status = usable();
       if (!is_ok(status)) return status;
       const DeviceGuard device;
@@ -1131,6 +1491,7 @@ namespace curf {
       take_pending_error();
       try {
         ConfigData next = next_config();
+        CURF_SIMULATOR_LAP(step, config_ms);
         status = check_combination(next, error, &clutter_verdict);
         if (!is_ok(status)) {
           name_beam_call(error);
@@ -1198,19 +1559,28 @@ namespace curf {
           describe(error, "storage", "the caller storage is smaller than the dwell");
           return invalid("the output storage is too small");
         }
+        // The library's buffers hold a dwell of setup()'s capacity.max_pulses pulses, not of a
+        // capacity raised since: a longer dwell gets a buffer of its own size.
+        std::size_t reserve = bytes;
+        DwellShape reserve_shape = next_shape;
+        reserve_shape.windows = std::max(reserve_pulses, next_shape.windows);
+        if (!dwell_bytes(reserve_shape, reserve)) reserve = bytes;
+        CURF_SIMULATOR_LAP(step, checks_ms);
 
         bool refusal = false;
         Route route = Route::prepared;
         const char* reason = "";
         status = apply(next, identity, refusal, route, reason);
+        CURF_SIMULATOR_LAP(step, apply_ms);
         if (!is_ok(status)) return refusal ? status : fail(status);
 
         current = std::move(next);
         clear_pending();
         output_valid = host_copied = false;
         void* data = nullptr;
-        status = destination(bytes, data);
+        status = destination(bytes, reserve, data);
         if (!is_ok(status)) return fail(status);
+        host_reserve = reserve;
         shape = next_shape;
         const auto windows = static_cast<std::size_t>(shape.windows);
         pulse_times.assign(windows, 0.0);
@@ -1222,7 +1592,9 @@ namespace curf {
         listed_ids.clear();
 #endif
         fresh = false;
+        CURF_SIMULATOR_LAP(step, output_ms);
         status = run_dwell(start, data);
+        CURF_SIMULATOR_LAP(step, dwell_ms);
         if (!is_ok(status)) return fail(status);
 
         output.data = data;
@@ -1236,11 +1608,11 @@ namespace curf {
         if (dwell == 0) first_start = start;
         last_start = start;
         last_duration_ns = timing.end_ns;
+        last_route = route;
+        last_reason = route == Route::rebuilt ? reason : "";
+        CURF_SIMULATOR_LAP(entry, execute_ms);
 #if defined(CURF_SIMULATOR_TEST_HOOKS)
-        keep_record(route, reason, identity);
-#else
-        (void)route;
-        (void)reason;
+        keep_record(identity);
 #endif
         // Nothing after the dwell allocates or throws.
         const DwellIdentity after = following(identity, timing);
@@ -1252,6 +1624,11 @@ namespace curf {
       } catch (const std::bad_alloc&) {
         describe(error, "", "out of memory");
         return fail(failure(StatusCode::out_of_memory, "the Simulator is out of memory"));
+      } catch (...) {
+        // Any other exception (a std::length_error, say) is internal: the call is noexcept,
+        // and the state may be partly replaced, so the Simulator stays broken.
+        describe(error, "", "the Simulator failed internally");
+        return fail(failure(StatusCode::internal, "the Simulator failed internally"));
       }
     }
 
@@ -1318,7 +1695,8 @@ namespace curf {
         const bool sbr_queries =
             data.mesh_scene ||
             std::any_of(data.meshes.begin(), data.meshes.end(), [](const MeshData& mesh) {
-              return mesh.value.scattering.method == MeshMethod::sbr;
+              return mesh.value.scattering.method == MeshMethod::sbr ||
+                     mesh.value.scattering.method == MeshMethod::table;
             });
         if (given_targets || terrain_queries || sbr_queries) {
           status = check_coverage(data, data.epoch, timing, error);
@@ -1351,10 +1729,12 @@ namespace curf {
         bool refusal = false;
         // setup()'s build also runs the scenario's plausibility checks (warnings, and the
         // refusal of a target on the radar); execute()'s rebuilds do not.
-        status = rebuild(data, identity, data.epoch, refusal, /*setup=*/true);
+        status = rebuild(data, identity, data.epoch, refusal, nullptr, /*setup=*/true);
         if (!is_ok(status)) return refusal ? status : fail(status);
 
         current = std::move(data);
+        reserve_pulses = current.capacity.max_pulses;
+        host_reserve = 0;
         clear_pending();
         state = State::ready;
         broken_code = StatusCode::ok;
@@ -1371,6 +1751,8 @@ namespace curf {
         pulse_infos.clear();
         transmit_positions.clear();
         receive_positions.clear();
+        last_route = Route::prepared;
+        last_reason = "";
 #if defined(CURF_SIMULATOR_TEST_HOOKS)
         record = {};
         probe = {};
@@ -1380,25 +1762,32 @@ namespace curf {
       } catch (const std::bad_alloc&) {
         describe(error, "", "out of memory");
         return fail(failure(StatusCode::out_of_memory, "the Simulator is out of memory"));
+      } catch (...) {
+        // Any other exception (a std::length_error, say) is internal: the call is noexcept,
+        // and the state may be partly replaced, so the Simulator stays broken.
+        describe(error, "", "the Simulator failed internally");
+        return fail(failure(StatusCode::internal, "the Simulator failed internally"));
       }
     }
 
 #if defined(CURF_SIMULATOR_TEST_HOOKS)
-    // The test record of the dwell that just ran; a failed allocation clears it and changes
+    // The test record of the dwell that just ran, from its route and reason (last_route and
+    // last_reason, which last_dwell() reports); a failed allocation clears it and changes
     // nothing else.
-    void keep_record(Route route, const char* reason, const DwellIdentity& identity) noexcept {
+    void keep_record(const DwellIdentity& identity) noexcept {
       try {
-        record.route = route;
-        record.reason = route != Route::rebuilt ? std::string()
+        record.route = last_route;
+        record.reason = last_route != Route::rebuilt ? std::string()
                         : rearm_refusal_message.empty()
-                            ? std::string(reason)
-                            : std::string(reason) + ": " + rearm_refusal_message;
+                            ? std::string(last_reason)
+                            : std::string(last_reason) + ": " + rearm_refusal_message;
         record.collection_id = identity.collection_id;
         record.id_offset = identity.id_offset;
         record.window_ids = window_ids;
         std::sort(listed_ids.begin(), listed_ids.end());
         listed_ids.erase(std::unique(listed_ids.begin(), listed_ids.end()), listed_ids.end());
         record.transmission_ids = listed_ids;
+        record.profile = profile;
       } catch (const std::bad_alloc&) {
         record = {};
       }
@@ -1420,6 +1809,10 @@ namespace curf {
       } catch (const std::bad_alloc&) {
         describe(error, "", "out of memory");
         return failure(StatusCode::out_of_memory, "the Simulator is out of memory");
+      } catch (...) {
+        // Any other exception is internal; the pending part is unchanged.
+        describe(error, "", "the Simulator failed internally");
+        return failure(StatusCode::internal, "the Simulator failed internally");
       }
     }
 
@@ -1492,8 +1885,15 @@ namespace curf {
       if (!host_copied) {
         if (host_capacity < output.bytes) {
           void* buffer = nullptr;
+          // As the device buffer: the reservation is best-effort, the dwell's own size is not.
+          std::size_t size = std::max(output.bytes, host_reserve);
           const cudaError_t pending = cudaPeekAtLastError();
-          const cudaError_t result = cudaMallocHost(&buffer, output.bytes);
+          cudaError_t result = cudaMallocHost(&buffer, size);
+          if (result != cudaSuccess && size > output.bytes) {
+            clear_own_error(pending);
+            size = output.bytes;
+            result = cudaMallocHost(&buffer, size);
+          }
           if (result != cudaSuccess) {
             clear_own_error(pending);
             describe(error, "", cudaGetErrorString(result));
@@ -1501,7 +1901,7 @@ namespace curf {
           }
           if (host_buffer) (void)cudaFreeHost(host_buffer);
           host_buffer = buffer;
-          host_capacity = output.bytes;
+          host_capacity = size;
         }
         const cudaError_t result = cudaMemcpyAsync(host_buffer,
                                                    output.data,
@@ -1560,6 +1960,28 @@ namespace curf {
         return false;
       }
     }
+
+    bool table_storage(const Simulator& simulator, TableStorage& storage) noexcept {
+      SimulatorImpl* impl = impl_of(simulator);
+      if (!impl) return false;
+      const Reservation reservation(impl->busy);
+      if (!reservation.held()) return false;
+      const auto fields = [](const AntennaData& antenna) {
+        std::array<TableStorage::Field, 4> out;
+        std::size_t i = 0;
+        for (const PatternData* pattern : {&antenna.transmit, &antenna.receive}) {
+          const bool table = pattern->value.type == sim::AntennaType::table;
+          out[i++] = table ? pattern->field_h : nullptr;
+          out[i++] = table ? pattern->field_v : nullptr;
+        }
+        return out;
+      };
+      storage = {};
+      storage.applied = fields(impl->current.antenna);
+      storage.has_pending = impl->pending_antenna.has_value();
+      if (impl->pending_antenna) storage.pending = fields(*impl->pending_antenna);
+      return true;
+    }
   }  // namespace simulator_detail
 #endif
 
@@ -1617,6 +2039,17 @@ namespace curf {
     CURF_SIMULATOR_ENTER();
     return impl_->pend(impl_->pending_receiver, [&](ReceiverData& data) {
       return own_receiver(receiver, data, impl_->error);
+    });
+  }
+
+  Status Simulator::update_antenna(const Antenna& antenna) noexcept {
+    CURF_SIMULATOR_ENTER();
+    // A table grid equal to the applied or the pending one shares its storage.
+    const std::array<const AntennaData*, 2> shared{
+        &impl_->current.antenna,
+        impl_->pending_antenna ? &*impl_->pending_antenna : nullptr};
+    return impl_->pend(impl_->pending_antenna, [&](AntennaData& data) {
+      return own_antenna(antenna, data, impl_->error, shared);
     });
   }
 
@@ -1877,6 +2310,30 @@ namespace curf {
       result.delay_support_s = fd_delay_support(current);
     }
     description = result;
+    return success();
+  }
+
+  Status Simulator::last_dwell(sim::DwellReport& report) const noexcept {
+    CURF_SIMULATOR_ENTER();
+    Status status = impl_->usable();
+    if (!is_ok(status)) return status;
+    if (!impl_->has_dwell) {
+      describe(impl_->error, "", "no dwell has run");
+      return invalid("no dwell has run");
+    }
+    sim::DwellRoute route = sim::DwellRoute::as_prepared;
+    switch (impl_->last_route) {
+      case Route::prepared:
+        route = sim::DwellRoute::as_prepared;
+        break;
+      case Route::in_place:
+        route = sim::DwellRoute::in_place;
+        break;
+      case Route::rebuilt:
+        route = sim::DwellRoute::rebuilt;
+        break;
+    }
+    report = {route, impl_->last_reason};
     return success();
   }
 

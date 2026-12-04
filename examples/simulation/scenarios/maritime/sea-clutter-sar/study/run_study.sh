@@ -14,7 +14,7 @@
 set -Eeuo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
-cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+cd "$(cd "$(dirname "$0")/../../../../../.." && pwd)"
 study_dir="examples/simulation/scenarios/maritime/sea-clutter-sar/study"
 scripts=(sea_spectrum kudryavtsev bands budget doppler)
 
@@ -49,8 +49,8 @@ if [[ -d "${output_dir}" && -n "$(ls -A "${output_dir}")" ]]; then
   exit 1
 fi
 mkdir -p "${output_dir}"
-git rev-parse HEAD > "${output_dir}/commit.txt"
-git status --short -- "${study_dir}" > "${output_dir}/study_status.txt"
+{ git rev-parse HEAD 2>/dev/null || echo unknown; } > "${output_dir}/commit.txt"
+{ git status --short -- "${study_dir}" 2>/dev/null || echo "(not a git checkout)"; } > "${output_dir}/study_status.txt"
 
 for script in "${scripts[@]}"; do
   arguments=(--output-dir "${output_dir}")

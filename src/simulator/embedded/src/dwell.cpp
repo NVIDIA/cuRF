@@ -530,7 +530,6 @@ namespace curf::simulator_detail {
           return "a stepped-FD timeline cannot restart for a next collection";
         break;
     }
-    if (config.receiver.value.phase_error) return "the phase-error effect does not support re-arm";
     return content_rearm_blocker(config);
   }
 }  // namespace curf::simulator_detail

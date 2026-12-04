@@ -106,8 +106,86 @@ namespace curf::scene::detail {
     return success();
   }
 
-  // The family and header must not change after binding; the device tables
-  // exist only once the waveform is prepared.
+  namespace {
+    // Equal values, NaN included (a value is never replaced by itself as a change).
+    bool same_value(double a, double b) noexcept { return a == b || (a != a && b != b); }
+
+    // Whether two forms have the same scalars: the header and the family's law, without the
+    // device tables (same-count chips or steps rewritten in place keep their pointers and
+    // scalars).
+    bool same_scalars(const WaveformForm& a, const WaveformForm& b) noexcept {
+      if (a.family != b.family || !same_value(a.sample_origin_s, b.sample_origin_s) ||
+          !same_value(a.support_end_s, b.support_end_s) || !same_value(a.energy_s, b.energy_s) ||
+          !same_value(a.bandwidth_hz, b.bandwidth_hz))
+        return false;
+      switch (a.family) {
+        case WaveformFamily::lfm:
+          return same_value(a.lfm.duration_s, b.lfm.duration_s) &&
+                 same_value(a.lfm.bandwidth_hz, b.lfm.bandwidth_hz) &&
+                 same_value(a.lfm.slope_hz_per_s, b.lfm.slope_hz_per_s);
+        case WaveformFamily::gaussian:
+          return same_value(a.gaussian.sigma_s, b.gaussian.sigma_s) &&
+                 same_value(a.gaussian.support_sigma, b.gaussian.support_sigma);
+        case WaveformFamily::rectangular:
+          return same_value(a.rectangular.duration_s, b.rectangular.duration_s);
+        case WaveformFamily::phase_code:
+          return a.phase_code.count == b.phase_code.count &&
+                 same_value(a.phase_code.chip_duration_s, b.phase_code.chip_duration_s);
+        case WaveformFamily::stepped_fm:
+          return a.stepped_fm.step_count == b.stepped_fm.step_count &&
+                 a.stepped_fm.samples_per_step == b.stepped_fm.samples_per_step &&
+                 a.stepped_fm.total_samples == b.stepped_fm.total_samples &&
+                 same_value(a.stepped_fm.sample_rate_hz, b.stepped_fm.sample_rate_hz);
+        case WaveformFamily::sampled:
+          return same_value(a.sampled.rate_hz, b.sampled.rate_hz) &&
+                 same_value(a.sampled.origin_s, b.sampled.origin_s) &&
+                 a.sampled.count == b.sampled.count;
+        case WaveformFamily::fmcw:
+          return same_value(a.fmcw.initial_frequency_hz, b.fmcw.initial_frequency_hz) &&
+                 same_value(a.fmcw.slope_hz_per_s, b.fmcw.slope_hz_per_s) &&
+                 same_value(a.fmcw.anchor_fraction, b.fmcw.anchor_fraction) &&
+                 a.fmcw.final_up_bridge == b.fmcw.final_up_bridge &&
+                 same_value(a.fmcw.bridge_start_s, b.fmcw.bridge_start_s) &&
+                 same_value(a.fmcw.bridge_slope_hz_per_s, b.fmcw.bridge_slope_hz_per_s) &&
+                 same_value(a.fmcw.author_sample_rate_hz, b.fmcw.author_sample_rate_hz);
+        case WaveformFamily::ideal_fd:
+          return true;
+      }
+      return true;
+    }
+  }  // namespace
+
+  // A replacement keeps the family (the scratch, the recurrence and the
+  // domain check follow it). Outside fast time prepare derives more than the
+  // FD tables from the form (their scale and the stage's noise bandwidth
+  // from the support and the energy, the LFM quadrature panels from the slope
+  // and bandwidth, the spectrum work from the chip or step count), so there
+  // the form may not change at all. In fast time every block reads the form,
+  // and the history check and its pass count read the support from `form`,
+  // which the collection start replaces. A form equal to the bound one is
+  // refused nothing: the causal check of receive history runs only for a
+  // support origin that changed, as composition never applied it (point
+  // synthesis refuses a non-causal pulse with history per block).
+  Status Synthesizer::next_form(WaveformForm& out) const noexcept {
+    if (!waveform) return invalid("synthesis has no bound waveform");
+    WaveformForm value{};
+    const Status status =
+        waveform_form(*waveform, prepared && form.family != WaveformFamily::ideal_fd, value);
+    if (!is_ok(status)) return status;
+    if (value.family != form.family)
+      return unsupported("synthesis is composed for the waveform family it was bound with");
+    if (domain != Domain::fast_time && !same_scalars(value, form))
+      return unsupported("the waveform's form changes in place in fast time only");
+    if (receive_history() && !same_value(value.sample_origin_s, form.sample_origin_s) &&
+        value.sample_origin_s < 0)
+      return unsupported("PD history requires a causal waveform");
+    out = value;
+    return success();
+  }
+
+  // The family and header must not change after binding, other than at a
+  // collection start (next_form); the device tables exist only once the
+  // waveform is prepared.
   Status Synthesizer::device_form(WaveformForm& out) const noexcept {
     if (!waveform) return invalid("synthesis has no bound waveform");
     WaveformForm value{};

@@ -7,11 +7,11 @@ SPDX-License-Identifier: Apache-2.0
 
 ## Purpose
 
-The `complex_scene` plug-in turns geometry into carriers for the synthesis stage. It registers one geometry model, `curf.complex_scene.mesh` (a point-target list or a triangle mesh), and four scattering mechanisms that read it: `points`, `po`, `sbr` and `scene_sbr`. A mechanism is bound in the `mechanism` list of a `curf.simulation.stage.scatter` stage ([simulation](simulation.md)), which applies the antennas and propagation to the carriers and hands them to `curf.simulation.stage.synthesize`. Nothing in the transmit, receive or imaging stages changes.
+The `complex_scene` plug-in turns geometry into carriers for the synthesis stage. It registers one geometry model, `curf.complex_scene.mesh` (a point-target list, a triangle mesh or a scattering-center table), and five scattering mechanisms that read it: `points`, `po`, `sbr`, `table` and `scene_sbr`. A mechanism is bound in the `mechanism` list of a `curf.simulation.stage.scatter` stage ([simulation](simulation.md)), which applies the antennas and propagation to the carriers and hands them to `curf.simulation.stage.synthesize`. Nothing in the transmit, receive or imaging stages changes.
 
 Physical optics (PO), shooting-and-bouncing rays (SBR), diffuse scattering, the surface in the ray tracer and their validation are on [physics/complex-scene-scattering.md](../../../explanation/simulation/physics/complex-scene-scattering.md). Ship wakes and sea surfaces that `scene_sbr` can take as its surface are in [wake](wake.md) and [ocean_surface](ocean_surface.md); a terrain surface is in [terrain](terrain.md).
 
-The plug-in is `<install-prefix>/lib/curf/plugins/libcurf_complex_scene_plugin.so` (plug-in name `curf.complex_scene`). It is built only when the OptiX 9.0 headers are found at configure time (`CURF_OPTIX_INCLUDE_DIR`; its default, the default search location, is `/opt/nvidia/OptiX-9.0.0/include`); otherwise the plug-in is not built and the mesh occlusion used by `sea_clutter` and `terrain` is a stand-in whose device calls return `not_supported`, so binding a mesh in the `hulls` slot of `curf.sea_clutter.ocean` or the `meshes` slot of `curf.terrain.clutter` is refused.
+The plug-in is `<install-prefix>/lib/curf/plugins/libcurf_complex_scene_plugin.so` (plug-in name `curf.complex_scene`). It is always built. Its PO, SBR, points and scene mechanisms need the OptiX 9.0 headers at configure time (`CURF_OPTIX_INCLUDE_DIR`; its default, the default search location, is `/opt/nvidia/OptiX-9.0.0/include`). Without them only the mesh model and `curf.complex_scene.table` (scatterer tables, which need no ray tracing) can be created; creating any other mechanism fails with a message that names the OptiX build, and the mesh occlusion used by `sea_clutter` and `terrain` is a stand-in whose device calls return `not_supported`, so binding a mesh in the `hulls` slot of `curf.sea_clutter.ocean` or the `meshes` slot of `curf.terrain.clutter` is refused.
 
 ## What it registers
 
@@ -21,15 +21,17 @@ The plug-in is `<install-prefix>/lib/curf/plugins/libcurf_complex_scene_plugin.s
 | `curf.complex_scene.points` | model | `IScatteringMechanism` 1.1 |
 | `curf.complex_scene.po` | model | `IScatteringMechanism` 1.1 |
 | `curf.complex_scene.sbr` | model | `IScatteringMechanism` 1.1 |
+| `curf.complex_scene.table` | model | `IScatteringMechanism` 1.1 |
 | `curf.complex_scene.scene_sbr` | model | `IScatteringMechanism` 1.1 |
 
-The plug-in registers no stage. The four mechanisms implement stage planning (`IStagePlanning`): their mesh memory is declared to the runtime planner, and they accept one planned shape with equal window and transmission counts of at most 512 windows (no history halo).
+The plug-in registers no stage. The five mechanisms implement stage planning (`IStagePlanning`): their mesh memory is declared to the runtime planner, and they accept one planned shape with equal window and transmission counts of at most 512 windows (no history halo). `table` is the exception to the history rule: it accepts blocks with look-back rows.
 
 | Mechanism | What it emits |
 |---|---|
 | `points` | One carrier per target of the bound mesh model's point-target list. |
 | `po` | Single-bounce physical optics of the bound mesh: one carrier per mesh tile, at its centroid. Optional diffuse carriers. |
 | `sbr` | The `po` carriers, plus per transmission row one carrier per candidate face sequence of two or more bounces, each at its equivalent point. |
+| `table` | Per transmission row one carrier per scattering center of the table bin of the collection's mid-collection look direction, posed with the mesh. |
 | `scene_sbr` | `po` carriers of every bound mesh, shadowed by every mesh, plus path slots whose face sequences may cross between meshes; optionally with a surface in the ray tracer. |
 
 ## Inputs and outputs
@@ -43,6 +45,10 @@ The mechanisms have no stage ports. They are bound in `curf.simulation.stage.sca
 | `sbr` | `scene` | `IComplexSceneMesh` 1.0 | yes | A mesh model with a `mesh`. |
 | `sbr` | `timeline` | `ITimeline` 1.0 | yes | The collection timeline; anchor transmissions are chosen from it. |
 | `sbr` | `platform` | `IKinematics` 1.0 | yes | The radar platform. |
+| `table` | `scene` | `IComplexSceneMesh` 1.0 | yes | A mesh model with `mesh.table`. |
+| `table` | `timeline` | `ITimeline` 1.0 | yes | The collection timeline; the bin is chosen at its middle transmission. |
+| `table` | `platform` | `IKinematics` 1.0 | yes | The radar platform. |
+| `table` | `waveform` | `IWaveform` 1.0 | yes | Its widest bandwidth is checked against the table's `max_bandwidth_hz`. |
 | `scene_sbr` | `meshes` | `IComplexSceneMesh` 1.0 (list) | yes, at least one | Meshes with a `mesh` (no targets), each with at least one triangle. |
 | `scene_sbr` | `surface` | `IEnvironmentModel` 1.0 | optional | A sea or a static surface with the elevation field, for example `curf.ocean_surface.sea`, `curf.wake.vessels` or `curf.terrain.surface`. With it every mesh must be closed (no open edges). |
 | `scene_sbr` | `timeline` | `ITimeline` 1.0 | yes | |
@@ -66,8 +72,9 @@ Unit `1` means dimensionless. Defaults and ranges that the schema does not state
 | `targets[].fluctuation_model` | string |  | `swerling_0` | one of `swerling_0` | Only `swerling_0` is accepted; other values are refused. |
 | `targets[].coefficient` | array[2] of number | 1 | [1, 0] |  | Complex coefficient [real, imaginary] that multiplies the return. |
 | `targets[].kinematics_entity` | integer | 1 | 0 (not attached) | > 0 | Entity ID of a bound kinematics model that carries the target; it must match one bound model. |
-| `mesh` | object |  | absent |  | A triangle mesh. Exactly one of `obj` or `procedural`. Relative `obj`, `materials` and `material_map` paths resolve against the process working directory (the repository root for `curf-run`). The file is read at construction, so a missing or malformed file fails validation. A mesh needs exactly one bound kinematics model. |
+| `mesh` | object |  | absent |  | A triangle mesh or a table. Exactly one of `obj`, `procedural` or `table`. Relative `obj`, `table`, `materials` and `material_map` paths resolve against the process working directory (the repository root for `curf-run`). The file is read at construction, so a missing or malformed file fails validation. A mesh needs exactly one bound kinematics model. |
 | `mesh.obj` | string |  | absent |  | Path of a Wavefront OBJ file. |
+| `mesh.table` | string |  | absent |  | Path of a scattering-center table file, read at construction (once per file while any model holds it). Scattered by `curf.complex_scene.table` only; refused with `materials`, `material_map` and `material_frequency_hz`. |
 | `mesh.procedural` | one of | |  | one object per `shape` | Procedural PEC test mesh; shape selects its arguments. |
 | `mesh.procedural<0>` | object |  | absent |  | Plate in the z = 0 plane, centered on the origin, normal +z. |
 | `mesh.procedural<0>.shape` | string |  | required | one of `plate` |  |
@@ -116,6 +123,14 @@ No parameters.
 | `diffuse.enabled` | boolean |  | false |  | Turns diffuse scattering on. |
 | `diffuse.density_per_m2` | number | 1/m^2 | 16 | > 0; finite | Carrier density; stratified, 2^m points per tile. |
 | `diffuse.seed` | integer | 1 | 1 | >= 0 | Seed of the points and phases. |
+
+### curf.complex_scene.table
+
+| Key | Type | Unit | Default | Valid range | Effect |
+|---|---|---|---|---|---|
+| `polarization` | string |  | required | one of `hh`, `vv` | The co-polarized element of each center's S, re-expressed in the row's radar H/V basis (h = up x d / \|up x d\|, v = d x h at the bin's direction d); must match the antennas (H/H or scalar: `hh`, V/V: `vv`). |
+
+Once per collection (at prepare) the mechanism moves the platform at the transmission nearest the middle of the collection into the mesh frame and selects the table bin of that direction from the mesh origin. A direction outside the table's coverage is refused (`invalid_argument`; the log gives the direction and the coverage). A radar carrier more than 5 % from the table's `frequency_hz`, or a waveform bandwidth above its `max_bandwidth_hz`, is logged as a warning and the run continues; an empty bin is logged as info and the target returns nothing. Each block, every TX row carries one column per center of the largest bin; the selected bin's centers are posed with the mesh and the other columns sit at the mesh origin with amplitude 0. A receive position more than 1 degree from the transmit position, seen from the table's center, is refused (`not_supported`): a table is monostatic. Unlike `po` and `sbr`, `table` accepts receive history.
 
 ### curf.complex_scene.sbr
 
@@ -253,7 +268,7 @@ stages:
 
 The other models and stages of both files are the stepped-frequency chain described on [simulation](simulation.md).
 
-A scenario builds the same models from its `meshes` and `mesh_scene` sections ([scenario reference](../scenario.md#meshes-and-mesh_scene)): per mesh `<name>` the model `mesh_<name>`, its pose and its mechanism `mesh_<name>_po` or `mesh_<name>_sbr`, and `mesh_scene` for the meshes with `method: scene`; the mechanisms run in the scatter stage when no other mechanism runs, otherwise in a further scatter stage `mesh_scatter` that feeds the synthesis port after those of `scatter` and the sea clutter's `sea_scatter` (`synthesize.carrier_1` beside one of them). The terrain clutter's `meshes` slot and the sea clutter's `hulls` slot take meshes through `terrain_shadow` and `sea.hulls`. `curf::Simulator` takes the same sections as `SimulatorConfig::meshes` and `mesh_scene` in a build with OptiX, with the models linked into its library ([embedding the simulator](../simulator-config.md#meshes)).
+A scenario builds the same models from its `meshes` and `mesh_scene` sections ([scenario reference](../scenario.md#meshes-and-mesh_scene)): per mesh `<name>` the model `mesh_<name>`, its pose and its mechanism `mesh_<name>_po`, `mesh_<name>_sbr` or `mesh_<name>_table`, and `mesh_scene` for the meshes with `method: scene`; the mechanisms run in the scatter stage when no other mechanism runs, otherwise in a further scatter stage `mesh_scatter` that feeds the synthesis port after those of `scatter` and the sea clutter's `sea_scatter` (`synthesize.carrier_1` beside one of them). The terrain clutter's `meshes` slot and the sea clutter's `hulls` slot take meshes through `terrain_shadow` and `sea.hulls`. `curf::Simulator` takes the same sections as `SimulatorConfig::meshes` and `mesh_scene` in a build with OptiX, and table meshes in any build, with the models linked into its library ([embedding the simulator](../simulator-config.md#meshes)).
 
 ## Cost and memory
 
@@ -267,7 +282,7 @@ A scenario builds the same models from its `meshes` and `mesh_scene` sections ([
 ## Limits
 
 - Needs a CUDA device that is logical device 0 and host round-to-nearest arithmetic; otherwise prepare is refused.
-- Receive history (look-back transmissions) is not supported: a block with look-back rows is refused with `not_supported`.
+- Receive history (look-back transmissions) is supported by `table` only: `points`, `po`, `sbr` and `scene_sbr` refuse a block with look-back rows with `not_supported`.
 - `mesh.targets` support only `swerling_0`.
 - A mesh needs exactly one bound kinematics model; with targets, kinematics models need distinct entity IDs, and a `kinematics_entity` must match one of them.
 - The mesh file is read at construction. A relative path resolves against the process working directory.

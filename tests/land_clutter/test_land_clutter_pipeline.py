@@ -383,9 +383,9 @@ def test_culling_removes_nothing_heard():
     assert error <= 1e-6 * scale
 
 
-# History recurrence: 1,100 point targets in one
-# batch sum by recurrence once per look-back source; two batches of 550 keep the direct
-# sum. With the history timing (PRI 10 us, look-back 25 us, 256 samples of 10 ns) a
+# History recurrence: a fast-time batch of at least 64 point targets
+# (kTdRecurrenceCarriers) sums by recurrence once per look-back source, a smaller one
+# keeps the direct sum. With the history timing (PRI 10 us, look-back 25 us, 256 samples of 10 ns) a
 # window hears three sources, S = 3, and targets cycle through echo delays of 0, 1 and 2
 # PRIs plus 0.15..1.3 us, so every pass carries echoes into the windows.
 HISTORY_TARGETS = 1100
@@ -444,37 +444,56 @@ def history_points_run(name, targets, pulse, velocity, capacity=None, budget=Non
     return raw_iq(out, pulses=8, samples=256).astype(np.complex128)
 
 
-# A device budget whose eighth (the history scratch's share) holds 2 MiB, three
-# windows of a 2,048-carrier batch: the eight windows are summed in chunks of 3, 3
-# and 2.
+# The chunked cases run (targets, capacity) under a device budget whose eighth (the
+# history scratch's share) holds 2 MiB. The stage sizes its scratch for the capacity
+# and the engine fits a chunk of the batch's windows in every buffer; the fast-time
+# partials scale with the carrier groups, so a batch much smaller than the capacity
+# would fit every window at once.
+# - 3,072 in 4,096: the stage holds 5 windows (rows, 32 carrier groups of partials and
+#   the history sums, bins and sort storage: about 365 KB per window); the batch's 24
+#   groups and its rows and bins fit 6 of its windows, so the chunks are 6 and 2.
+# - 3,456 in 4,097: the stage holds 5 windows (33 groups, about 369 KB per window); the
+#   batch's 27 groups fit 6 windows in the partials but its rows and bins only 5, so the
+#   chunks are 5 and 3 (a chunk sized by the partials alone overruns the rows).
 CHUNKED_BUDGET_BYTES = 16 << 20
-CHUNKED_CAPACITY = 2048
+CHUNKED = {"chunked": (3072, 4096), "chunked-groups": (3456, 4097)}
 
 
 @pytest.mark.parametrize(
     "pulse,velocity,chunked",
     [
-        ("barker13", (0.0, 0.0, 0.0), False),
-        ("lfm", (0.0, 0.0, 0.0), False),
-        ("barker13", (60.0, 5.0, 0.0), False),
-        ("lfm", (60.0, 5.0, 0.0), False),
-        ("lfm", (60.0, 5.0, 0.0), True),
+        ("barker13", (0.0, 0.0, 0.0), None),
+        ("lfm", (0.0, 0.0, 0.0), None),
+        ("barker13", (60.0, 5.0, 0.0), None),
+        ("lfm", (60.0, 5.0, 0.0), None),
+        ("lfm", (60.0, 5.0, 0.0), "chunked"),
+        ("lfm", (60.0, 5.0, 0.0), "chunked-groups"),
     ],
-    ids=["barker13-static", "lfm-static", "barker13-moving", "lfm-moving", "lfm-moving-chunked"],
+    ids=[
+        "barker13-static",
+        "lfm-static",
+        "barker13-moving",
+        "lfm-moving",
+        "lfm-moving-chunked",
+        "lfm-moving-chunked-groups",
+    ],
 )
-def test_history_recurrence_matches_direct_sum(pulse, velocity, chunked):
-    """With receive history, 1,100 targets (recurrence) equal 0..549 plus 550..1099 (direct).
+def test_history_recurrence_sums_over_batches(pulse, velocity, chunked):
+    """With receive history, 1,100 targets equal 0..549 plus 550..1099 (all by recurrence).
 
-    Bound per sample: the three c64 roundings, 2^-23 (|B1| + |B2|), plus
-    RECURRENCE_ALLOWANCE of sum_j A_j once per pass, A_j the radar-equation amplitude
-    of target j (static range; the moving platform travels under 5 mm in the block).
-    The chunked case gives the scene a capacity of 2,048 (the batch holds fewer
-    carriers than the scratch is sized for) and a small device budget, so the
-    recurrence runs the block's windows in chunks.
+    test_history_recurrence_matches_direct_sum compares the recurrence with the direct
+    sum. Bound per sample: the three c64 roundings, 2^-23 (|B1| + |B2|), plus
+    RECURRENCE_ALLOWANCE of sum_j A_j once per pass on each side (the halves' sums add
+    to the whole's), A_j the radar-equation amplitude of target j (static range; the
+    moving platform travels under 5 mm in the block).
+    The chunked cases (CHUNKED) run more targets in a larger scene capacity (the batch
+    holds fewer carriers than the scratch is sized for) under a small device budget, so
+    the recurrence runs the block's windows in chunks.
     """
-    tag = f"{pulse}-{'moving' if any(velocity) else 'static'}{'-chunked' if chunked else ''}"
-    half = HISTORY_TARGETS // 2
-    extra = {"capacity": CHUNKED_CAPACITY, "budget": CHUNKED_BUDGET_BYTES} if chunked else {}
+    tag = f"{pulse}-{'moving' if any(velocity) else 'static'}{f'-{chunked}' if chunked else ''}"
+    count_all, capacity = CHUNKED[chunked] if chunked else (HISTORY_TARGETS, None)
+    half = count_all // 2
+    extra = {"capacity": capacity, "budget": CHUNKED_BUDGET_BYTES} if chunked else {}
     whole, first, second = (
         history_points_run(
             f"hr-{tag}-{label}",
@@ -484,22 +503,22 @@ def test_history_recurrence_matches_direct_sum(pulse, velocity, chunked):
             **(extra if label == "all" else {}),
         )
         for label, begin, count in (
-            ("all", 0, HISTORY_TARGETS),
+            ("all", 0, count_all),
             ("first", 0, half),
-            ("second", half, HISTORY_TARGETS - half),
+            ("second", half, count_all - half),
         )
     )
     platform = np.array([0.0, 0.0, HEIGHT_M])
     wavelength = C / CARRIER_HZ
     amplitudes = 0.0
-    for target in history_targets(0, HISTORY_TARGETS):
+    for target in history_targets(0, count_all):
         r = np.linalg.norm(np.array(target["position_m"]) - platform)
         amplitudes += math.sqrt(
             GAIN * GAIN * target["rcs_sqm"] * wavelength**2 / ((4 * math.pi) ** 3 * r**4)
         )
     bound = 1.01 * (
         2.0**-23 * (np.abs(first) + np.abs(second))
-        + RECURRENCE_ALLOWANCE * HISTORY_PASSES * amplitudes
+        + 2 * RECURRENCE_ALLOWANCE * HISTORY_PASSES * amplitudes
     )
     error = np.abs(whole - (first + second))
     lit = np.abs(whole) > 0
@@ -511,6 +530,79 @@ def test_history_recurrence_matches_direct_sum(pulse, velocity, chunked):
     # Echoes of all three sources fill a large part of every window.
     assert np.count_nonzero(lit) > 0.3 * whole.size
     assert np.all(error <= bound)
+
+
+# The smallest batch that sums by recurrence (kTdRecurrenceCarriers) and two halves
+# below it, which keep the direct sum.
+THRESHOLD_TARGETS = 64
+
+
+@pytest.mark.parametrize("pulse", list(HISTORY_PULSES))
+def test_history_recurrence_matches_direct_sum(pulse):
+    """With receive history, 64 targets (recurrence) equal 0..31 plus 32..63 (direct).
+
+    The bound is test_history_recurrence_sums_over_batches' with the allowance once:
+    only the whole run sums by recurrence.
+    """
+    half = THRESHOLD_TARGETS // 2
+    whole, first, second = (
+        history_points_run(
+            f"hd-{pulse}-{label}", history_targets(begin, count), pulse, (0.0, 0.0, 0.0)
+        )
+        for label, begin, count in (
+            ("all", 0, THRESHOLD_TARGETS),
+            ("first", 0, half),
+            ("second", half, THRESHOLD_TARGETS - half),
+        )
+    )
+    platform = np.array([0.0, 0.0, HEIGHT_M])
+    wavelength = C / CARRIER_HZ
+    amplitudes = 0.0
+    for target in history_targets(0, THRESHOLD_TARGETS):
+        r = np.linalg.norm(np.array(target["position_m"]) - platform)
+        amplitudes += math.sqrt(
+            GAIN * GAIN * target["rcs_sqm"] * wavelength**2 / ((4 * math.pi) ** 3 * r**4)
+        )
+    bound = 1.01 * (
+        2.0**-23 * (np.abs(first) + np.abs(second))
+        + RECURRENCE_ALLOWANCE * HISTORY_PASSES * amplitudes
+    )
+    error = np.abs(whole - (first + second))
+    print(f"{pulse}: max error / bound {np.max(error / bound):.3e}")
+    assert np.count_nonzero(np.abs(whole) > 0) > 0.1 * whole.size
+    assert np.all(error <= bound)
+
+
+# A receive window longer than the recurrence's launch grid holds: 65,536 tiles of 16
+# samples (kMaximumRecurrenceTiles is 65,535). Synthesis keeps the direct sum there.
+LONG_WINDOW_SAMPLES = 1 << 20
+
+
+def test_long_window_keeps_direct_sum():
+    """64 targets in one 1,048,576-sample window: planned equals unplanned, bitwise.
+
+    Under a memory plan a 64-carrier fast-time batch would sum by recurrence, whose grid
+    cannot hold the window's tiles; it keeps the direct sum, as the unplanned run does.
+    """
+    timing = {"pulse_times_s": [0.0], "transmission_ids": [1], "sample_count": LONG_WINDOW_SAMPLES}
+    iq = []
+    for label, planned in (("planned", True), ("unplanned", False)):
+        name = f"long-window-{label}"
+        document, path = derived(name, ["pd_points"], timing=timing)
+        models = document["models"]
+        models["scene"]["params"]["targets"] = history_targets(0, THRESHOLD_TARGETS)
+        models["scene"]["params"]["target_capacity"] = THRESHOLD_TARGETS
+        document["execution"]["blocks"][0].update({"window_count": 1})
+        # One 8 MiB frame: the writer sizes its frames from the input.
+        document["stages"]["pd_output"]["params"].pop("max_frame_bytes", None)
+        if planned:
+            document["execution"]["memory_plan"] = {"pulses_per_block": 1}
+        path.write_text(yaml.safe_dump(document, sort_keys=False))
+        out, _ = run(path, name)
+        iq.append(raw_iq(out, pulses=1, samples=LONG_WINDOW_SAMPLES))
+    planned_iq, unplanned_iq = iq
+    assert np.count_nonzero(np.abs(unplanned_iq) > 0) > 0
+    assert np.array_equal(planned_iq, unplanned_iq)
 
 
 def test_long_block_moving_platform_runs():

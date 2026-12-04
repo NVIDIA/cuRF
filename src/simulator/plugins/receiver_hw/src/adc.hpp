@@ -22,7 +22,9 @@ namespace curf::receiver_hw {
   // input, so gains and filters before it are included; the description
   // gains quantization_step = step and the quantization noise step^2 / 6 of
   // both quadratures. One ADC per chain, in the time domains.
-  class Adc final : public radio::ReceiverEffectBase, public CollectionIndependent {
+  class Adc final : public radio::ReceiverEffectBase,
+                    public CollectionIndependent,
+                    public IParamUpdateModel {
    public:
     explicit Adc(const Params&);
     ModelInfo info() const noexcept override {

@@ -40,6 +40,8 @@ pages, the [shipped plug-in list](../../../reference/simulation/plugins/index.md
 | `IStageCapacity`: `output_capacities`, `host_copies` | `curf/simulator/runtime/capacity.hpp` | For every stage with an output port, unless every pipeline config that uses it writes a `capacity:` block for each output. A stage that implements it is registered with `derives_capacity` set to `true`. |
 | `IStagePlanning`: `discover`, `planning_info`, `select_shape` | `curf/simulator/runtime/planning.hpp` | When the pipeline config sets `execution.memory_plan`. |
 | `ICollectionStart` | `curf/simulation/interfaces.hpp` | Only for session re-arm (a new collection on a prepared pipeline). Without it the stage cannot be re-armed. |
+| `IParamUpdateStage` (a marker with no methods) | `curf/simulator/runtime/capacity.hpp` | Only for a re-arm or restage that replaces model parameters (`DwellUpdate::params`): the Session accepts one only when every stage of the pipeline implements it ([stages and parameter replacement](support-rearm.md#stages-and-parameter-replacement)). |
+| `IStageDescriptionUpdate`: `staged_description` | `curf/simulator/runtime/capacity.hpp` | Only for an `IStageCapacity` stage whose published descriptions follow its bound models when a re-arm replaces their parameters. |
 | `IStageDrainStatus`, `IRunFaultObserver` | `curf/simulator/runtime/run_outcome.hpp` | Optional: report a fault found only after device work completes; mark output incomplete after a run fault or a stop. |
 | Registration: `Registry::add_stage`, `create_stage<T>`, `delete_stage`, `CURF_DEFINE_PLUGIN` | `curf/simulator/runtime/registry.hpp`, `curf/simulator/runtime/factory.hpp`, generated `curf_plugin_build.hpp` | Always. |
 

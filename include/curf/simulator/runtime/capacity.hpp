@@ -110,4 +110,46 @@ namespace curf {
       return success();
     }
   };
+
+  /**
+   * Optional extension of an IStageCapacity stage whose published SignalBlock descriptions
+   * follow its bound models when a re-arm replaces their parameters (DwellUpdate::params,
+   * IParamUpdate). The stage derives the new descriptions in its check_collection_start, which
+   * runs after the models took the new parameters, and installs them in its
+   * apply_collection_start. After every check_collection_start succeeded, the Session reads
+   * staged_description for each described output that another stage consumes; a description
+   * that differs from the one that consumer was composed with, or that is absent now, refuses the
+   * re-arm with not_supported (the consumer keeps the composed one), and nothing changes. An output
+   * that only the caller pulls may change.
+   */
+  class CURF_RUNTIME_EXPORT IStageDescriptionUpdate {
+   public:
+    virtual ~IStageDescriptionUpdate();
+    /**
+     * The description output `port` publishes after the re-arm being checked, as the last
+     * check_collection_start derived it; null when the port has none. Changes no state.
+     */
+    virtual const SignalDescription* staged_description(std::size_t port) const noexcept = 0;
+  };
+
+  /**
+   * Optional marker of a stage that follows parameter replacement: a re-arm or restage whose
+   * update carries parameter entries (DwellUpdate::params, IParamUpdate) is accepted only when
+   * every stage of the pipeline implements it; otherwise the Session refuses it with
+   * not_supported, naming the first stage without it, before any model takes the new
+   * parameters. A re-arm without parameter entries does not consult it.
+   *
+   * By implementing it, a stage promises that every value it derives from a bound model or
+   * from the timeline description (a carrier, a pulse interval, a noise power, a filter, a
+   * weight or an axis) is derived again in its collection start (ICollectionStart), from the
+   * models as they are after the replacement, and that nothing it derived at composition or at
+   * prepare, and nothing it published in a port's description or axes at composition,
+   * survives a replacement. A stage whose consumers were composed with such a value cannot
+   * make that promise. The shipped simulation stages (curf.simulation.stage.schedule,
+   * .scatter, .synthesize and .receive) implement it; no processing or writer stage does.
+   */
+  class CURF_RUNTIME_EXPORT IParamUpdateStage {
+   public:
+    virtual ~IParamUpdateStage();
+  };
 }  // namespace curf

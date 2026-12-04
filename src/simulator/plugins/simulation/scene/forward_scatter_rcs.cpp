@@ -75,7 +75,8 @@ namespace curf::scene {
     // in `areas_` (sorted by ID); see the file comment.
     class ForwardScatter final : public IRcsModel,
                                  public IModelBinder,
-                                 public CollectionIndependent {
+                                 public CollectionIndependent,
+                                 public IParamUpdateModel {
      public:
       static constexpr ModelSlotInfo kSlots[] = {{"base", "IRcsModel", 1, 2, 0}};
 

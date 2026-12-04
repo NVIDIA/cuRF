@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # complex_scene
 
-This directory builds `curf_complex_scene_plugin` with OptiX headers. Callable geometry, scattering, and tracer libraries are built under `src/simulation/complex_scene/`.
+This directory builds `curf_complex_scene_plugin` in every build. With the OptiX headers it has every mechanism; without them it has the mesh model and `curf.complex_scene.table` (scatterer tables), and `stage/solvers_unavailable.cpp` stands in for the solver side so the PO, SBR, points and scene types refuse when created. Callable geometry, scattering, and tracer libraries are built under `src/simulation/complex_scene/`; `cuRF::complex_scene_mesh` there needs no OptiX.
 
 ## Layout
 

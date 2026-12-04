@@ -13,6 +13,7 @@
 
 #include <curf/simulation/radio/definitions.hpp>
 #include <curf/simulation/radio/stepped_fm.hpp>
+#include <optional>
 
 #include "common/model_support.hpp"
 #include "radio/knot_rules.hpp"
@@ -80,26 +81,62 @@ namespace curf::scene::detail {
   // A prepared fast-time timeline can restart for the next collection
   // (ICollectionTimeline, Session::rearm): next_collection stages the new
   // epoch, collection ID, transmission IDs and (generated PD) jittered times,
-  // and apply_collection_start commits them. Everything else stays fixed.
+  // and apply_collection_start commits them. Everything else stays fixed. Before
+  // the first re-arm, restage_collection (ICollectionRestage, Session::restage)
+  // stages the configured collection again at a new epoch, with its collection
+  // ID and transmission IDs unchanged. Collection j's transmission IDs are its
+  // base IDs plus transmission_id_offset plus a shift, the sum of the largest
+  // base ID of every earlier collection (j max(base IDs) while the base IDs stay
+  // as configured), which the staged collection reports
+  // (CollectionStart::transmission_id_shift) while its base IDs are the
+  // configured ones, and kUnknownTransmissionIdShift otherwise.
+  //
+  // A re-arm or restage can also replace the parameters of a prepared
+  // fast-time timeline (IParamUpdate) with ones that differ only in
+  // carrier_hz, peak_power_w and tx_loss, which the transmit rows and the
+  // description then carry, and, for generated pulse timing without fill
+  // pulses or look-back, in the receive layout: the pulse count, the PRF or
+  // PRI pattern, the jitter bound and seed, the transmission IDs and axis0
+  // (the range gate start). The layout is held pending: the queries keep
+  // answering for the current collection, the next staged collection is laid
+  // out with it, and its collection start commits it. epoch_gps_ns,
+  // collection_id and transmission_id_offset are the collection's identity:
+  // the check ignores them and the replacement keeps the identity the timeline
+  // has, which only next_collection and restage_collection change.
   class Timeline final : public ITimeline,
                          public IDdmTimeline,
                          public ITruthControl,
                          public IModelBinder,
                          public ICollectionTimeline,
-                         public ICollectionStart {
+                         public ICollectionRestage,
+                         public ICollectionStart,
+                         public IParamUpdate,
+                         public IParamUpdateModel {
    public:
     // Slot: waveform (IWaveform, FMCW form), bound exactly when dechirped.
     static constexpr ModelSlotInfo kSlots[] = {{"waveform", "IWaveform", 1, 0, 0, true}};
 
-    explicit Timeline(const Params&);
+    explicit Timeline(const Params& params) : Timeline(params, nullptr) {}
     ModelInfo info() const noexcept override;
     Status bind(const ModelBindings&) noexcept override;
     Status set_truth_enabled(bool) noexcept override;
     Status prepare(const RunContext&) noexcept override;
 
     Status next_collection(const Epoch* start, CollectionStart& out) noexcept override;
+    Status restage_collection(const Epoch* start, CollectionStart& out) noexcept override;
     Status check_collection_start(const CollectionStart&) const noexcept override;
     Status apply_collection_start(const CollectionStart&) noexcept override;
+
+    // Parameters a fast-time timeline constructed from them would have, differing from this
+    // one's only in carrier_hz, peak_power_w and tx_loss, in the receive layout when both
+    // generate their pulse timing without fill pulses or look-back (see above), and in the
+    // ignored identity; anything else is refused with not_supported, as is a timeline of
+    // another domain. replace_params takes the transmit values at once and holds a changed
+    // layout for the next collection start; it reserves host table capacity for it, so the
+    // start does not allocate.
+    Status check_params(const Params& params) const noexcept override;
+    Status replace_params(const Params& params) noexcept override;
+    std::uint64_t params_revision() const noexcept override { return revision_; }
 
     Status describe(TimelineDescription&) const noexcept override;
     Status ddm_code(DdmCodeDescription&) const noexcept override;
@@ -120,6 +157,10 @@ namespace curf::scene::detail {
                         std::int32_t count,
                         std::int32_t& row,
                         std::int32_t& rows) const noexcept;
+    // The timeline of `params`; with `identity`, one that takes its collection identity
+    // (epoch, collection ID and transmission_id_offset) from that timeline and ignores the
+    // identity `params` carry, as a parameter replacement does (candidate_values).
+    Timeline(const Params& params, const Timeline* identity);
     // Transmissions with times in [begin_s, end_s), seconds from sampling.epoch.
     Status transmission_span(double begin_s,
                              double end_s,
@@ -151,13 +192,65 @@ namespace curf::scene::detail {
     // the last window (generated timing), else the last pulse plus one PRI
     // (uniform) or plus its receive gate.
     double collection_end_s() const noexcept;
+    // The checks every restart begins with: a prepared fast-time timeline.
+    Status restart_ready() const noexcept;
+    // Stage collection `collection_id`, the pipeline's `dwell`-th, at `epoch`, laid out with
+    // the pending layout when a replacement left one (else the current one): its base
+    // transmission IDs offset by transmission_id_offset plus `shift`, generated PD jitter
+    // drawn from those IDs, and a refusal of anything that would change the window sampling
+    // or the description beyond its epoch and collection ID (and what a replacement
+    // changed). `out` reports `shift` while the base IDs are the configured ones.
+    Status stage(Epoch epoch,
+                 std::uint64_t collection_id,
+                 std::uint64_t dwell,
+                 std::int64_t shift,
+                 CollectionStart& out) noexcept;
+
+    // The transmit values a parameter replacement may change.
+    struct TransmitValues {
+      double carrier_hz = 0, peak_power_w = 0, tx_loss = 1;
+    };
+    // The receive layout of generated pulse timing without fill pulses or look-back, which a
+    // parameter replacement may also change: the window count, axis0, each window's
+    // unjittered time and the end of the last window (seconds from the epoch), the jitter
+    // law, and the base transmission IDs (without transmission_id_offset), their maximum (the
+    // step of the next collection's shift) and whether they are the configured ones.
+    struct Layout {
+      std::int32_t windows = 0;
+      double axis0 = 0, end_s = 0;
+      std::vector<double> nominal_s;
+      std::uint64_t jitter_seed = 0;
+      double jitter_bound_s = 0;
+      std::vector<std::int64_t> base_ids;
+      std::int64_t step = 0;
+      bool configured_ids = true;
+    };
+    // Whether the receive layout is replaceable: generated fast-time pulse timing without
+    // fill pulses or look-back.
+    bool replaceable_layout() const noexcept {
+      return generated_timing && sampling.domain == Domain::fast_time && fill_count == 0 &&
+             lookback_s == 0 && !pd_nominal_s.empty();
+    }
+    // The transmit values of `params` and, into `layout`, its receive layout when it differs
+    // from the current one (`changed`), when check_params accepts them.
+    Status candidate_values(const Params& params,
+                            TransmitValues& out,
+                            Layout* layout,
+                            bool& changed) const noexcept;
+    // Whether `other` (constructed from new parameters) equals this timeline as configured,
+    // apart from its transmit values, its receive layout when both have a replaceable one,
+    // and its collection identity (epoch, collection ID and transmission_id_offset, and what
+    // they derive: offset IDs and jittered times).
+    bool same_but_replaceable(const Timeline& other) const noexcept;
 
     // A restart staged by next_collection: rows in history order (generated
-    // timing) or window order (explicit times).
+    // timing) or window order (explicit times), the shift of its IDs, and whether it was laid
+    // out with the pending layout.
     struct StagedCollection {
-      bool valid = false;
+      bool valid = false, replaced = false, configured_ids = true;
       Epoch epoch{};
       std::uint64_t collection_id = 0, dwell = 0;
+      std::int64_t shift = 0;
       std::vector<double> times;
       std::vector<std::int64_t> ids;
       TimelineDescription description{};
@@ -167,7 +260,7 @@ namespace curf::scene::detail {
     // Construction details, written only by timeline.cpp setup helpers.
     Sampling sampling{};
     // transmission_id_offset O: the authored IDs T run as T + O, and re-arm j
-    // uses T + O + j max(T).
+    // uses T + O + the shift of collection j (j max(T) while T stays as configured).
     std::int64_t id_offset = 0;
     std::array<c64, 2> nominal_rx_jones{{{1, 0}, {0, 0}}};  // Receive polarization reference.
     bool nominal_rx_jones_authored = false;
@@ -193,12 +286,21 @@ namespace curf::scene::detail {
    private:
     TimelineDescription description_{};
     bool complete_ = false, bound_ = false, prepared_ = false, truth_enabled_ = true;
-    // The configured transmission IDs (history rows with generated timing,
-    // else windows) and their maximum, the per-dwell ID offset.
-    std::vector<std::int64_t> configured_ids_;
+    // The current collection's base transmission IDs (history rows with generated timing,
+    // else windows; without transmission_id_offset) and their maximum, the step its
+    // successor's shift adds; the IDs as constructed (the configured ones), and whether the
+    // current base IDs are those.
+    std::vector<std::int64_t> configured_ids_, original_ids_;
     std::int64_t id_step_ = 0;
+    bool configured_ids_kept_ = true;
+    // The current collection's dwell count and transmission-ID shift.
     std::uint64_t dwell_ = 0;
+    std::int64_t shift_ = 0;
     StagedCollection staged_;
+    // A receive layout taken by replace_params for the next collection start (`replaced_`).
+    Layout pending_;
+    bool replaced_ = false;
+    std::uint64_t revision_ = 0;  // replace_params calls that succeeded
   };
 
   // ---------------------------------------------------------------------------
@@ -263,7 +365,7 @@ namespace curf::scene::detail {
 
   // Platform motion: linear or sampled knots. SampledKinematics adds knot
   // replacement to the sampled law.
-  class Kinematics : public IKinematics, public CollectionIndependent {
+  class Kinematics : public IKinematics, public CollectionIndependent, public IParamUpdateModel {
    public:
     Kinematics(const Params&, KinematicsLaw);
     ModelInfo info() const noexcept override;
@@ -310,7 +412,9 @@ namespace curf::scene::detail {
   // Analytic horizontal track (curf.simulation.platform.track): stationary, constant
   // velocity, constant turn rate or serpentine, at any time before or after
   // its reference epoch. The body yaw follows the heading; z stays fixed.
-  class TrackMotion final : public IKinematics, public CollectionIndependent {
+  class TrackMotion final : public IKinematics,
+                            public CollectionIndependent,
+                            public IParamUpdateModel {
    public:
     explicit TrackMotion(const Params&);
     ModelInfo info() const noexcept override;
@@ -335,7 +439,8 @@ namespace curf::scene::detail {
   // base body axes, then yaw, pitch and roll applied after the base attitude.
   class OscillationMotion final : public IKinematics,
                                   public IModelBinder,
-                                  public CollectionIndependent {
+                                  public CollectionIndependent,
+                                  public IParamUpdateModel {
    public:
     static constexpr ModelSlotInfo kSlots[] = {{"base", "IKinematics", 1, 0, 0}};
     explicit OscillationMotion(const Params&);
@@ -364,10 +469,61 @@ namespace curf::scene::detail {
 
   // The pulsed waveform model (single waveform, ID zero) for the six exact
   // families. Host tables stay here as the upload source; prepare uploads
-  // them once and sets the device pointers in `form`.
-  class Waveform final : public IWaveform, public CollectionIndependent {
+  // them and sets the device pointers in `form`, and a collection start after
+  // a replacement uploads them again into the same storage. A phase code's device
+  // table holds chip_capacity chips (the chip_capacity parameter, or the
+  // configured count), so a code of another length within it is rewritten in
+  // place.
+  //
+  // Replaceable parameters (IParamUpdate, waveform_params.cpp): any parameter
+  // of the configured family whose tables keep their size: a phase code of
+  // up to chip_capacity chips, a stepped-FM pulse of the configured step
+  // count. replace_params replaces the host state at once (the synthesize
+  // stage and the other components read the new form in their collection
+  // start checks); the device tables are rewritten by the next
+  // apply_collection_start. The state before the first replacement of a
+  // re-arm is kept until that collection start, so that the restore with the
+  // parameters before it (which the Session sends after a refusal) returns
+  // exactly that state, chips replaced by replace_chips included.
+  class Waveform final : public IWaveform,
+                         public ICollectionStart,
+                         public IParamUpdate,
+                         public IParamUpdateModel {
    public:
-    explicit Waveform(const Params&);
+    // The authored family, as the parameters name it.
+    enum class Variant : std::uint8_t {
+      lfm,
+      gaussian,
+      rectangular,
+      barker13,
+      phase_code,
+      barker,
+      polyphase,
+      stepped_fm,
+      ideal_fd
+    };
+    // A named code's generator inputs; chips generated from equal inputs are equal.
+    struct NamedCode {
+      bool valid = false;
+      std::uint8_t family = 0;  // radio::PhaseCodeFamily
+      std::int64_t count = 0, sequence_index = 0;
+      bool operator==(const NamedCode&) const = default;
+    };
+    // Everything replace_params replaces, apart from the device tables.
+    struct HostState {
+      Variant variant = Variant::lfm;
+      WaveformInfo description{};
+      WaveformForm law{};
+      std::vector<c128> chips, param_chips;
+      std::vector<double> edges, step_frequencies_hz, step_edges_s;
+      NamedCode named{};
+      std::int64_t authored_capacity = 0;
+      bool overridden = false, upload_pending = false;
+    };
+
+    // `reuse`: a model whose named code, when generated from the same inputs, is copied
+    // instead of generated again.
+    explicit Waveform(const Params&, const Waveform* reuse = nullptr);
     ModelInfo info() const noexcept override;
     Status prepare(const RunContext&) noexcept override;
     std::int32_t count() const noexcept override { return 1; }
@@ -396,19 +552,60 @@ namespace curf::scene::detail {
     Status check_chips(std::uint32_t, std::span<const c128>) const noexcept override;
     Status replace_chips(std::uint32_t, std::span<const c128>) noexcept override;
 
+    // The parameters of the configured family whose tables keep their size
+    // (waveform_params.cpp).
+    Status check_params(const Params& params) const noexcept override;
+    Status replace_params(const Params& params) noexcept override;
+    std::uint64_t params_revision() const noexcept override { return revision; }
+
+    // The collection start rewrites the device tables after a replacement and
+    // drops the state kept for a restore.
+    Status check_collection_start(const CollectionStart&) const noexcept override {
+      return success();
+    }
+    Status apply_collection_start(const CollectionStart&) noexcept override;
+
     WaveformInfo description{};
     WaveformForm law{};
+    Variant variant = Variant::lfm;
 
     std::vector<c128> chip_storage;    // Host chips [phase_code.count].
     std::vector<double> edge_storage;  // Host chip edges [count + 1], seconds.
-    Tensor code_storage;               // Device copy of chips then edges.
-    Stream upload_stream;              // The setup stream that wrote code_storage.
+    // Device copy: chips [chip_capacity], then edges [chip_capacity + 1].
+    Tensor code_storage;
+    Stream upload_stream;  // The setup stream that wrote the device tables.
+    // Phase codes: chip slots of the device table (chip_capacity, or the
+    // configured count when it is absent: authored_capacity 0).
+    std::int64_t chip_capacity = 0, authored_capacity = 0;
+    // The chips of the parameters while replace_chips overrides them
+    // (`overridden`); reserved for the count, so replace_chips allocates
+    // nothing.
+    std::vector<c128> param_chips;
+    bool overridden = false;
+    NamedCode named{};
 
     std::vector<double> step_frequencies_hz;  // Host [num_steps].
     std::vector<double> step_edges_s;         // Host [num_steps + 1].
     Tensor step_storage;                      // Device copy of frequencies then edges.
 
     bool prepared = false;
+    // The host tables differ from the device ones until the next collection start.
+    bool upload_pending = false;
+    // The state before the first replacement since the last collection start.
+    bool trial = false;
+    HostState backup{};
+    std::uint64_t revision = 0;  // replace_params calls that succeeded
+
+   private:
+    // The model constructed from `params` (with this one's named code reused), when this one
+    // can take its parameters in place.
+    Status candidate_of(const Params& params, std::optional<Waveform>& out) const noexcept;
+    // Swap the replaceable host state with `state`, keeping the device pointers.
+    void swap_state(HostState& state) noexcept;
+    // Point the law at the device tables (after prepare).
+    void point_law() noexcept;
+    // Copy the host tables to the device tables on the upload stream and wait.
+    Status upload_tables() noexcept;
   };
 
   // curf.simulation.waveform.fmcw: the ramp law of an FMCW sweep. An up or
@@ -469,7 +666,9 @@ namespace curf::scene::detail {
 
   // Vacuum or a constant power loss. apply scales amplitudes by 1/sqrt(loss)
   // and marks the atmosphere applied.
-  class Propagation final : public IPropagation, public CollectionIndependent {
+  class Propagation final : public IPropagation,
+                            public CollectionIndependent,
+                            public IParamUpdateModel {
    public:
     Propagation(const Params&, bool is_constant);
     ModelInfo info() const noexcept override;

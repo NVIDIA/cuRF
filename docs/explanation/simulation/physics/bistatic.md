@@ -88,7 +88,8 @@ wavelength; host and device use the same FP64 expressions
 - Receiver motion during a window: the receive position is fixed at the window's receive
   time for all of its samples. With `intra_pulse_velocity` the in-pulse Doppler does include
   both sites' velocities (each leg's relative range rate, see
-  [signal synthesis](signal-synthesis.md#equations)), but the direct path has none.
+  [signal synthesis](signal-synthesis.md#equations)), and the direct path gets the baseline's
+  range rate.
 - Forward-scatter shape beyond an equal-area disk: the lobe depends only on $A$, $\lambda$
   and $\beta$, not on the target's orientation or outline, and it adds in power to the
   monostatic RCS (no interference between the two).
@@ -225,6 +226,8 @@ The checks of `physics.pipeline.bistatic` and the tolerances it asserts:
 | The same under non-linear motion (`curf.simulation.platform.track` transmitter at constant turn rate, `curf.simulation.platform.sampled` receiver on a climbing arc) | as above; TX poses to 1e-12, RX poses bitwise |
 | Truth leg ranges, bistatic angle, range, Doppler and signal power | ranges rtol 1e-12, angles 1e-12 rad, Doppler rtol 1e-9, power rtol 1e-5 |
 | Direct path at delay $D/c$ with $\sqrt{P_t/L}\,\lambda/(4\pi D)\,H_tH_r$ | magnitude rtol 1e-5, phase 1e-4 rad |
+| With `intra_pulse_velocity`, the direct path times $e^{-i2\pi f_D t}$, $f_D$ from the baseline's range rate; the stop-and-hop pulse misses by more than 10 times the phase tolerance | as above |
+| With look-back, the direct path of a pulse heard across a block boundary in one block of 8 windows and in two of 4 (receiver crossing the baseline): the same with `intra_pulse_velocity`; with `stop_and_hop` the boundary window scales by the ratio of the paired windows' gains | as above |
 | A four-element array on a receiver turned 90°: phase centers are the body offsets rotated by the receive attitude, and the beam peaks at the target's body azimuth at its range-sum bin | pass |
 | Each example target's map peak at its range-sum and Doppler bins, detection within one bin | pass |
 | Forward-scatter truth RCS equals the closed form at each pulse's geometry (β near 179°, 175°, 150°), and every echo sample uses that RCS; a Swerling-2 target near 178° fluctuates | rtol 1e-9 (RCS), 1e-5 (samples and power); the Swerling-2 target is checked for fluctuation only |
@@ -246,8 +249,8 @@ clustering reports range-sum and range-rate-sum coordinates.
   link. Scalar antennas and receive arrays (`curf.simulation.scene.array`) are accepted.
 - STC from `receiver_hw` refuses bistatic input.
 - The receive position is held for a whole window (the in-pulse Doppler of
-  `intra_pulse_velocity` covers the receiver's motion to first order); the direct path has no
-  in-pulse Doppler.
+  `intra_pulse_velocity` covers the receiver's motion to first order, the direct path's
+  included).
 - Forward scatter is an incoherent disk-silhouette lobe; it has no orientation or
   shape dependence.
 - Truth `range_m` is half the range sum.

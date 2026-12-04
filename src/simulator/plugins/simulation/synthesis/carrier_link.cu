@@ -250,6 +250,7 @@ namespace curf::scene::detail {
                            const PulseBlock& pulse,
                            const IAntennaPattern& tx,
                            const IAntennaPattern& rx,
+                           bool at_transmit,
                            TensorView& gain) noexcept {
     const std::int64_t rows = pulse.header.tx_count, channels = pulse.channels.shape[0];
     if (rows < 0 || channels < 1 || static_cast<std::size_t>(rows) > transmissions_ ||
@@ -282,6 +283,7 @@ namespace curf::scene::detail {
           static_cast<std::size_t>(channels),
           count,
           rows_,
+          at_transmit,
           static_cast<double*>(tx_directions.data),
           static_cast<double*>(rx_directions.data),
           static_cast<double*>(frequency.data),
@@ -337,6 +339,7 @@ namespace curf::scene::detail {
                                                  1,
                                                  0,
                                                  ReceiveRows{},
+                                                 false,
                                                  nullptr,
                                                  nullptr,
                                                  nullptr,

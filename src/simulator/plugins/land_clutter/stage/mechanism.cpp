@@ -68,6 +68,44 @@ namespace curf::land_clutter {
     return status;
   }
 
+  // The earliest support origin, the latest support end and the largest finite bandwidth over
+  // the bound waveform's IDs.
+  Status LandClutter::waveform_extent(double& origin_s,
+                                      double& support_end_s,
+                                      double& bandwidth_hz) const noexcept {
+    const std::int32_t ids = waveform_->count();
+    if (ids < 1) return invalid("land clutter waveform exposes no waveform ID");
+    origin_s = std::numeric_limits<double>::infinity();
+    support_end_s = -origin_s;
+    bandwidth_hz = 0;
+    for (std::int32_t id = 0; id < ids; ++id) {
+      WaveformForm form{};
+      const Status status = waveform_->form(static_cast<std::uint32_t>(id), form);
+      if (!is_ok(status)) return status;
+      if (!std::isfinite(form.sample_origin_s) || !std::isfinite(form.support_end_s))
+        return invalid("land clutter waveform support is not finite");
+      origin_s = std::min(origin_s, form.sample_origin_s);
+      support_end_s = std::max(support_end_s, form.support_end_s);
+      if (std::isfinite(form.bandwidth_hz))
+        bandwidth_hz = std::max(bandwidth_hz, form.bandwidth_hz);
+    }
+    return success();
+  }
+
+  // The receive span and the automatic patch spacing follow the waveform's support and
+  // bandwidth at bind; a re-arm that replaced the waveform's parameters must keep them.
+  Status LandClutter::check_waveform() const noexcept {
+    double origin_s = 0, support_end_s = 0, bandwidth_hz = 0;
+    const Status status = waveform_extent(origin_s, support_end_s, bandwidth_hz);
+    if (!is_ok(status)) return status;
+    if (origin_s != waveform_origin_s_ || support_end_s != waveform_end_s_ ||
+        bandwidth_hz != waveform_bandwidth_hz_)
+      return {StatusCode::not_supported,
+              "land clutter is built for the waveform support and bandwidth it was prepared "
+              "with; a waveform change needs a new run"};
+    return success();
+  }
+
   // Check every region against the bound carrier, bandwidth and timing; count patches.
   Status LandClutter::bind_checked(const ModelBindings& bindings) {
     timeline_ = dynamic_cast<const ITimeline*>(bindings.at(kTimelineSlot));
@@ -84,21 +122,10 @@ namespace curf::land_clutter {
       return invalid("land clutter timeline description is invalid");
 
     // Waveform support and bandwidth over every ID.
-    const std::int32_t ids = waveform_->count();
-    if (ids < 1) return invalid("land clutter waveform exposes no waveform ID");
-    double origin_s = std::numeric_limits<double>::infinity(), support_end_s = -origin_s,
-           bandwidth_hz = 0;
-    for (std::int32_t id = 0; id < ids; ++id) {
-      WaveformForm form{};
-      status = waveform_->form(static_cast<std::uint32_t>(id), form);
-      if (!is_ok(status)) return status;
-      if (!std::isfinite(form.sample_origin_s) || !std::isfinite(form.support_end_s))
-        return invalid("land clutter waveform support is not finite");
-      origin_s = std::min(origin_s, form.sample_origin_s);
-      support_end_s = std::max(support_end_s, form.support_end_s);
-      if (std::isfinite(form.bandwidth_hz))
-        bandwidth_hz = std::max(bandwidth_hz, form.bandwidth_hz);
-    }
+    status = waveform_extent(waveform_origin_s_, waveform_end_s_, waveform_bandwidth_hz_);
+    if (!is_ok(status)) return status;
+    const double origin_s = waveform_origin_s_, support_end_s = waveform_end_s_,
+                 bandwidth_hz = waveform_bandwidth_hz_;
     // With PD history (fast time and a
     // look-back), synthesis requires every heard echo to end within the look-back, so the
     // upper edge is lookback + axis0 - e_max, less the margin.

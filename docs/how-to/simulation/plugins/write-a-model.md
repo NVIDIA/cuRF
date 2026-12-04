@@ -114,6 +114,12 @@ Units and frames follow [Conventions](../../../reference/simulation/conventions.
   completes) or `immutable_model` (any time; no per-call mutation). The ADC
   uses `immutable_model`.
 
+A re-arm or restage that replaces model parameters (`DwellUpdate::params`) is accepted only
+when every model of the pipeline declares the marker `IParamUpdateModel`. Nothing inherits
+it, so a plug-in model names it in its own base list. A model whose own parameters can be
+replaced also implements `IParamUpdate`. See
+[stages and parameter replacement](support-rearm.md#stages-and-parameter-replacement).
+
 ### Waveforms: a closed family list
 
 The synthesize stage reads the waveform through `form(id, out)` and evaluates the

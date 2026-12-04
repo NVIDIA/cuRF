@@ -210,7 +210,8 @@ namespace curf::scene::detail {
     class Schedule final : public IStage,
                            public StagePlanning,
                            public IStageCapacity,
-                           public ICollectionStart {
+                           public ICollectionStart,
+                           public IParamUpdateStage {
       ITimeline* timeline_ = nullptr;
       IKinematics* platform_ = nullptr;
       // The receive poses' source: the receiver platform, or the platform.

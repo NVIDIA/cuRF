@@ -19,7 +19,7 @@
 set -Eeuo pipefail
 export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
-root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+root="$(cd "$(dirname "$0")/../../../../../.." && pwd)"
 study_dir="${root}/examples/simulation/scenarios/maritime/ship-sea-sar/study"
 cd "${study_dir}"
 
@@ -44,9 +44,9 @@ if [[ -d "${output_dir}" && -n "$(ls -A "${output_dir}")" ]]; then
   exit 1
 fi
 mkdir -p "${output_dir}"
-git -C "${root}" rev-parse HEAD > "${output_dir}/commit.txt"
-git -C "${root}" log -1 --format='%H %cs (last commit touching the study)' -- "${study_dir}" >> "${output_dir}/commit.txt"
-git -C "${root}" status --short -- "${study_dir}" > "${output_dir}/study_status.txt"
+{ git -C "${root}" rev-parse HEAD 2>/dev/null || echo unknown; } > "${output_dir}/commit.txt"
+{ git -C "${root}" log -1 --format='%H %cs (last commit touching the study)' -- "${study_dir}" 2>/dev/null || echo "(not a git checkout)"; } >> "${output_dir}/commit.txt"
+{ git -C "${root}" status --short -- "${study_dir}" 2>/dev/null || echo "(not a git checkout)"; } > "${output_dir}/study_status.txt"
 (cd "${study_dir}" && find . -type f -not -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum) \
   > "${output_dir}/study_manifest.sha256"
 sha256sum "${output_dir}/study_manifest.sha256" | cut -d' ' -f1 > "${output_dir}/study_hash.txt"

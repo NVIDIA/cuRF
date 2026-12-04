@@ -10,9 +10,12 @@
  * scenario builders then write the simulation models and stages. The typed path edits the
  * result only where the scenario cannot express it: the scene's trajectory targets (the
  * point scene's trajectory mode, which a re-arm can replace in place), sampled platforms,
- * the timeline's staggered PRI, jitter, transmit loss and transmission-ID offset (fast time;
- * FMCW: transmit loss only), and the execution section of a Session (memory plan, queue
- * budget, work limits sized from the capacity).
+ * the timeline's staggered PRI, jitter, transmit loss, transmission-ID offset and receive
+ * reference for analytic patterns (fast time; FMCW: transmit loss only), the waveform's chip
+ * reservation (capacity.max_chips), and the execution section of a Session (memory plan, queue
+ * budget, work limits sized from the capacity). With TargetsIn::arrays the scene's trajectory
+ * targets are left out of the tree (the Simulator loads them after prepare with a restage),
+ * so the tree depends on the targets only through their forward-scatter list.
  *
  * The build is arranged by what varies:
  * - the mode (a switch on ConfigData::mode): the radar section's timing and transmit keys
@@ -352,8 +355,8 @@ namespace curf::simulator_detail {
       return list;
     }
 
-    // Node -> ParamTree; counts the values.
-    ParamTree convert(const Node& node, std::size_t& count) {
+    // Node -> ParamTree; counts the values (convert).
+    ParamTree to_tree(const Node& node, std::size_t& count) {
       ++count;
       switch (node.kind()) {
         case Node::Kind::null:
@@ -368,12 +371,12 @@ namespace curf::simulator_detail {
           return {node.string()};
         case Node::Kind::list: {
           ParamTree list = ParamTree::list();
-          for (const Node& item : node.items()) list.push(convert(item, count));
+          for (const Node& item : node.items()) list.push(to_tree(item, count));
           return list;
         }
         case Node::Kind::map: {
           ParamTree map = ParamTree::object();
-          for (const auto& [key, value] : node.entries()) map.set(key, convert(value, count));
+          for (const auto& [key, value] : node.entries()) map.set(key, to_tree(value, count));
           return map;
         }
       }
@@ -628,6 +631,19 @@ namespace curf::simulator_detail {
       // domain through the scenario's IDs, pulse_keys).
       if (identity.id_offset != 0 && !frequency)
         params.set("transmission_id_offset", identity.id_offset);
+      // A beam steered in elevation tilts an analytic pattern, which then reports itself
+      // polarized; the scatter stage needs an authored receive reference for that. The scenario
+      // authors H only for a pattern that is already tilted, so a monostatic pipeline that can
+      // take a beam in place (rearm_blocker) authors the same H for every analytic pattern, and
+      // a steer applied in place needs nothing the composed pipeline lacks. H is also the
+      // reference an untilted scalar pair is checked against, and the timeline's default, so
+      // no sample changes. (The bistatic geometry refuses a tilted analytic pattern.)
+      if (!frequency && !config.receiver_platform && rearm_blocker(config) == nullptr &&
+          params.find("nominal_rx_jones") == nullptr &&
+          (config.antenna.transmit.value.type == AntennaType::analytic ||
+           config.antenna.receive.value.type == AntennaType::analytic))
+        params.set("nominal_rx_jones",
+                   Node::list({Node::list({1.0, 0.0}), Node::list({0.0, 0.0})}));
       timeline_model.set("params", params);
       pipeline.models.set(std::string(kTimelineModel), timeline_model);
     }
@@ -705,6 +721,31 @@ namespace curf::simulator_detail {
       }
     }
 
+    // The block size the pipeline of `config` is given: advanced.pulses_per_block, an upper
+    // bound, at most the dwell's pulses (setup() checked it against its own pulses; a later
+    // dwell may be shorter), or 0 for the memory planner's choice.
+    std::int64_t block_pulses(const ConfigData& config) noexcept {
+      return std::min(config.advanced.pulses_per_block, config.timing.value.pulses);
+    }
+
+    // A fast-time code shorter than capacity.max_chips gets a device table of max_chips chips,
+    // so a longer code within it is applied in place. At the code's length nothing is written:
+    // the model then reserves exactly its chips, as a scenario's waveform does. FMCW and the
+    // frequency domain rebuild for every waveform change, and reserve nothing.
+    void edit_waveform(const ConfigData& config, scenario_detail::Pipeline& pipeline) {
+      if (config.mode == Mode::fmcw || frequency_domain(config)) return;
+      const std::int64_t length = code_length(config.waveform);
+      if (length == 0 || config.capacity.max_chips <= length) return;
+      const Node* waveform = pipeline.models.find(std::string(kWaveformModel));
+      const Node* built = waveform ? waveform->find("params") : nullptr;
+      if (!built) throw std::logic_error("the scenario built no pulsed waveform");
+      Node waveform_model = *waveform;
+      Node params = *built;
+      params.set("chip_capacity", config.capacity.max_chips);
+      waveform_model.set("params", params);
+      pipeline.models.set(std::string(kWaveformModel), waveform_model);
+    }
+
     // Whether blocks hear earlier pulses: pulse-Doppler with history pulses (SAR has none).
     // The memory plan then needs an explicit block size, because a block's transmit rows
     // depend on where it starts.
@@ -719,7 +760,7 @@ namespace curf::simulator_detail {
     std::int64_t planned_windows(const ConfigData& config) {
       // With a sea the blocks are the clutter's max_block_rows (sea_block).
       if (sea_scatters(config)) return sea_block(config);
-      const std::int64_t authored = config.advanced.pulses_per_block;
+      const std::int64_t authored = block_pulses(config);
       if (history_pulses(config) && authored == 0)
         return std::min<std::int64_t>(config.timing.value.pulses, block_limit(config));
       // With meshes, as in FMCW, the scenario's blocks of at most 512 pulses.
@@ -746,8 +787,8 @@ namespace curf::simulator_detail {
         case Mode::pulse_doppler:
         case Mode::sar: {
           const Timing& timing = config.timing.value;
-          shape.windows = config.advanced.pulses_per_block > 0
-                              ? config.advanced.pulses_per_block
+          shape.windows = block_pulses(config) > 0
+                              ? block_pulses(config)
                               : std::min<std::int64_t>(timing.pulses, block_limit(config));
           const std::int64_t history = timing.history_pulses > 0 ? timing.history_pulses + 1 : 0;
           shape.tx_rows = history > 0 ? shape.windows + history : 1;
@@ -1083,10 +1124,15 @@ namespace curf::simulator_detail {
 
     struct Content {
       bool (*present)(const ConfigData& config);
-      void (*scenario)(const ConfigData& config, const DwellIdentity& identity, ParamTree& root);
+      // `targets_in` is read by the points only (TargetsIn::arrays).
+      void (*scenario)(const ConfigData& config,
+                       const DwellIdentity& identity,
+                       ParamTree& root,
+                       TargetsIn targets_in);
       void (*edit)(const ConfigData& config,
                    const DwellIdentity& identity,
-                   scenario_detail::Pipeline& pipeline);
+                   scenario_detail::Pipeline& pipeline,
+                   TargetsIn targets_in);
       WorkNeed (*work)(const ConfigData& config, const BlockShape& shape);
       std::span<const PathMapping> paths;
       bool bistatic;     // whether the bistatic geometry supports it
@@ -1127,15 +1173,17 @@ namespace curf::simulator_detail {
     //   velocity and body m<i>, as the scenario's own scene.
     void points_scenario(const ConfigData& config,
                          const DwellIdentity& /*identity*/,
-                         ParamTree& root) {
+                         ParamTree& root,
+                         TargetsIn targets_in) {
       const TargetsData& targets = config.targets;
       const bool plain = plain_scene(config);
-      // The scenario needs a target; a target-free dwell gets a placeholder that the scene
-      // edit removes again.
+      // With the targets as arrays (the trajectory form only) the scenario lists only the
+      // forward-scatter targets: the RCS model keeps their IDs and areas, and the scene takes
+      // every target after prepare.
+      const bool arrays = targets_in == TargetsIn::arrays && !plain;
       ParamTree target_list = ParamTree::list();
-      if (targets.targets.empty() && !plain)
-        target_list.push(object({{"id", 1}, {"position_m", ParamTree::list({0.0, 0.0, 0.0})}}));
       for (std::size_t j = 0; j < targets.targets.size(); ++j) {
+        if (arrays && !targets.targets[j].value.silhouette_area_m2) continue;
         ParamTree row = target_row(targets.targets[j].value, Vec3{0.0, 0.0, 0.0});
         if (plain) row.set("kinematics", knot_body_name(j));
         target_list.push(std::move(row));
@@ -1146,6 +1194,10 @@ namespace curf::simulator_detail {
         if (t.body) row.set("kinematics", motion_name(*t.body));
         target_list.push(std::move(row));
       }
+      // The scenario needs a target; a dwell without a listed target gets a placeholder that
+      // the scene edit removes again.
+      if (target_list.size() == 0 && !plain)
+        target_list.push(object({{"id", 1}, {"position_m", ParamTree::list({0.0, 0.0, 0.0})}}));
       if (plain && !targets.targets.empty()) {
         if (root.find("kinematics") == nullptr) root.set("kinematics", ParamTree::object());
         ParamTree* section = root.find("kinematics");
@@ -1219,17 +1271,21 @@ namespace curf::simulator_detail {
     // unbound (trajectory targets ride none; the models stay for the platforms).
     void points_edit(const ConfigData& config,
                      const DwellIdentity& identity,
-                     scenario_detail::Pipeline& pipeline) {
+                     scenario_detail::Pipeline& pipeline,
+                     TargetsIn targets_in) {
       if (plain_scene(config)) {
         plain_points_edit(identity, pipeline);
         return;
       }
+      // With the targets as arrays the scene is configured target-free (its slots, the
+      // targets' knot epoch and one knot) and takes them after prepare.
       const TargetsData& targets = config.targets;
+      const bool listed = targets_in == TargetsIn::tree && !targets.targets.empty();
       Node trajectory = Node::map();
       trajectory.set("epoch_gps_ns", targets.reference.gps_ns);
-      trajectory.set("times_s", node_reals(scene_times(targets)));
+      trajectory.set("times_s", listed ? node_reals(scene_times(targets)) : Node::list({0.0}));
       trajectory.set("knot_capacity", knot_capacity(config));
-      if (!targets.targets.empty()) {
+      if (listed) {
         Node rows = Node::list();
         for (const TargetData& data : targets.targets) {
           const TargetTrajectory& t = data.value;
@@ -1278,7 +1334,8 @@ namespace curf::simulator_detail {
 
     void clutter_scenario(const ConfigData& config,
                           const DwellIdentity& /*identity*/,
-                          ParamTree& root) {
+                          ParamTree& root,
+                          TargetsIn /*targets_in*/) {
       // NOLINTNEXTLINE(bugprone-unchecked-optional-access): called only when present
       root.set("clutter", clutter_section(*config.clutter, false));
     }
@@ -1290,7 +1347,8 @@ namespace curf::simulator_detail {
     // nothing is written.
     void clutter_edit(const ConfigData& /*config*/,
                       const DwellIdentity& identity,
-                      scenario_detail::Pipeline& pipeline) {
+                      scenario_detail::Pipeline& pipeline,
+                      TargetsIn /*targets_in*/) {
       if (!identity.motion_origin || identity.motion_origin->gps_ns == identity.epoch.gps_ns)
         return;
       const Node* built = pipeline.models.find(std::string(kClutterModel));
@@ -1342,7 +1400,8 @@ namespace curf::simulator_detail {
 
     void terrain_scenario(const ConfigData& config,
                           const DwellIdentity& /*identity*/,
-                          ParamTree& root) {
+                          ParamTree& root,
+                          TargetsIn /*targets_in*/) {
       // NOLINTNEXTLINE(bugprone-unchecked-optional-access): called only when present
       root.set("terrain", terrain_section(*config.terrain));
     }
@@ -1353,7 +1412,8 @@ namespace curf::simulator_detail {
     // that first dwell's own epoch the default is the same value and nothing is written.
     void terrain_edit(const ConfigData& /*config*/,
                       const DwellIdentity& identity,
-                      scenario_detail::Pipeline& pipeline) {
+                      scenario_detail::Pipeline& pipeline,
+                      TargetsIn /*targets_in*/) {
       if (!identity.motion_origin || identity.motion_origin->gps_ns == identity.epoch.gps_ns)
         return;
       const Node* built = pipeline.models.find(std::string(kTerrainClutterModel));
@@ -1398,7 +1458,10 @@ namespace curf::simulator_detail {
     // pinned.
     bool sea_present(const ConfigData& config) { return config.sea.has_value(); }
 
-    void sea_scenario(const ConfigData& config, const DwellIdentity& identity, ParamTree& root) {
+    void sea_scenario(const ConfigData& config,
+                      const DwellIdentity& identity,
+                      ParamTree& root,
+                      TargetsIn /*targets_in*/) {
       if (!sea_read(config)) return;
       // NOLINTNEXTLINE(bugprone-unchecked-optional-access): called only when present
       root.set("sea", sea_section(*config.sea, identity.epoch, identity.motion_origin));
@@ -1406,7 +1469,8 @@ namespace curf::simulator_detail {
 
     void sea_edit(const ConfigData& /*config*/,
                   const DwellIdentity& /*identity*/,
-                  scenario_detail::Pipeline& /*pipeline*/) {}
+                  scenario_detail::Pipeline& /*pipeline*/,
+                  TargetsIn /*targets_in*/) {}
 
     // As the scenario bounds the sea clutter: sea_scatter's int32 carrier capacity per
     // transmit row of every window and channel, 8 max(8, channels) bytes each. The clutter's own
@@ -1436,9 +1500,19 @@ namespace curf::simulator_detail {
     // and the sea's hulls are keys of those sections (terrain_section, sea_section).
     bool meshes_present(const ConfigData& config) { return !config.meshes.empty(); }
 
+    // Meshes whose models cannot restart: any mesh but a scatterer table (whose mechanism
+    // selects the next collection's bin at its start), or a mesh_scene.
+    bool meshes_block_rearm(const ConfigData& config) {
+      return config.mesh_scene.has_value() ||
+             std::any_of(config.meshes.begin(), config.meshes.end(), [](const MeshData& mesh) {
+               return mesh.value.scattering.method != MeshMethod::table;
+             });
+    }
+
     void meshes_scenario(const ConfigData& config,
                          const DwellIdentity& /*identity*/,
-                         ParamTree& root) {
+                         ParamTree& root,
+                         TargetsIn /*targets_in*/) {
       mesh_sections(config, root);
     }
 
@@ -1447,7 +1521,8 @@ namespace curf::simulator_detail {
     // continues its motion. A mesh on a motion model takes the model's reference (motion_entry).
     void meshes_edit(const ConfigData& config,
                      const DwellIdentity& identity,
-                     scenario_detail::Pipeline& pipeline) {
+                     scenario_detail::Pipeline& pipeline,
+                     TargetsIn /*targets_in*/) {
       if (!identity.motion_origin || identity.motion_origin->gps_ns == identity.epoch.gps_ns)
         return;
       for (std::size_t i = 0; i < config.meshes.size(); ++i) {
@@ -1488,14 +1563,16 @@ namespace curf::simulator_detail {
 
     void wakes_scenario(const ConfigData& config,
                         const DwellIdentity& /*identity*/,
-                        ParamTree& root) {
+                        ParamTree& root,
+                        TargetsIn /*targets_in*/) {
       // NOLINTNEXTLINE(bugprone-unchecked-optional-access): called only when present
       root.set("wakes", wakes_section(*config.wakes));
     }
 
     void wakes_edit(const ConfigData& /*config*/,
                     const DwellIdentity& /*identity*/,
-                    scenario_detail::Pipeline& /*pipeline*/) {}
+                    scenario_detail::Pipeline& /*pipeline*/,
+                    TargetsIn /*targets_in*/) {}
 
     WorkNeed wakes_work(const ConfigData& /*config*/, const BlockShape& /*shape*/) { return {}; }
 
@@ -1561,7 +1638,9 @@ namespace curf::simulator_detail {
                                   false,
                                   "meshes",
                                   {},
-                                  "the complex-scene models cannot restart for a next collection",
+                                  // Scatterer tables alone restart (content_rearm_blocker).
+                                  "the complex-scene models of a mesh other than a scatterer "
+                                  "table cannot restart for a next collection",
                                   nullptr},
                                  {wakes_present,
                                   wakes_scenario,
@@ -1642,15 +1721,17 @@ namespace curf::simulator_detail {
       return "";
     }
 
-    // The scenario-shaped tree of one dwell.
-    ParamTree scenario_tree(const ConfigData& config, const DwellIdentity& identity) {
+    // The scenario-shaped tree of one dwell (scenario_tree).
+    ParamTree scenario_document(const ConfigData& config,
+                                const DwellIdentity& identity,
+                                TargetsIn targets_in) {
       ParamTree root = object({{"curf", object({{"scenario", 1}})},
                                {"mode", mode_key(config.mode)},
                                {"domain", config.domain == SampleDomain::frequency ? "fd" : "td"},
                                {"epoch_gps_ns", identity.epoch.gps_ns}});
       motion_section(config, identity, root);
       for (const Content& content : kContents)
-        if (content.present(config)) content.scenario(config, identity, root);
+        if (content.present(config)) content.scenario(config, identity, root, targets_in);
       ParamTree radar = radar_section(config, identity);
       geometry_sections(config, identity, root, radar);
       root.set("radar", std::move(radar));
@@ -1660,15 +1741,17 @@ namespace curf::simulator_detail {
       return root;
     }
 
-    // Typed-path edits of the built pipeline: the geometry, the mode's timeline, the receive
-    // chain, each content, then the execution section.
-    void edit(const ConfigData& config,
-              const DwellIdentity& identity,
-              scenario_detail::Pipeline& pipeline) {
+    // Typed-path edits of the built pipeline (edit): the geometry, the mode's timeline and
+    // waveform, the receive chain, each content, then the execution section.
+    void edit_pipeline(const ConfigData& config,
+                       const DwellIdentity& identity,
+                       scenario_detail::Pipeline& pipeline,
+                       TargetsIn targets_in) {
       edit_platform(config, identity, pipeline);
       edit_timeline(config, identity, pipeline);
+      edit_waveform(config, pipeline);
       for (const Content& content : kContents)
-        if (content.present(config)) content.edit(config, identity, pipeline);
+        if (content.present(config)) content.edit(config, identity, pipeline, targets_in);
       pipeline.execution = execution_section(config, pipeline.execution);
     }
 
@@ -1823,14 +1906,34 @@ namespace curf::simulator_detail {
     }
   }  // namespace
 
+  ParamTree scenario_tree(const ConfigData& config,
+                          const DwellIdentity& identity,
+                          TargetsIn targets_in) {
+    return scenario_document(config, identity, targets_in);
+  }
+
+  void edit(const ConfigData& config,
+            const DwellIdentity& identity,
+            scenario_detail::Pipeline& pipeline,
+            TargetsIn targets_in) {
+    edit_pipeline(config, identity, pipeline, targets_in);
+  }
+
+  ParamTree convert(const Node& node, std::size_t& count) { return to_tree(node, count); }
+
+  bool targets_as_arrays(const ConfigData& config) noexcept {
+    return !config.targets.targets.empty() && !plain_scene(config);
+  }
+
   Status build_pipeline(const ConfigData& config,
                         const DwellIdentity& identity,
                         PipelineBuild& out,
                         config::Error& error,
+                        TargetsIn targets_in,
                         bool setup) noexcept {
     error = {};
     try {
-      const ParamTree tree = scenario_tree(config, identity);
+      const ParamTree tree = scenario_document(config, identity, targets_in);
       const scenario::RunIdentity run{kRunId, kScenarioId, kSceneVersion};
       const scenario_detail::Scenario scenario = scenario_detail::parse_scenario(tree.view(), run);
       if (setup)
@@ -1841,9 +1944,9 @@ namespace curf::simulator_detail {
       scenario_detail::add_radar(scenario, pipeline);
       scenario_detail::add_simulation(scenario, pipeline);
       scenario_detail::add_execution(scenario, {}, pipeline);
-      edit(config, identity, pipeline);
+      edit_pipeline(config, identity, pipeline, targets_in);
       PipelineBuild result;
-      result.pipeline = convert(pipeline.document(), result.nodes);
+      result.pipeline = to_tree(pipeline.document(), result.nodes);
       result.models = pipeline.models.entries().size();
       out = std::move(result);
       return success();
@@ -1964,7 +2067,9 @@ namespace curf::simulator_detail {
 
   const char* content_rearm_blocker(const ConfigData& config) noexcept {
     for (const Content& content : kContents)
-      if (content.rearm_blocker != nullptr && content.present(config)) return content.rearm_blocker;
+      if (content.rearm_blocker != nullptr && content.present(config) &&
+          (content.present != meshes_present || meshes_block_rearm(config)))
+        return content.rearm_blocker;
     return nullptr;
   }
 

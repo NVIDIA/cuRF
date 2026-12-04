@@ -42,7 +42,7 @@ Contents: [what it is for](#what-it-is-for), [building and linking](#building-an
 | | `curf::Simulator` | Pipeline from code ([tree layer](../../how-to/simulation/pipeline-from-code.md)) | Scenario YAML ([`curf-run`](cli.md)) |
 |---|---|---|---|
 | Input | Typed structs (`curf::sim`), SI doubles | A `ParamTree` pipeline document and run context | A scenario or pipeline file |
-| Scope | Point targets in PD (monostatic or bistatic), SAR in fast time and in stepped frequency, and FMCW; land clutter in monostatic PD and FMCW, terrain in monostatic SAR, the sea in monostatic PD and SAR, meshes in every monostatic mode (with OptiX), vessel wakes over the sea, ship motion in monostatic PD and fast-time SAR | Any pipeline of registered stages and models | Every mode and scene |
+| Scope | Point targets in PD (monostatic or bistatic), SAR in fast time and in stepped frequency, and FMCW; land clutter in monostatic PD and FMCW, terrain in monostatic SAR, the sea in monostatic PD and SAR, meshes in every monostatic mode (ray-traced meshes need OptiX), vessel wakes over the sea, ship motion in monostatic PD and fast-time SAR | Any pipeline of registered stages and models | Every mode and scene |
 | Output | Raw receive IQ of one dwell, one buffer | Every published port, block by block | Writer files |
 | Between dwells | `update_*`; applied in place or by a rebuild, chosen by the library | `Session::rearm` for what a re-arm can change; anything else needs a new `Session` | One collection per run |
 | Caller manages | Nothing below the dwell | Session, run context, streams, leases, block loop | Files |
@@ -60,8 +60,8 @@ What it is not:
 - **Point targets, land clutter, terrain, the sea, meshes, wakes and ship motion;
   pulse-Doppler, SAR or FMCW.** Land clutter in pulse-Doppler and FMCW
   ([land clutter](simulator-config.md#land-clutter)), terrain in SAR ([terrain](simulator-config.md#terrain)), the sea in
-  pulse-Doppler and SAR ([sea](simulator-config.md#sea)), meshes in every mode in a build with OptiX
-  ([meshes](simulator-config.md#meshes)), vessel wakes over the sea ([wakes](simulator-config.md#wakes)), ships riding the sea in
+  pulse-Doppler and SAR ([sea](simulator-config.md#sea)), meshes in every mode
+  ([meshes](simulator-config.md#meshes); ray-traced meshes need a build with OptiX, scatterer tables do not), vessel wakes over the sea ([wakes](simulator-config.md#wakes)), ships riding the sea in
   pulse-Doppler and fast-time SAR ([ship motion](simulator-config.md#motion-models));
   `WaveformFamily::fmcw` is refused with `not_supported` (FMCW is a mode, not a waveform
   family: [FMCW](simulator-config.md#fmcw-ramps)); the frequency domain is SAR's only
@@ -84,8 +84,9 @@ a stepped-frequency SAR timeline's per-pulse SRP Doppler,
 and the execution section; an FMCW dwell's identity is its scenario first window and a
 stepped-frequency SAR dwell's its scenario transmission IDs, so they need no edit) and configures a `Session` from the tree
 ([pipeline from code](../../how-to/simulation/pipeline-from-code.md)) with the simulation types registered as
-built-ins. Between dwells it applies changes with `Session::rearm`
-([collection and re-arm](../../how-to/simulation/plugins/support-rearm.md)) when it can and builds a new
+built-ins. Between dwells it applies changes with `Session::rearm` (for the first dwell after
+`setup()`, `Session::restage`), new model parameters included
+([collection and re-arm](../../how-to/simulation/plugins/support-rearm.md)), when it can and builds a new
 pipeline when it cannot; the dwells are the same byte for byte either way.
 
 ## Building and linking
@@ -106,7 +107,7 @@ target_link_libraries(my_program PRIVATE cuRF::simulator)
   occlusion, the OptiX tracer in a build with the OptiX headers), the vessel wake model
   (`cuRF::wake_model`: the model, the Kelvin waves and the film, bubble and foam fields,
   always built), the complex-scene models
-  (`cuRF::complex_scene_models` with the solver core and the tracer, built only with the
+  (`cuRF::complex_scene_models`, always built; its solver core and tracer only with the
   OptiX headers) and (with `CURF_BUILD_RECEIVER_HW=ON`) the receiver hardware effects are
   linked privately, their symbols kept local; nothing is loaded from disk.
 - **Needed libraries and size.** `libcurf_simulator.so` needs the SDK libraries
@@ -337,10 +338,11 @@ both forms: one knot target alone (trajectory form) equals, byte for byte, the s
 its sampled body beside a plain target of zero RCS.
 
 **What rebuilds.** Every target update of a plain scene rebuilds the pipeline (replacing plain
-targets in place would drop their bodies), and so does one that switches the form. A pipeline
-with motion models re-arms otherwise: every model supports a next collection. An
-`update_platform` on a platform that moves by a model replaces the model with the knots given
-and rebuilds; with no knots the platform becomes static at the origin. The model cannot be
+targets in place would drop their bodies), and so does one that switches the form ("the target
+update has or replaces plain targets"). A pipeline with motion models re-arms otherwise: every
+model supports a next collection. An `update_platform` on a platform that moves by a model
+replaces the model with the knots given and rebuilds ("a platform's motion model was replaced by
+its trajectory"); with no knots the platform becomes static at the origin. The model cannot be
 restored without `setup()`; later knot updates of that platform are in place.
 
 **Finite poses and bounds.** Before each dwell `execute()` evaluates every model the dwell uses
@@ -364,7 +366,11 @@ references, so the motion continues instead of restarting at the dwell's epoch, 
 is the same on either route. Dwell k equals, byte for byte, the scenario configured for it
 (its epoch, collection ID and transmission-ID offset or first window) with those references at
 S₀. Land clutter's internal-motion clock is pinned the same way
-([land clutter](simulator-config.md#land-clutter)).
+([land clutter](simulator-config.md#land-clutter)). A restage moves the collection, not these
+clocks, so with land clutter, motion models or plain targets a first dwell started by
+`execute(start)` elsewhere than `config.epoch` is a rebuild ("the first dwell starts away from
+setup()'s epoch with motion clocks pinned there"); without them it is a restage of the pipeline
+`setup()` built ([in place or rebuilt](#in-place-or-rebuilt)).
 
 ## Explicit pulse times
 
@@ -390,8 +396,9 @@ last pulse (`invalid_argument`, `timing.pulse_times_s`). `next_dwell()` reports 
 pulse.
 
 **Dwells.** Every dwell repeats the same offsets from its own start, and its identity advances
-as for any pulse-Doppler dwell (O_{k+1} = O_k + max(T)); such a pipeline re-arms. A change of
-the times is a timing change and rebuilds. `examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml`
+as for any pulse-Doppler dwell (O_{k+1} = O_k + max(T)); such a pipeline re-arms. Any timing
+change with explicit times, before or after it, rebuilds ("the timing changed with explicit pulse
+times"; [in place or rebuilt](#in-place-or-rebuilt)). `examples/simulation/scenarios/pulse-doppler/point-target/config/pd.yaml`
 and `pd-array.yaml` list explicit times; the Simulator with the same times equals them byte for
 byte, and equals `pd-scenario.yaml` (generated) given its generated times explicitly.
 
@@ -414,15 +421,17 @@ for (int dwell = 0;; ++dwell) {
 }
 ```
 
-**Updates.** `update_timing`, `update_waveform`, `update_receiver`, `update_beam` (both forms),
-`update_targets` and `update_platform` (both forms) check their part's ranges and copy it now, and apply it
-at the next `execute()`. A refusal leaves the pending state unchanged. A later update of the
-same part replaces an earlier one. Rules between parts are checked by `execute()`, which then
-refuses with the offending update still pending (correct it with another update of that
-part): `invalid_argument` for a phase-error table without one phase per pulse, jitter not
-below half of every PRI and `pulses_per_block` above `pulses`; `not_supported` for a staggered
-PRI or jitter with history pulses ([timing](simulator-config.md#timing)). `update_timing`
-does not change the collection counter. Before `setup()` every update returns
+**Updates.** `update_timing`, `update_waveform`, `update_receiver`, `update_antenna`,
+`update_beam` (both forms), `update_targets` and `update_platform` (both forms) check their
+part's ranges and copy it now, and apply it at the next `execute()`. A refusal leaves the
+pending state unchanged. A later update of the same part replaces an earlier one. Rules between
+parts are checked by `execute()`, which then refuses with the offending update still pending
+(correct it with another update of that part): `invalid_argument` for a phase-error table
+without one phase per pulse, jitter not below half of every PRI and, with a sea,
+`pulses_per_block` above `pulses`; `not_supported` for a staggered PRI or jitter with history
+pulses ([timing](simulator-config.md#timing)); and the rules between the antennas and the
+other parts ([changing the antennas](simulator-config.md#changing-the-antennas)).
+`update_timing` does not change the collection counter. Before `setup()` every update returns
 `invalid_argument`.
 
 **Beam.** Each antenna side has its own `sim::Beam{azimuth_rad, elevation_rad}`, in the body
@@ -435,7 +444,10 @@ times the configured one, so with the identity mounting the boresight is (cos el
 sin az, sin el). Each update rotates the configured pattern, not the last steered one (nor the
 configuration's `beam`, which it replaces). Isotropic patterns ignore it. No scan loss or beam broadening is modeled. A steer that pitches
 or rolls an analytic pattern makes it polarized; the [bistatic](simulator-config.md#bistatic-setup-checks) geometry refuses
-that.
+that. A new beam is applied in place: each side's antenna model replaces its mounting, the
+transmit beam the transmit antenna's only and the receive beam the receive antenna's
+([in place or rebuilt](#in-place-or-rebuilt)). An `update_antenna()` keeps the last beam given,
+also one given while both patterns were isotropic, and steers the new patterns with it.
 
 **Execute.** `execute()` starts the dwell where the last one ended (`config.epoch` for the
 first), rounded to the nanosecond as the timeline rounds it; `execute(start)` starts it at
@@ -449,7 +461,7 @@ the dwell buffer and returns when all of it is written.
 |---|---|
 | `data` | First sample: complex float32 `[re, im]` pairs, row-major `[channels, pulses, samples]`, channel outermost |
 | `device` | Where the samples are (`Device::cuda`, `cuda_managed`, `host_pinned`, `host`) |
-| `channels`, `pulses`, `samples` | Shape: receive-array rows (1 without an array), `timing.pulses` (FMCW: the ramps), `timing.samples` |
+| `channels`, `pulses`, `samples` | Shape: receive-array rows of the dwell's antenna (1 without an array), `timing.pulses` (FMCW: the ramps), `timing.samples`; each follows the updates applied to that dwell |
 | `bytes` | `channels × pulses × samples × 8` |
 
 The sample type is always complex float32, also after an ADC. Pulse `p` of channel `c` is the
@@ -472,6 +484,7 @@ per-pulse vectors refilled before it failed), or destruction; a refused `execute
 | `noise_power(power_w)` | The noise power per complex sample of the output as the receive chain declares it (W): k T F B for hardware noise, times the square of later gains; 0 without noise. |
 | `collection(description)` | SAR only: the last dwell's timing, sampling, waveform and per-pulse transmit times and phase centers, for image formation ([collection fields](simulator-config.md#sardescription)); `invalid_argument` at `mode` in another mode once a dwell has run (before the first dwell the path is empty, in every mode). |
 | `next_dwell(start, duration_s)`, `next_dwell(next)` | The next dwell, with the pending updates applied ([coverage](#trajectories)). |
+| `last_dwell(report)` | How the last dwell applied its changes: `sim::DwellReport` with `route` (`sim::DwellRoute::as_prepared`, `in_place` or `rebuilt`) and, when rebuilt, `reason`, a static string ([in place or rebuilt](#in-place-or-rebuilt)). A refused `execute()` leaves it; a successful `setup()` clears it. |
 | `last_error()` | Path and message of the last refusal or failure ([failures](#failures)). |
 
 The accessors of the last dwell return `invalid_argument` before the first dwell. A
@@ -480,51 +493,219 @@ counter and the IDs, and returns to library-owned storage.
 
 ## In place or rebuilt
 
-`execute()` applies the pending changes to the prepared pipeline with one `Session::rearm`
-when the pipeline can take them all, and otherwise builds and prepares a new pipeline for the
-dwell. After the first dwell, a part updated to values equal (bit for bit) to the current ones
-counts as unchanged, with one exception: a target update is always applied (re-armed in place,
-or with the rebuild), even with values equal to the current ones. The comparison runs over
-every field of the part, whether or not the pipeline reads it: a change to any waveform field
-rebuilds even when the selected `family` does not read that field (the pipeline's content is
-then the same, and so is the dwell), and likewise any field of a receiver effect.
+`execute()` applies the pending changes to the prepared pipeline in place when the pipeline can
+take them all, and otherwise builds and prepares a new pipeline for the dwell. In place means one
+`Session::rearm`, or, for the first dwell after `setup()`, one `Session::restage` of the dwell the
+pipeline was built for, which keeps its collection ID and transmission IDs
+([restaging the configured dwell](../../how-to/simulation/plugins/support-rearm.md#restaging-the-configured-dwell)).
+New model parameters (the timeline's, the waveform's, the antennas' mountings and the receiver
+gain) go in as the whole parameters a rebuild would configure for the dwell
+([replaceable parameters](../../how-to/simulation/plugins/support-rearm.md#replaceable-parameters)).
+A rebuilt pipeline whose scene is in the trajectory form and that can restage is built without
+its targets and takes them as arrays after prepare, with one `Session::restage` of its dwell;
+only the forward-scatter targets' IDs and silhouette areas go into its configuration. The dwells
+are the same, byte for byte, either way.
+
+The in-place rules below hold where the pipeline can run another dwell: pulse-Doppler
+(monostatic and [bistatic](simulator-config.md#bistatic-setup-checks)), SAR in the time domain
+and [land clutter](simulator-config.md#land-clutter) (with the land clutter rows below). In SAR
+`collection()` describes each dwell with the values it ran, in place or rebuilt. FMCW, SAR in
+the frequency domain, terrain, the sea, wakes and meshes other than scatterer tables rebuild
+every dwell (see "A pipeline
+that cannot be re-armed" below the tables).
+
+A part updated to values equal (bit for bit) to the current ones counts as unchanged, with one
+exception: a target update is always applied (in place, or with the rebuild), even with values
+equal to the current ones. Only the fields the pipeline reads are compared, so a change to one it
+does not read is no change:
+
+| Field | Not read when |
+|---|---|
+| A `waveform` field other than `carrier_hz`, `peak_power_w`, `tx_loss` and `family` | the selected `family` does not name it ([waveform](simulator-config.md#waveform)) |
+| `waveform.sequence_index` | the `polyphase` code is not `zadoff_chu` |
+| `receiver.noise.temperature_k`, `noise_factor`, `bandwidth_hz` | `noise.mode` is not `hardware` |
+| `receiver.noise.rms_sqrt_w` | `noise.mode` is not `rms` |
+| `receiver.phase_error.quadratic_rad`, `cubic_rad` | `phase_error.mode` is `table` |
+| `receiver.phase_error.phase_rad`, `source_id` | `phase_error.mode` is `polynomial` |
+| `timing.jitter_seed` | `timing.jitter_bound_s` is 0 |
+| A side's beam | that side's pattern is `isotropic` |
+| An `antenna.transmit` or `antenna.receive` field other than `type` and `power_gain` | the pattern's `type` does not name it, nor its `family` and `polarization.kind` ([antenna pattern](simulator-config.md#antennapattern)): for example a beamwidth of a `sinc` pattern, `polarization` of an `analytic` one, `table` of any type but `table` |
+
+The update calls keep the fields the selected family, mode or pattern type does not read at
+their defaults, and store a -0.0 beam angle or `timing.jitter_bound_s` as 0.0, which steers and
+times the same. A table's grid is compared by `update_antenna()` itself, bit for bit, against the
+applied one and the pending one ([changing the antennas](simulator-config.md#changing-the-antennas)).
+Every other field is compared, including a filter's `ripple_db` outside `chebyshev1` (the filter
+refuses it there).
 
 | Pending change | Applied |
 |---|---|
 | The first dwell after `setup()`, nothing pending, at `config.epoch` | as prepared: the pipeline `setup()` built runs it, with the configuration's targets and beams ([targets and beam](simulator-config.md#the-first-dwells-targets-and-beam)) |
-| The first dwell after `setup()` with any update pending (the first targets, a `collection_id` alone, or values equal to the current ones included), or `execute(start)` at a start other than `config.epoch` | rebuild: a re-arm always starts the next collection, and the first dwell's identity (collection `timing.collection_id`, offset 0) needs the pipeline as built |
+| The first dwell after `setup()` with updates pending that the rows below apply in place (the first targets, platform knots, a carrier, peak power or transmit loss, a waveform change within the family, a beam, a gain, the timing changes below, values equal to the current ones), or `execute(start)` at a start other than `config.epoch` | in place: a restage of the pipeline `setup()` built, with collection `timing.collection_id` and offset 0 |
+| The first dwell after `setup()` with a `timing.collection_id` other than `setup()`'s pending (alone or with other updates) | rebuild: a restage keeps the collection ID the pipeline was built with |
+| The first dwell after `setup()` at a start other than `config.epoch`, with land clutter, motion models or plain targets | rebuild: their clocks are pinned to the first dwell's start when the pipeline is built ([the motion reference](#the-motion-reference-across-dwells)), and a restage moves the collection, not those clocks |
 | Later dwells: none; a new start (`execute()` or `execute(start)`) | in place |
-| Targets and knots within `max_targets` and `max_knots`, including to and from zero targets | in place |
+| Trajectory targets and knots within `max_targets` and `max_knots`, including to and from zero targets | in place |
 | Targets whose forward-scatter list (IDs with `silhouette_area_m2`, and the areas, in order) changed | rebuild |
+| Any target update of a scene with a plain target, or one that adds or removes the last plain target | rebuild ([the two scene forms](#motion-models)) |
 | Platform knots within `max_knots`, when the pipeline's platform already has knots, with or without velocities and attitudes; bistatic: the transmitter's, the receiver's or both (two motion entries in one re-arm), each under that condition | in place |
 | A platform (any of them) that gains or loses its trajectory | rebuild |
 | A platform that moves by a [motion model](#motion-models) given knots, or none | rebuild (the model is replaced) |
-| Any target update of a scene with a plain target, or one that adds or removes the last plain target | rebuild ([the two scene forms](#motion-models)) |
-| `phase_code` chips of the same count, every other waveform field equal | in place |
-| Chips together with another waveform field (the carrier, say), chips of another count, any other waveform change | rebuild |
+| `phase_code` chips of the same count, every other waveform field equal | in place: the chips are replaced as chips (`DwellChips`), which builds no parameters |
+| `carrier_hz`, `peak_power_w` and `tx_loss`, alone or together, and with any in-place waveform change below | in place: the timeline takes the new values, and its transmit rows and the description every stage takes at the dwell's start carry them |
+| Any other field the family reads (`lfm` `duration_s`, `bandwidth_hz`; `gaussian` `sigma_s`, `support_sigma`; `rectangular` `duration_s`, `support_origin_s`; the codes' `chip_duration_s`, `support_origin_s`, `chips`, `chip_count`, `code`, `sequence_index` and `maximum_setup_bytes`; `stepped_fm` fields other than `num_steps`), and a code of another length up to `capacity.max_chips`, alone or together, with any other in-place change | in place: the waveform model takes its whole parameters, as a rebuild would configure them for the dwell; it rewrites its device tables at the dwell's start, and the synthesize stage takes the new pulse (support, energy, law) there |
+| Another `family` | rebuild |
+| A `stepped_fm` `num_steps` | rebuild: the step table is sized for the configured count |
+| A code longer than `capacity.max_chips` | rebuild, with the capacity raised (to the code's own length when the device budget cannot hold the raised table; [capacity](simulator-config.md#capacity)) |
 | `collection_id` alone, after the first dwell | ignored: in place, and the collection counter continues ([dwell identity](#dwell-identity)) |
-| Any other timing change | rebuild |
-| Any receiver change | rebuild |
-| Any beam change, either side | rebuild |
+| Without history pulses or explicit pulse times: `prf_hz` or `pri_pattern_s` (fixed and staggered either way), `jitter_bound_s` and `jitter_seed`, `sample_delay_s`, and `pulses` up to `capacity.max_pulses` with or without `transmission_ids` (a list as long as the pulses), alone or together, and with any other in-place change | in place: the timeline takes its whole parameters, as a rebuild would configure them for the dwell, and lays the dwell out with them (each pulse time, jitter draw and transmission ID as a pipeline built for the dwell has them); another pulse count runs as the prepared pipeline's blocks of that count ([capacity](simulator-config.md#capacity)) |
+| `samples` or `sample_rate_hz` | rebuild |
+| `history_pulses` (added, removed or changed); any timing change while `history_pulses` is above 0; `first_window` | rebuild |
+| Any timing change with explicit pulse times (`pulse_times_s`) before or after it | rebuild |
+| `pulses` above `capacity.max_pulses` | rebuild, with the capacity raised |
+| `pulses` or `transmission_ids` with a receiver phase error | rebuild: the effect's table follows the configured IDs, one phase per pulse (a PRF, PRI pattern, jitter or range gate change with a phase error stays in place) |
+| The receiver gain alone (present before and after) | in place: the gain effect replaces its coefficient and the receive chain is described again, so `noise_power` follows; before an ADC whose step follows the noise (`noise_lsb`, `headroom_db` or neither) the re-arm is refused and the dwell rebuilds |
+| Any other receiver change, including the gain together with another receiver field, a gain added or removed, and a phase error's parameters | rebuild |
+| Any antenna change (`update_antenna`): a pattern's type, family, shape, gain, mounting or polarization, a table's settings or grid, the receive array (rows added, removed or moved, the transmit offset) or `nominal_rx_jones` (given, changed or removed) | rebuild: the patterns are the antenna models' parameters, the channel count sizes the pipeline's buffers and work limits, and the receive reference is checked when the pipeline is composed; the dwell's output has the new channel count |
+| A beam of a side whose pattern is not isotropic | in place: that side's antenna model replaces its mounting (in the bistatic geometry the transmit beam the transmitter's antenna, the receive beam the receiver's); with `direct_path` a beam that tilts a pattern is refused in place, and the rebuilt pipeline refuses it |
+| A change only to fields the pipeline does not read (table above), or to the beam of an isotropic side | as no change |
+| With land clutter: `carrier_hz`; `sample_delay_s`; any waveform change but `peak_power_w`, `tx_loss` and `phase_code` chips of the same count | rebuild: the clutter's patch lattice and tables follow the carrier, the range gate and the pulse's support and bandwidth |
 | Targets or knots beyond a capacity | rebuild, with the capacity raised |
-| Anything, while the receive chain has a phase error (the effect cannot be re-armed) | rebuild, every dwell |
-| Anything in `Mode::fmcw` after the first dwell (a dechirped timeline cannot restart) | rebuild, every dwell ([FMCW](simulator-config.md#fmcw-ramps)) |
-| Anything in `Mode::sar` with `SampleDomain::frequency` after the first dwell (a stepped-frequency timeline cannot restart) | rebuild, every dwell ([SAR in the frequency domain](simulator-config.md#sar-in-the-frequency-domain)) |
-| No prepared pipeline (a refusal at prepare released it) | rebuild |
-| An in-place change whose re-arm is refused before anything is applied (`invalid_argument`, `not_supported` or `work_limit` from the re-arm's check phase) | rebuild, silently and once per `execute()`; a refusal of the rebuilt pipeline is returned |
+| Anything, in a pipeline that cannot run another dwell (FMCW, SAR in the frequency domain, terrain, the sea, wakes, meshes other than scatterer tables) | rebuild, every dwell after the first, and the first when anything is pending or it starts elsewhere than `config.epoch` |
+| No prepared pipeline (a refusal at prepare, or of the targets loaded after it, released it) | rebuild |
+| An in-place change whose re-arm or restage is refused before anything is applied (`invalid_argument`, `not_supported` or `work_limit` from the Session's check phase) | rebuild, silently and once per `execute()`; a refusal of the rebuilt pipeline is returned |
+
+`last_dwell(report)` tells which route the last dwell took (`sim::DwellRoute::as_prepared`,
+`in_place` or `rebuilt`) and, when it rebuilt, why. Calling it is optional and changes nothing.
+The reason is one of these static strings, empty unless the dwell was rebuilt:
+
+| Reason | When |
+|---|---|
+| `no prepared pipeline (a refusal released it)` | A refusal at prepare, or of the targets loaded after it, released the pipeline |
+| `a dechirped timeline cannot restart for a next collection` | `Mode::fmcw` |
+| `a stepped-FD timeline cannot restart for a next collection` | `Mode::sar` with `SampleDomain::frequency` |
+| `the terrain models cannot restart for a next collection` | `SimulatorConfig::terrain` |
+| `the ocean surface and sea clutter cannot restart for a next collection` | `SimulatorConfig::sea` (ship motion needs it) |
+| `the complex-scene models of a mesh other than a scatterer table cannot restart for a next collection` | `SimulatorConfig::meshes` with a mesh of another method than `MeshMethod::table`, or `SimulatorConfig::mesh_scene` |
+| `the vessel wakes cannot restart for a next collection` | `SimulatorConfig::wakes` |
+| `timing.collection_id changed before the first dwell` | The first dwell after `setup()` with another `timing.collection_id` |
+| `the first dwell starts away from setup()'s epoch with motion clocks pinned there` | The first dwell after `setup()` at a start other than `config.epoch`, with land clutter, motion models, plain targets or meshes |
+| `the samples or sample rate changed` | `timing.samples` or `timing.sample_rate_hz` changed |
+| `timing.history_pulses changed` | `timing.history_pulses` changed |
+| `the timing changed with history pulses` | Another timing field (other than `collection_id`) changed while `history_pulses` is above 0 |
+| `timing.first_window changed` | `timing.first_window` changed |
+| `the timing changed with explicit pulse times` | A timing field (other than `collection_id`) changed with `pulse_times_s` given before or after |
+| `timing.pulses exceeded capacity.max_pulses` | `timing.pulses` above `capacity.max_pulses` |
+| `the pulse count or transmission IDs changed with a receiver phase error` | `timing.pulses` or `timing.transmission_ids` changed with a receiver phase error |
+| `timing.sample_delay_s changed with land clutter` | `timing.sample_delay_s` changed with land clutter |
+| `the receiver changed` | A receiver field other than the gain changed (a phase error's parameters among them), or the gain was added or removed |
+| `the antenna patterns changed` | A field the pipeline reads of `antenna.transmit` or `antenna.receive` changed (a table's grid among them) |
+| `the receive array changed` | `antenna.array` was added or removed, or its rows or transmit offsets changed |
+| `antenna.nominal_rx_jones changed` | `antenna.nominal_rx_jones` was given, changed or removed |
+| `a scene capacity was raised` | Targets or knots beyond `max_targets` or `max_knots` |
+| `waveform.family changed` | Another waveform `family` |
+| `waveform.num_steps changed` | Another `stepped_fm` `num_steps` |
+| `the code length exceeded capacity.max_chips` | A code longer than `capacity.max_chips` |
+| `waveform.carrier_hz changed with land clutter` | `waveform.carrier_hz` changed with land clutter |
+| `the waveform changed with land clutter` | Any waveform field but the peak power, the transmit loss and `phase_code` chips of the same count changed with land clutter |
+| `a platform's motion model was replaced by its trajectory` | `update_platform` on a platform that moves by a motion model |
+| `the target update has or replaces plain targets` | A target update of a scene with a plain target, or one that switches between that scene and one of trajectory targets only |
+| `the platform gained or lost its trajectory` | The monostatic platform's knots went from none to some, or back |
+| `the transmitter platform gained or lost its trajectory` | The same for the bistatic transmitter |
+| `the receiver platform gained or lost its trajectory` | The same for the bistatic receiver |
+| `the forward-scatter targets changed` | The forward-scatter list differs |
+| `out of memory comparing the forward-scatter targets` | The forward-scatter lists could not be formed |
+| `the pipeline refused the in-place update` | The Session's re-arm or restage check refused the update: for example a new gain before an ADC whose step follows the noise, or a beam that tilts a pattern with `direct_path` |
+
+The rows are checked in this order, and the first that applies gives the reason: the pipeline,
+the contents that cannot restart, the first dwell, the timing, the receiver, the antenna
+(patterns, then array, then receive reference), the scene capacities, the waveform (family,
+`num_steps`, `max_chips`, then the land clutter rows), the motion models, the plain targets, the
+platforms, the forward-scatter targets, and last a refused in-place update. The tables follow
+the code in `src/simulator/embedded/src/simulator.cpp` (`classify` and `apply`).
+`simulator.dwell.equivalence` checks the route of each dwell of a scripted sequence and that
+every dwell equals the same dwell rebuilt; `simulator.dwell.paths` checks the `collection_id`,
+platform, chips-with-carrier (in place) and refused re-arm rows against references;
+`simulator.dwell.transmit` the carrier, peak power and transmit loss row;
+`simulator.dwell.first_updates` the first-dwell rows, the `simulator.waveform.*` tests the
+waveform rows and their reasons, the `simulator.antenna.*` tests the antenna row and its three
+reasons, `simulator.dwell.rebuilt_targets` rebuilt dwells that take their targets as arrays,
+`simulator.dwell.routes` `last_dwell()` and the reasons it can reach,
+`simulator.dwell.unread` the fields the pipeline does not read, `simulator.mapping.steering`
+and `simulator.mapping.gain` the beam and gain rows, the `simulator.timing.*` tests the timing
+rows and their reasons, and `simulator.dwell.route_bistatic`, `route_sar` and `route_clutter` the
+in-place rows in the bistatic geometry, SAR's time domain and land clutter, and the land clutter
+reasons ([validation](../../validation/simulation.md#simulator)).
 
 **A pipeline that cannot be re-armed.** A re-arm needs every model and stage of the pipeline
-to support a next collection, and the timeline to restart. When the configuration's pipeline
-cannot (a receive chain with a phase error, FMCW, or SAR in the frequency domain), the Simulator builds a pipeline for every
-dwell after the first, configured for that dwell's identity ([dwell identity](#dwell-identity)).
-It decides this from the configuration before the dwell, never by trying a re-arm and falling back; the dwells
-are the same as on the in-place route, byte for byte.
+to support a next collection, and the timeline to restart. FMCW (a dechirped timeline), SAR in
+the frequency domain (a stepped-frequency timeline), terrain, the sea (and so ship motion, which
+needs it), wakes and meshes other than scatterer tables cannot. With them the Simulator builds a pipeline for every dwell
+after the first, configured for that dwell's identity ([dwell identity](#dwell-identity)), and
+for the first dwell too when anything is pending or `execute(start)` starts it elsewhere than
+`config.epoch`; `last_dwell()` gives the content's reason (table above). It decides this from
+the configuration before the dwell, never by trying a re-arm and falling back; the dwells are
+the same as on the in-place route, byte for byte. A receiver phase error does not keep a pipeline
+from re-arming (below).
 
-**Phase error.** A receiver phase error works on every dwell: the Simulator configures the
-effect for each dwell's transmission IDs T_k + O_k ([dwell identity](#dwell-identity)), and its
+**Phase error.** A receiver phase error works on every dwell, in place or rebuilt: its
 polynomial or table runs over that dwell's pulses in order, so a table gives pulse `p` the
-phase `phase_rad[p]` on every dwell. The pipeline is rebuilt every dwell while the chain has
-one.
+phase `phase_rad[p]` on every dwell. A rebuilt pipeline configures the effect for the dwell's
+transmission IDs T_k + O_k ([dwell identity](#dwell-identity)); a re-arm moves the effect's IDs
+by the same amount as the timeline's, so the in-place dwell is the same, byte for byte
+(`simulator.dwell.phase_error`, `simulator.dwell.phase_changes`). A change of the phase
+error's parameters rebuilds ("the receiver changed"), and so does a new pulse count or new
+transmission IDs while the chain has one.
+
+**Measured cost.** These figures were measured on the branch that introduced the in-place
+parameter changes (pulse-Doppler only), before that work was moved
+onto the cuRF tree with its other modes; they have not been measured again since. Measured on
+one NVIDIA H100 NVL with a Release build, by a program built against the installed SDK that
+links the simulator library alone, one process per target count: 512 pulses of 1024 samples (a
+102.4 ms dwell at 5 kHz), one channel, a 13-chip phase code, isotropic antennas, thermal noise
+and a receiver gain, `max_targets` 1000, `max_knots` 16, targets with 16 knots (with
+velocities). Each value is the median of `execute()` alone over 20 dwells. "No change" sends
+nothing before the dwell; "new knots" sends new target knots before every dwell; each "alone"
+column changes one value before every dwell, alternating between a changed and the configured
+value, with knots that cover the whole run sent once before (receiver gain 2 and 1; carrier 9.6
+and 9.5 GHz; peak power 2 and 1 kW; PRF 4 and 5 kHz; range gate start 11 and 10 µs; chip
+duration 0.11 and 0.1 µs); "pulse count" alternates 448 and 512 pulses with new knots (so it
+averages a shorter dwell in); "rebuilt" alternates the transmit antenna's gain 999 and 1000
+(`update_antenna`, which always rebuilds) with new knots.
+
+| Targets | No change | New knots | Gain alone | Carrier alone | Power alone | PRF alone | Range gate alone | Chip duration alone | Pulse count + knots | Rebuilt + knots |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 10 | 0.68 ms | 0.71 ms | 0.76 ms | 0.79 ms | 0.77 ms | 0.78 ms | 1.21 ms | 0.86 ms | 1.03 ms | 3.4 ms |
+| 100 | 1.63 ms | 1.51 ms | 1.76 ms | 1.58 ms | 1.58 ms | 1.57 ms | 1.57 ms | 1.55 ms | 1.56 ms | 5.1 ms |
+| 1000 | 9.0 ms | 9.3 ms | 9.1 ms | 9.3 ms | 9.1 ms | 9.1 ms | 9.7 ms | 9.6 ms | 8.9 ms | 11.9 ms |
+
+So a change applied in place cost at most about 0.7 ms over an unchanged dwell at these sizes.
+In that run a rebuild cost about 3 ms (2.6 to 3.6 ms) over the same dwell in place with new
+knots at any target count (the targets go to the rebuilt pipeline as arrays). That is the
+lower end. Nearly all of a rebuild is releasing the old pipeline and preparing the new one
+(device memory, streams and worker threads), and both vary with the load on the machine:
+three later runs of the same program, with other users' jobs on the machine (load average
+about 20) and another process holding memory on the same GPU, gave rebuilt medians of 5.8,
+11.7 and 15.7 ms at 100 targets and 17.3, 26.8 and 27.0 ms at 1000, with minimums of 4.2 and
+11.9 ms and single rebuilds of 70 to 290 ms. The dwells in place were steady in the same
+runs: 1.5 to 1.7 ms at 100 targets and 9.3 to 10.1 ms at 1000. In the same runs
+`update_antenna()` with `update_targets()` took 0.006, 0.03 and 0.25 ms (the targets' copy),
+`setup()` took 350 to 400 ms when it was the process's first CUDA work (CUDA context creation
+included) and 1.8 to 5.2 ms for a later Simulator in the same process, and `host_output()` of
+the 4 MiB dwell took 0.08 ms.
+
+The profile program of the test build (`tests/simulator/profile.cpp`, the same radar and target
+counts, 20 dwells after three warm-ups, medians; built, not registered as a test) put the cost
+of an antenna update next to it in the same measurement: with analytic Gaussian patterns, a dwell
+after an `update_antenna()` that changes the beamwidths took 3.1, 4.5 and 31.8 ms at 10, 100 and
+1000 targets, against 0.71, 2.19 and 10.3 ms with nothing pending; with a four-element array and
+a new transmit offset, 4.9, 8.0 and 65.6 ms against 2.2, 5.2 and 34.7 ms; with two 1024 by 1024
+tables replaced by tables of other values, 14.1, 16.9 and 40.1 ms against 0.72, 1.52 and 9.9 ms
+(about 3.7 ms of it loading the two grids into the new antenna models), plus 5.9 ms for the
+`update_antenna()` call that checks and copies the two grids. The rebuilt rows at 1000 targets
+spread widely in that run (a forced rebuild there: median 26.5 ms, 16.0 to 153 ms). The
+[closed-loop example](../../../examples/simulation/embedded/closed-loop/README.md#expected-output)
+prints its own times for its four-channel, 256-pulse dwells with two targets.
 
 ## Dwell identity
 
@@ -545,8 +726,11 @@ Then O_{k+1} = O_k + max(T_k), fills included, and C_{k+1} = C_k + 1.
 - **Equal to a fresh pipeline.** Dwell k equals, byte for byte, a pipeline configured fresh with
   its epoch, collection ID C_k, base IDs T_k and `transmission_id_offset` O_k, and every
   motion reference at the first dwell's start ([the motion reference](#the-motion-reference-across-dwells))
-  ([a pipeline configured for a later dwell](../../how-to/simulation/plugins/support-rearm.md#a-pipeline-configured-for-a-later-dwell));
-  with unchanged timing, a pipeline re-armed k times gives the same IDs. FMCW carries the
+  ([a pipeline configured for a later dwell](../../how-to/simulation/plugins/support-rearm.md#a-pipeline-configured-for-a-later-dwell)),
+  whether the dwell ran in place or rebuilt; with unchanged timing, a pipeline re-armed k
+  times gives the same IDs. A timing applied in place (another pulse count or other IDs among
+  it) moves the timeline's IDs by the running sum of max(T) as well
+  ([replaceable parameters](../../how-to/simulation/plugins/support-rearm.md#replaceable-parameters)). FMCW carries the
   offset in its first window ([FMCW](simulator-config.md#fmcw-ramps)) and SAR in the frequency domain in its scenario
   transmission IDs T_k + O_k ([SAR in the frequency domain](simulator-config.md#sar-in-the-frequency-domain)).
 - **Reproducible.** The same `setup()` configuration and the same sequence of updates and starts
@@ -568,7 +752,7 @@ Every call returns a `curf::Status`; its `message` is always static text.
   pipeline. A `setup()` refused by a check before the pipeline is built, and a rebuilt
   pipeline refused at its build or configuration, keep it. A refusal at the new pipeline's
   prepare (budgets or the memory plan it does not fit), in `setup()` or in a rebuild by
-  `execute()`, has already released it: the object stays usable with its previous
+  `execute()`, or of the targets it takes after prepare, has already released it: the object stays usable with its previous
   configuration, and the next `execute()` builds the pipeline again (one rebuild) with the
   same results. While the refused updates stay pending, each `execute()` is refused the same
   way.
@@ -599,7 +783,8 @@ rebuild by `execute()`):
 | `Session::configure` of the pipeline | its failure origin is `configuration` or `factory` and the code is `invalid_argument`, `not_supported` or `work_limit` | runtime failure, broken |
 | `RunContextOwner::from_params` (the run context) | never | runtime failure, broken |
 | Prepare (consumer stream, `Session::prepare`, output endpoints) | the code is `invalid_argument`, `not_supported` or `work_limit` | runtime failure, broken |
-| `Session::rearm` of an in-place update (`execute()`) | the code is `invalid_argument`, `not_supported` or `work_limit`; the dwell then falls back to one rebuild | runtime failure, broken |
+| Loading the targets into the prepared pipeline (`Session::restage`) | the code is `invalid_argument`, `not_supported` or `work_limit`; as a refusal at prepare, the new pipeline is released ("the pipeline refused the targets") | runtime failure, broken |
+| `Session::rearm` or `Session::restage` of an in-place update (`execute()`) | the code is `invalid_argument`, `not_supported` or `work_limit`; the dwell then falls back to one rebuild | runtime failure, broken |
 
 - **A CUDA error the caller left pending.** `setup()` and `execute()` first clear a non-sticky
   CUDA error pending in the calling thread (`cudaGetLastError`): the pipeline's kernel-launch

@@ -77,8 +77,10 @@ How to read it:
 - **Start and shape.** Two apertures of 0.512 s per domain, `[1, 512, 512]` (fast time:
   channels, pulses, samples) and `[1, 512, 128]` (frequency: the samples are the 128 steps).
 - **`execute_ms`.** The first dwell of each domain runs the pipeline `setup()` prepared with the
-  configuration's knots, reflectors and beam; the second is a pipeline built for it, because the
-  beam changed (and in the frequency domain every dwell after the first is rebuilt anyway).
+  configuration's knots, reflectors and beam. In the time domain the second dwell re-arms that
+  pipeline in place with the new beam; in the frequency domain every dwell after the first is
+  rebuilt. The times shown were measured when a beam change still rebuilt the time-domain
+  pipeline, so its second dwell now runs faster than shown.
 - **Power.** The noise power is k T F B: 1.44e-12 W at the 120 MHz sample rate; in the frequency
   domain the noise bandwidth is samples / pulse energy = 64 MHz, 7.7e-13 W.
 - **The description.** `aperture_m` is the distance between the first and the last transmit

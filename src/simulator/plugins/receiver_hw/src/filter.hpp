@@ -35,7 +35,9 @@ namespace curf::receiver_hw {
   // before the filter must be white at the sample rate, the filter setting
   // the receiver bandwidth; noise a real receiver would alias in from above
   // fs / 2 is not modeled. Time domains only, before the ADC.
-  class Filter final : public radio::ReceiverEffectBase, public CollectionIndependent {
+  class Filter final : public radio::ReceiverEffectBase,
+                       public CollectionIndependent,
+                       public IParamUpdateModel {
    public:
     explicit Filter(const Params&);
     ~Filter() override;

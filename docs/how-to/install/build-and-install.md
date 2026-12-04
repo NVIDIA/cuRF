@@ -191,10 +191,11 @@ If you use a shared tinyxml2 build, include its library directory on
 ## Add the OptiX headers (optional)
 
 Without the OptiX 9.0 headers (the default search location, the default of
-`CURF_OPTIX_INCLUDE_DIR`, is `/opt/nvidia/OptiX-9.0.0/include`) the configure continues but the
-`complex_scene` plug-in is not built, and the mesh occlusion that the
-`sea_clutter` and `terrain` plug-ins link is a stand-in whose device calls
-report "not supported": binding a mesh in the `hulls` slot of
-`curf.sea_clutter.ocean` or the `meshes` slot of `curf.terrain.clutter`
-is then refused. Pass `-DCURF_OPTIX_INCLUDE_DIR=/path/to/include` at configure time. CMake reads
+`CURF_OPTIX_INCLUDE_DIR`, is `/opt/nvidia/OptiX-9.0.0/include`) the configure continues. The
+`complex_scene` plug-in is still built, but only scatterer tables (`method: table`) run: they need
+no ray tracing. Its PO, SBR, scene and points mechanisms are refused when a pipeline creates
+them, and baking a table needs the OptiX build. The mesh occlusion that the `sea_clutter` and
+`terrain` plug-ins link is a stand-in whose device calls report "not supported": binding a mesh in
+the `hulls` slot of `curf.sea_clutter.ocean` or the `meshes` slot of `curf.terrain.clutter` is
+then refused. Pass `-DCURF_OPTIX_INCLUDE_DIR=/path/to/include` at configure time. CMake reads
 this setting from the cache.

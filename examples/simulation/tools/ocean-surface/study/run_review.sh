@@ -11,7 +11,7 @@
 # refuses to overwrite an existing run. OCEAN_DUMP may name the ocean_dump binary.
 set -Eeuo pipefail
 
-cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+cd "$(cd "$(dirname "$0")/../../../../.." && pwd)"
 run_name="${1:?usage: run_review.sh RUN_NAME}"
 example_dir="examples/simulation/tools/ocean-surface"
 output_dir="${example_dir}/data/output/${run_name}"

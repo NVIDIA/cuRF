@@ -6,7 +6,8 @@
 // the registry, then construct and connect the stage objects. prepare() builds
 // either the one-slot executor (Composition) or the queued executor (Session),
 // optionally with a planned memory layout.
-// A Session's rearm restarts the prepared pipeline for its next dwell.
+// A Session's rearm restarts the prepared pipeline for its next dwell; its
+// restage stages the configured dwell again before any of its blocks was pushed.
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -159,12 +160,18 @@ namespace curf {
     struct Model {
       std::string name, type, path;
       const ModelRegistration* registration = nullptr;
+      const ParamSchema* schema = nullptr;
       const Params* params = nullptr;
       const Params* bindings = nullptr;
       std::vector<SlotBinding> models;  // In slot order, then list order.
       ModelObject handle{};
       IModel* identity = nullptr;
       bool used = false;
+      // The parameters a re-arm replaced (IParamUpdate), normalized; `params` until then.
+      DocumentPtr replaced;
+      [[nodiscard]] const Params& current() const noexcept {
+        return replaced ? config::params(*replaced) : *params;
+      }
       ~Model() { destroy_model(handle); }
     };
 
@@ -311,8 +318,16 @@ namespace curf {
     PlanReport planning_failure{};
     bool planning_failure_valid = false;
     bool planned_mode = false, repartitioned = false;
-    // After repartition this holds the authored headers and `blocks` the planned ones.
+    // After repartition this holds the authored headers and `blocks` the planned ones. A
+    // re-arm that changes the collection's window count makes the new planned blocks the
+    // authored ones too (repartitioned is then false).
     std::vector<BlockHeader> planned_blocks;
+    // Windows per block of the memory plan's selected shape (planned mode, after prepare).
+    std::int32_t planned_shape = 0;
+    // Transmit rows a block's storage holds: the largest block's at configure, and the memory
+    // plan's shape in planned mode. A re-arm's blocks are checked against it, not against the
+    // current blocks' rows, which follow the collection and may have shrunk.
+    std::int32_t prepared_rows = 0;
     bool queued_mode = false;
     std::vector<Endpoint> ingress;
     std::vector<std::int64_t> release_offsets;
@@ -325,6 +340,9 @@ namespace curf {
     std::uint64_t run_id = 0;
     // Re-arm refusal text, valid until the next rearm.
     char rearm_message[512] = {};
+    // The run fault of a failed restore of a re-arm's parameters: its own buffer, since the
+    // refusal the re-arm returns may point into rearm_message.
+    char restore_message[512] = {};
     // Session re-arm bookkeeping, sized at prepare: the blocks sorted by
     // block index (with their position) and which of them this dwell pushed.
     // A push of an unknown or already pushed block marks the dwell stray.
@@ -332,6 +350,11 @@ namespace curf {
     std::vector<std::uint8_t> block_pushed;
     std::size_t pushed_distinct = 0;
     bool pushed_stray = false;
+    // A re-arm started a later collection, so the configured one can no longer be restaged.
+    bool rearmed = false;
+    // Model names in sorted order with each model's position in `models`, built
+    // at the first re-arm that names motion models.
+    std::vector<std::pair<std::string_view, std::size_t>> model_index;
     std::unique_ptr<Pipeline> pipeline;
     std::unique_ptr<OneSlotExecutor> one_slot_executor;
     std::unique_ptr<QueuedExecutor> queued_executor;
@@ -561,6 +584,7 @@ namespace curf {
                    "model slot name is outside composer grammar",
                    StatusCode::not_supported);
         const Params* params = find(definition, "params", model->path);
+        model->schema = registered.schema;
         model->params = &normalize(*registered.schema,
                                    params ? *params : kEmptyObject,
                                    model->path + ".params");
@@ -1704,9 +1728,335 @@ namespace curf {
       const std::string* name;
     };
 
+    // Sorted model names with their positions (model_index), built once.
+    void index_models() {
+      if (model_index.size() == models.size()) return;
+      model_index.clear();
+      model_index.reserve(models.size());
+      for (std::size_t i = 0; i < models.size(); ++i)
+        model_index.emplace_back(std::string_view(models[i]->name), i);
+      std::sort(model_index.begin(), model_index.end());
+    }
+
+    // The position of the model named `name` in `models`, or models.size().
+    [[nodiscard]] std::size_t indexed_model(std::string_view name) const noexcept {
+      const auto found = std::lower_bound(model_index.begin(),
+                                          model_index.end(),
+                                          std::pair<std::string_view, std::size_t>{name, 0});
+      return found == model_index.end() || found->first != name ? models.size() : found->second;
+    }
+
+    // A re-arm parameter entry: its named model and the entry normalized against the model's
+    // schema.
+    struct ParamUpdate {
+      IParamUpdate* target;
+      Model* model;
+      DocumentPtr params;
+    };
+
+    // Pairs each re-arm parameter entry with its named model, copies and normalizes it as
+    // configure (or configure_yaml) did the model's parameters, with the same limits, and checks
+    // it in place; changes nothing.
+    Status rearm_params(const DwellUpdate& update, std::vector<ParamUpdate>& out) {
+      if (update.params.empty()) return success();
+      index_models();
+      std::vector<std::uint8_t> named_once(models.size(), 0);
+      out.reserve(update.params.size());
+      for (const DwellParams& entry : update.params) {
+        if ((entry.model.data == nullptr && entry.model.size != 0) || entry.model.size > 127)
+          return failure(StatusCode::invalid_argument, "re-arm parameter entry is invalid");
+        const std::string_view name = raw(entry.model);
+        const std::size_t index = indexed_model(name);
+        if (index == models.size()) {
+          std::snprintf(rearm_message,
+                        sizeof(rearm_message),
+                        "re-arm params name no model '%.*s'",
+                        static_cast<int>(name.size()),
+                        name.data());
+          return {StatusCode::invalid_argument, rearm_message};
+        }
+        Model& model = *models[index];
+        auto* target = dynamic_cast<IParamUpdate*>(model.identity);
+        if (!target)
+          return named(model.name,
+                       failure(StatusCode::invalid_argument,
+                               "re-arm params need a model with replaceable parameters"));
+        if (named_once[index])
+          return named(model.name,
+                       failure(StatusCode::invalid_argument, "re-arm params repeat this model"));
+        named_once[index] = 1;
+
+        config::Error error{};
+        config::Document* copied = nullptr;
+        Status status = config::copy_params(entry.params, copied, error, options.config);
+        DocumentPtr copy(copied);
+        config::Document* normalized = nullptr;
+        if (is_ok(status))
+          status = si_values ? config::normalize_params(*model.schema,
+                                                        config::params(*copy),
+                                                        normalized,
+                                                        error,
+                                                        options.config)
+                             : config::normalize_authored_params(*model.schema,
+                                                                 config::params(*copy),
+                                                                 normalized,
+                                                                 error,
+                                                                 options.config);
+        DocumentPtr owner(normalized);
+        if (!is_ok(status)) {
+          std::snprintf(rearm_message,
+                        sizeof(rearm_message),
+                        "%.127s: re-arm params%.160s: %.200s",
+                        model.name.c_str(),
+                        error.path[0] == '$' ? error.path + 1 : error.path,
+                        error.message[0] ? error.message
+                        : status.message ? status.message
+                                         : "refused");
+          return {status.code, rearm_message};
+        }
+        status = target->check_params(config::params(*owner));
+        if (!is_ok(status)) return named(model.name, status);
+        out.push_back({target, &model, std::move(owner)});
+      }
+      return success();
+    }
+
+    // Replaces the models' parameters with the checked entries for the rest of the re-arm's
+    // checks, and restores the previous ones unless commit() is called: a refusal after it
+    // changes nothing. A failed restore is latched as the run fault.
+    class TrialParams {
+     public:
+      TrialParams(Impl& impl, std::vector<ParamUpdate>& updates) noexcept
+          : impl_(impl), updates_(updates) {}
+      TrialParams(const TrialParams&) = delete;
+      TrialParams& operator=(const TrialParams&) = delete;
+      ~TrialParams() { restore(); }
+
+      Status apply() noexcept {
+        for (ParamUpdate& update : updates_) {
+          const Status status = update.target->replace_params(config::params(*update.params));
+          if (!is_ok(status)) return impl_.named(update.model->name, status);
+          ++applied_;
+        }
+        return success();
+      }
+
+      // The models keep the new parameters; the composer keeps their documents.
+      void commit() noexcept {
+        for (ParamUpdate& update : updates_) update.model->replaced = std::move(update.params);
+        applied_ = 0;
+      }
+
+     private:
+      void restore() noexcept {
+        while (applied_ > 0) {
+          const ParamUpdate& update = updates_[--applied_];
+          const Status status = update.target->replace_params(update.model->current());
+          if (is_ok(status)) continue;
+          std::snprintf(impl_.restore_message,
+                        sizeof(impl_.restore_message),
+                        "%s: restoring the parameters failed: %s",
+                        update.model->name.c_str(),
+                        status.message ? status.message : "refused");
+          impl_.queued_executor->latch_fault({status.code, impl_.restore_message});
+        }
+      }
+
+      Impl& impl_;
+      std::vector<ParamUpdate>& updates_;
+      std::size_t applied_ = 0;
+    };
+
+    static bool same_description(const SignalDescription& a, const SignalDescription& b) noexcept {
+      return a.domain == b.domain && a.unit == b.unit && a.dtype == b.dtype &&
+             a.noise_power == b.noise_power && a.noise_bandwidth_hz == b.noise_bandwidth_hz &&
+             a.sample_rate_hz == b.sample_rate_hz && a.quantization_step == b.quantization_step &&
+             a.fd_fourier_scale_s == b.fd_fourier_scale_s &&
+             a.fd_noise_interval_s == b.fd_noise_interval_s && a.proper_noise == b.proper_noise &&
+             a.complex_linear == b.complex_linear && a.dc_free == b.dc_free &&
+             a.gate_enabled == b.gate_enabled && a.gate_s.begin_s == b.gate_s.begin_s &&
+             a.gate_s.end_s == b.gate_s.end_s && a.blanks_s == b.blanks_s &&
+             a.blank_count == b.blank_count && a.geometry == b.geometry;
+    }
+
+    // After the models took new parameters and every component checked the collection start:
+    // a stage output that another stage consumes keeps the description its consumer was
+    // composed with (IStageDescriptionUpdate).
+    Status check_consumed_descriptions() noexcept {
+      for (const Edge& edge : edges) {
+        const Node& producer = *nodes[edge.producer];
+        const auto* staged = dynamic_cast<const IStageDescriptionUpdate*>(producer.stage);
+        if (staged == nullptr || edge.output >= producer.capacities.size()) continue;
+        const Capacity& composed = producer.capacities[edge.output];
+        const SignalDescription* next = staged->staged_description(edge.output);
+        // No description now (null) where the consumer was composed with one is a change too.
+        if (!composed.described || (next != nullptr && same_description(*next, composed.signal)))
+          continue;
+        std::snprintf(rearm_message,
+                      sizeof(rearm_message),
+                      "%s: re-arm would change the signal description that %s consumes",
+                      producer.name.c_str(),
+                      nodes[edge.consumer]->name.c_str());
+        return {StatusCode::not_supported, rearm_message};
+      }
+      return success();
+    }
+
+    // Parameter entries need every stage to derive its model and timeline values again at the
+    // collection start (IParamUpdateStage), and every model to keep none across it
+    // (IParamUpdateModel); one that keeps values derived at composition, bind or prepare would
+    // run on with stale ones. A re-arm without entries passes; changes nothing.
+    Status check_param_stages(const DwellUpdate& update) noexcept {
+      if (update.params.empty()) return success();
+      for (const std::unique_ptr<Node>& node : nodes)
+        if (dynamic_cast<const IParamUpdateStage*>(node->stage) == nullptr) {
+          std::snprintf(rearm_message,
+                        sizeof(rearm_message),
+                        "%s: re-arm params need a stage that follows parameter replacement",
+                        node->name.c_str());
+          return {StatusCode::not_supported, rearm_message};
+        }
+      // So does every model: one that keeps a value derived from another model's parameters
+      // would run on with it (IParamUpdateModel).
+      for (const std::unique_ptr<Model>& model : models)
+        if (dynamic_cast<const IParamUpdateModel*>(model->identity) == nullptr) {
+          std::snprintf(rearm_message,
+                        sizeof(rearm_message),
+                        "%s: re-arm params need a model that follows parameter replacement",
+                        model->name.c_str());
+          return {StatusCode::not_supported, rearm_message};
+        }
+      return success();
+    }
+
+    // A refusal of a new window count, in rearm_message: "<timeline>: re-arm would change the
+    // collection's window count: <reason>".
+    Status window_refusal(const std::string& timeline, Status refusal) noexcept {
+      std::snprintf(rearm_message,
+                    sizeof(rearm_message),
+                    "%s: re-arm would change the collection's window count: %s",
+                    timeline.c_str(),
+                    refusal.message ? refusal.message : "refused");
+      return {refusal.code, rearm_message};
+    }
+
+    // The block list a re-arm stages, and the bookkeeping that goes with it.
+    struct NextBlocks {
+      std::vector<BlockHeader> blocks, authored;
+      std::vector<std::pair<std::int64_t, std::size_t>> order;
+      std::vector<std::uint8_t> pushed;
+      std::int64_t windows = 0;
+      bool replan = false;
+    };
+
+    // The next dwell's blocks for the collection `staged` that follows `current` (as the
+    // timeline `timeline` staged it): the current headers (and the authored ones after a
+    // repartition) moved by the change of collection epoch, or, for another window count,
+    // the memory plan's partition of it (replanned_blocks). Changes nothing.
+    Status next_blocks(const TimelineDescription& current,
+                       const TimelineDescription& staged,
+                       const std::string& timeline,
+                       NextBlocks& out) {
+      const std::int64_t from = current.collection_epoch.gps_ns,
+                         to = staged.collection_epoch.gps_ns;
+      bool valid = true;
+      const auto moved = [&](std::vector<BlockHeader> headers) {
+        for (BlockHeader& header : headers) {
+          __extension__ const __int128 epoch =
+              static_cast<__int128>(header.epoch.gps_ns) - from + to;
+          if (epoch < INT64_MIN || epoch > INT64_MAX)
+            valid = false;
+          else
+            header.epoch.gps_ns = static_cast<std::int64_t>(epoch);
+        }
+        return headers;
+      };
+      out.blocks = moved(blocks);
+      out.windows = staged.planned_windows;
+      out.replan = out.windows != current.planned_windows;
+      if (repartitioned && !out.replan) out.authored = moved(planned_blocks);
+      if (!valid)
+        return failure(StatusCode::invalid_argument, "re-arm block epochs exceed the Epoch range");
+      if (!out.replan) return success();
+      std::vector<BlockHeader> partition;
+      const Status status = replanned_blocks(out.windows,
+                                             current,
+                                             out.blocks.front(),
+                                             partition,
+                                             out.order,
+                                             out.pushed);
+      if (!is_ok(status)) return window_refusal(timeline, status);
+      out.blocks.swap(partition);
+      return success();
+    }
+
+    // Install the staged blocks (apply phase; swaps only). After a new window count the
+    // configured partition no longer describes the collection: the new blocks are the
+    // authored ones too.
+    void install_blocks(NextBlocks& next) noexcept {
+      blocks.swap(next.blocks);
+      if (next.replan) {
+        block_order.swap(next.order);
+        block_pushed.swap(next.pushed);
+        planned_blocks.clear();
+        repartitioned = false;
+        planning_options.window_count = next.windows;
+      } else if (repartitioned) {
+        planned_blocks.swap(next.authored);
+      }
+    }
+
+    // The blocks of a collection of `windows` windows that a re-arm stages in place of the
+    // current collection (`current`, whose window count differs), as the memory plan
+    // partitions it: blocks of the plan's selected shape from its first window and block
+    // index, the last one shorter, each a copy of `model` (the first moved block) otherwise.
+    // Only a memory plan's partition of the whole collection follows another count: authored
+    // blocks (no plan), authored release offsets and blocks that cover part of the collection
+    // keep theirs, so the re-arm is refused with not_supported. The executor must admit the
+    // new partition (QueuedExecutor::check_collection_windows). Changes nothing; `order` and
+    // `pushed` receive the push bookkeeping of the new list.
+    Status replanned_blocks(std::int64_t windows,
+                            const TimelineDescription& current,
+                            const BlockHeader& model,
+                            std::vector<BlockHeader>& out,
+                            std::vector<std::pair<std::int64_t, std::size_t>>& order,
+                            std::vector<std::uint8_t>& pushed) const {
+      if (!planned_mode || planned_shape < 1 || !release_offsets.empty() ||
+          planning_options.first_window != current.first_window ||
+          planning_options.window_count != current.planned_windows)
+        return failure(StatusCode::not_supported,
+                       "only a memory plan's partition of the whole collection follows it; "
+                       "authored blocks keep their windows");
+      const Status status = queued_executor->check_collection_windows(windows);
+      if (!is_ok(status)) return status;
+      const auto count = static_cast<std::size_t>(
+          windows / planned_shape + static_cast<std::int64_t>(windows % planned_shape != 0));
+      out.clear();
+      out.reserve(count);
+      for (std::size_t i = 0; i < count; ++i) {
+        const std::int64_t offset = static_cast<std::int64_t>(i) * planned_shape;
+        BlockHeader header = model;
+        header.block_index = planning_options.first_block_index + static_cast<std::int64_t>(i);
+        header.window_begin = planning_options.first_window + offset;
+        header.window_count =
+            static_cast<std::int32_t>(std::min<std::int64_t>(planned_shape, windows - offset));
+        out.push_back(header);  // tx_count: the prepared rows, resolved at apply.
+      }
+      order.clear();
+      order.reserve(count);
+      for (std::size_t i = 0; i < count; ++i) order.emplace_back(out[i].block_index, i);
+      pushed.assign(count, 0);
+      return success();
+    }
+
     // Pairs each re-arm knot list with its named motion model and checks the
-    // knots in place; changes nothing.
+    // knots in place; changes nothing. Names are found in model_index, so many
+    // entries cost O(entries log models).
     Status rearm_motions(const DwellUpdate& update, std::vector<MotionUpdate>& motions) {
+      if (update.motions.empty()) return success();
+      index_models();
+      std::vector<std::uint8_t> named_once(models.size(), 0);
+      motions.reserve(update.motions.size());
       for (const DwellMotion& entry : update.motions) {
         const MotionKnots& knots = entry.knots;
         if ((!entry.model.data && entry.model.size) || entry.model.size > 127 ||
@@ -1716,10 +2066,10 @@ namespace curf {
             (!knots.attitudes.data() && !knots.attitudes.empty()))
           return failure(StatusCode::invalid_argument, "re-arm motion entry is invalid");
         const std::string_view name = raw(entry.model);
-        const Model* model = nullptr;
-        for (const std::unique_ptr<Model>& candidate : models)
-          if (candidate->name == name) model = candidate.get();
-        if (!model) {
+        const auto found = std::lower_bound(model_index.begin(),
+                                            model_index.end(),
+                                            std::pair<std::string_view, std::size_t>{name, 0});
+        if (found == model_index.end() || found->first != name) {
           std::snprintf(rearm_message,
                         sizeof(rearm_message),
                         "re-arm motions name no model '%.*s'",
@@ -1727,31 +2077,38 @@ namespace curf {
                         name.data());
           return {StatusCode::invalid_argument, rearm_message};
         }
-        auto* motion = dynamic_cast<IKnotMotion*>(model->identity);
+        const Model& model = *models[found->second];
+        auto* motion = dynamic_cast<IKnotMotion*>(model.identity);
         if (!motion)
-          return named(model->name,
+          return named(model.name,
                        failure(StatusCode::invalid_argument,
                                "re-arm motions need a model with replaceable knots"));
-        for (const MotionUpdate& prior : motions)
-          if (prior.motion == motion)
-            return named(model->name,
-                         failure(StatusCode::invalid_argument, "re-arm motions repeat this model"));
+        if (named_once[found->second])
+          return named(model.name,
+                       failure(StatusCode::invalid_argument, "re-arm motions repeat this model"));
+        named_once[found->second] = 1;
         const Status status = motion->check_knots(knots);
-        if (!is_ok(status)) return named(model->name, status);
-        motions.push_back({motion, &entry, &model->name});
+        if (!is_ok(status)) return named(model.name, status);
+        motions.push_back({motion, &entry, &model.name});
       }
       return success();
     }
 
     // Session::rearm, two-phase: every check (quiescence, targets, chips,
     // knots, the timeline restart, each component's collection start, the
-    // next block headers) runs before anything changes. Then the knots,
-    // targets and chips are replaced, the timeline and every other component
-    // apply the collection start, and the block headers and pacing move to
-    // the new dwell.
-    Status rearm(const DwellUpdate& update) noexcept {
+    // next block headers, and for a collection of another window count the
+    // plan's blocks of that count) runs before anything changes. Then the
+    // executor takes the new window count, the knots, targets and chips are
+    // replaced, the timeline and every other component apply the collection
+    // start, and the block headers and pacing move to the new dwell. With `restage`
+    // (Session::restage) the timeline stages the configured collection again instead of the next
+    // one, and only before any block of it was pushed; everything else is shared.
+    Status rearm(const DwellUpdate& update, bool restage) noexcept {
       constexpr Status not_quiescent{StatusCode::invalid_argument,
                                      "re-arm needs a quiescent Session"};
+      if (restage && (rearmed || admitted != 0 || pushed_distinct != 0 || pushed_stray))
+        return failure(StatusCode::invalid_argument,
+                       "restage needs the configured collection with no block pushed");
       if (pushed_stray)
         return failure(StatusCode::invalid_argument,
                        "re-arm needs every block of the dwell pushed exactly once; a block was "
@@ -1825,6 +2182,24 @@ namespace curf {
         }
         if (!restart || !timeline)
           return failure(StatusCode::not_supported, "re-arm needs a timeline model that restarts");
+        // The models apply their collection start in dependency order (model_order: each
+        // after the models it binds, as they were created and prepared), so a model reads
+        // what its bound models derived for this collection. components[i] is models[i].
+        // Computed here: nothing allocates once the apply phase began.
+        const std::vector<std::size_t> apply_order = model_order();
+        ICollectionRestage* restager = nullptr;
+        if (restage) {
+          for (const std::unique_ptr<Model>& model : models)
+            if (&model->name == timeline_name)
+              restager = dynamic_cast<ICollectionRestage*>(model->identity);
+          if (!restager)
+            return named(*timeline_name,
+                         failure(StatusCode::not_supported,
+                                 "restage needs a timeline model that restages its collection"));
+        }
+
+        status = check_param_stages(update);
+        if (!is_ok(status)) return status;
 
         // Each target list goes to its named point scene, checked in place.
         std::vector<SceneUpdate> scenes;
@@ -1841,47 +2216,62 @@ namespace curf {
         status = rearm_motions(update, motions);
         if (!is_ok(status)) return status;
 
-        // Stage the timeline restart, then let every component check it.
+        // Each parameter entry goes to its named model, normalized and checked in place.
+        std::vector<ParamUpdate> parameters;
+        status = rearm_params(update, parameters);
+        if (!is_ok(status)) return status;
+        // A waveform's chips were checked against its current count; its parameters may give
+        // it another code, so one update gives a waveform either chips or parameters.
+        for (const ParamUpdate& parameter : parameters)
+          for (const ChipUpdate& code : codes)
+            if (dynamic_cast<IWaveform*>(parameter.model->identity) == code.waveform)
+              return named(parameter.model->name,
+                           failure(StatusCode::invalid_argument,
+                                   "re-arm chips and params name the same waveform"));
+
+        // Stage the timeline restart, then let every component check it. The models hold
+        // their new parameters for these checks; a refusal restores the previous ones.
         TimelineDescription current{};
         status = timeline->describe(current);
         if (!is_ok(status)) return named(*timeline_name, status);
+        TrialParams trial(*this, parameters);
+        status = trial.apply();
+        if (!is_ok(status)) return status;
         CollectionStart start{};
-        status = restart->next_collection(update.start ? &*update.start : nullptr, start);
+        const Epoch* requested = update.start ? &*update.start : nullptr;
+        status = restager ? restager->restage_collection(requested, start)
+                          : restart->next_collection(requested, start);
         if (!is_ok(status)) return named(*timeline_name, status);
         for (const Component& component : components) {
           status = component.start->check_collection_start(start);
           if (!is_ok(status)) return named(*component.name, status);
         }
+        if (!parameters.empty()) {
+          status = check_consumed_descriptions();
+          if (!is_ok(status)) return status;
+        }
 
-        // Block epochs move with the collection epoch.
-        const std::int64_t from = current.collection_epoch.gps_ns,
-                           to = start.timeline.collection_epoch.gps_ns;
-        const auto moved = [&](std::vector<BlockHeader> headers, bool& valid) {
-          for (BlockHeader& header : headers) {
-            __extension__ const __int128 epoch =
-                static_cast<__int128>(header.epoch.gps_ns) - from + to;
-            if (epoch < INT64_MIN || epoch > INT64_MAX)
-              valid = false;
-            else
-              header.epoch.gps_ns = static_cast<std::int64_t>(epoch);
-          }
-          return headers;
-        };
-        bool valid = true;
-        std::vector<BlockHeader> next_blocks = moved(blocks, valid);
-        std::vector<BlockHeader> next_authored =
-            repartitioned ? moved(planned_blocks, valid) : std::vector<BlockHeader>{};
-        if (!valid)
-          return failure(StatusCode::invalid_argument,
-                         "re-arm block epochs exceed the Epoch range");
+        // The next dwell's blocks: moved to the new epoch, or the plan's partition of a new
+        // window count.
+        NextBlocks next;
+        status = next_blocks(current, start.timeline, *timeline_name, next);
+        if (!is_ok(status)) return status;
 
-        // Apply. Nothing below allocates; a failure is latched as the run fault.
+        // Apply. Nothing below allocates; a failure is latched as the run fault. The executor
+        // takes a new window count first, when nothing else has changed yet, so a refusal
+        // there still changes nothing (the checks above make it unreachable).
+        if (next.replan) {
+          status = queued_executor->set_collection_windows(next.windows);
+          if (!is_ok(status)) return window_refusal(*timeline_name, status);
+        }
         const auto apply = [&](Status value, const std::string& name) noexcept {
           if (is_ok(value)) return value;
           value = named(name, value);
           queued_executor->latch_fault(value);
           return value;
         };
+        // The models keep the parameters they took for the checks.
+        trial.commit();
         // Knots first: a scene's targets may ride the replaced motion.
         for (const MotionUpdate& motion : motions) {
           status = motion.motion->replace_knots(motion.entry->knots);
@@ -1907,31 +2297,39 @@ namespace curf {
             status = component.start->apply_collection_start(start);
             if (!is_ok(status)) return apply(status, *component.name);
           }
-        for (const Component& component : components)
-          if (component.name != timeline_name) {
-            status = component.start->apply_collection_start(start);
-            if (!is_ok(status)) return apply(status, *component.name);
-          }
+        for (const std::size_t index : apply_order) {
+          const Component& component = components[index];
+          if (component.name == timeline_name) continue;
+          status = component.start->apply_collection_start(start);
+          if (!is_ok(status)) return apply(status, *component.name);
+        }
+        for (std::size_t index = models.size(); index < components.size(); ++index) {
+          const Component& component = components[index];
+          status = component.start->apply_collection_start(start);
+          if (!is_ok(status)) return apply(status, *component.name);
+        }
         // The restarted timeline decides each block's transmit rows again.
-        // Storage is fixed, so a block that needs more than before is refused.
-        for (std::vector<BlockHeader>* headers : {&next_blocks, &next_authored})
+        // Storage is fixed, so a block that needs more rows than it holds is refused. The
+        // authored list a memory plan repartitioned only describes the configuration (see
+        // authored_block_at) and holds no storage, so its rows are not bounded.
+        for (std::vector<BlockHeader>* headers : {&next.blocks, &next.authored})
           for (BlockHeader& header : *headers) {
             std::int32_t rows = 0;
             status = transmit_rows(header.window_begin, header.window_count, rows);
             if (!is_ok(status)) return apply(status, *timeline_name);
-            if (rows > header.tx_count)
+            if (headers == &next.blocks && rows > prepared_rows)
               return apply(failure(StatusCode::work_limit,
                                    "the new collection needs more transmit rows in a block "
                                    "than were prepared"),
                            *timeline_name);
             header.tx_count = rows;
           }
-        blocks.swap(next_blocks);
-        if (repartitioned) planned_blocks.swap(next_authored);
+        install_blocks(next);
         admitted = 0;
         std::fill(block_pushed.begin(), block_pushed.end(), std::uint8_t{0});
         pushed_distinct = 0;
         pacing_started = false;
+        rearmed = rearmed || !restage;
         return success();
       } catch (const std::bad_alloc&) {
         return failure(StatusCode::out_of_memory, "re-arm allocation failed");
@@ -1965,6 +2363,7 @@ namespace curf {
         BlockHeader& header = blocks[i];
         checked(transmit_rows(header.window_begin, header.window_count, header.tx_count),
                 "$.execution.blocks[" + std::to_string(i) + "]");
+        prepared_rows = std::max(prepared_rows, header.tx_count);
       }
     }
 
@@ -1974,6 +2373,8 @@ namespace curf {
       const std::int32_t windows_per_block = report.shape.windows;
       if (windows_per_block < 1)
         reject("$.execution.memory_plan", "planned transport shape differs", StatusCode::internal);
+      planned_shape = windows_per_block;
+      prepared_rows = report.shape.transmissions;
 
       bool unchanged = true;
       std::int64_t ordinal = 0;
@@ -2163,6 +2564,8 @@ namespace curf {
   };
 
   IStageCapacity::~IStageCapacity() = default;
+  IStageDescriptionUpdate::~IStageDescriptionUpdate() = default;
+  IParamUpdateStage::~IParamUpdateStage() = default;
   IStageDrainStatus::~IStageDrainStatus() = default;
   IRunFaultObserver::~IRunFaultObserver() = default;
 
@@ -2679,7 +3082,16 @@ namespace curf {
     if (!impl_->queued_executor || impl_->closed || !impl_->configured)
       return failure(StatusCode::invalid_argument, "re-arm needs a prepared, open Session");
     impl_->origin = CompositionFailureOrigin::runtime;
-    return impl_->finish(impl_->rearm(update));
+    return impl_->finish(impl_->rearm(update, false));
+  }
+
+  Status Composition::session_restage(const DwellUpdate& update) noexcept {
+    if (!impl_) return failure(StatusCode::out_of_memory, "composition allocation failed");
+    impl_->origin = CompositionFailureOrigin::internal;
+    if (!impl_->queued_executor || impl_->closed || !impl_->configured)
+      return failure(StatusCode::invalid_argument, "restage needs a prepared, open Session");
+    impl_->origin = CompositionFailureOrigin::runtime;
+    return impl_->finish(impl_->rearm(update, true));
   }
 
   Status Composition::session_close() noexcept {

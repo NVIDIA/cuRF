@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * @file
- * @brief The complex-scene scattering mechanisms curf.complex_scene.points, .po and .sbr.
+ * @brief The complex-scene scattering mechanisms curf.complex_scene.points, .po, .sbr and
+ *        .table.
  *
  * Each block, a mechanism writes one equivalent-point carrier per contribution and
  * TX row into the scatter stage's sink, in the per-TX scalar form of
  * curf.simulation.scattering.points: point targets for points, posed mesh tiles and SBR
- * paths (stage/mesh_carrier_scene.hpp) for po and sbr. The scatter stage then
+ * paths (stage/mesh_carrier_scene.hpp) for po and sbr, a table bin's posed centers
+ * (stage/table_carriers.hpp) for table. The scatter stage then
  * applies the antennas and propagation. Mesh memory is declared to the runtime
  * planner through IStagePlanning.
  */
@@ -38,6 +40,7 @@
 #include "stage/sbr_anchors.hpp"
 #include "stage/schemas.hpp"
 #include "stage/stage_support.hpp"
+#include "stage/table_carriers.hpp"
 
 namespace curf::complex_scene {
   namespace {
@@ -48,14 +51,21 @@ namespace curf::complex_scene {
     constexpr ModelSlotInfo kSbrSlots[] = {{"scene", kMeshInterface, 1, 0, 0},
                                            {"timeline", "ITimeline", 1, 0, 0},
                                            {"platform", "IKinematics", 1, 0, 0}};
+    // table also binds the waveform, whose bandwidth it checks against the table's.
+    constexpr ModelSlotInfo kTableSlots[] = {{"scene", kMeshInterface, 1, 0, 0},
+                                             {"timeline", "ITimeline", 1, 0, 0},
+                                             {"platform", "IKinematics", 1, 0, 0},
+                                             {"waveform", "IWaveform", 1, 0, 0}};
     constexpr std::uint32_t kSceneSlot = 0;
     constexpr std::uint32_t kTimelineSlot = 1;
     constexpr std::uint32_t kPlatformSlot = 2;
+    constexpr std::uint32_t kWaveformSlot = 3;
 
     constexpr const char* type_name(SolverMethod method) noexcept {
       return method == SolverMethod::points ? "curf.complex_scene.points"
              : method == SolverMethod::po   ? "curf.complex_scene.po"
-                                            : "curf.complex_scene.sbr";
+             : method == SolverMethod::sbr  ? "curf.complex_scene.sbr"
+                                            : "curf.complex_scene.table";
     }
 
     // A mechanism is reusable once its earlier GPU work completes: its scratch
@@ -88,12 +98,16 @@ namespace curf::complex_scene {
     // mechanism is reused only after its earlier GPU work completes).
     class Mechanism final : public IScatteringMechanism,
                             public IModelBinder,
-                            public IStagePlanning {
+                            public IStagePlanning,
+                            public ICollectionStart,
+                            public IParamUpdateModel {
       SolverSettings solver_;
       const MeshModel* mesh_ = nullptr;
       const ITimeline* timeline_ = nullptr;
       const IKinematics* platform_ = nullptr;
+      const IWaveform* waveform_ = nullptr;
       mutable MeshCarrierScene mesh_carriers_;
+      mutable TableCarrierScene table_carriers_;
       std::uint64_t scenario_id_ = 0;
       std::uint64_t scene_version_ = 0;
       ScenePoint reference_anchor_m_{};
@@ -104,7 +118,11 @@ namespace curf::complex_scene {
       bool selected_shape_ = false, prepared_ = false;
 
       // Methods po and sbr: carriers from a posed mesh rather than a target list.
-      bool uses_mesh() const noexcept { return solver_.method() != SolverMethod::points; }
+      bool uses_mesh() const noexcept {
+        return solver_.method() == SolverMethod::po || solver_.method() == SolverMethod::sbr;
+      }
+      // Method table: carriers from a posed table bin.
+      bool uses_table() const noexcept { return solver_.method() == SolverMethod::table; }
 
       // A TX row's time for the target list: elapsed_s since the model epoch, and every
       // bound body's pose at that time in bodies_.
@@ -118,7 +136,9 @@ namespace curf::complex_scene {
       }
 
       std::size_t scene_carrier_count() const noexcept {
-        return uses_mesh() ? mesh_carriers_.carrier_count() : mesh_->target_count();
+        return uses_table()  ? table_carriers_.carrier_count()
+               : uses_mesh() ? mesh_carriers_.carrier_count()
+                             : mesh_->target_count();
       }
 
       double checked_radius_m(const ScenePoint& center_m) const noexcept {
@@ -218,6 +238,49 @@ namespace curf::complex_scene {
         return success();
       }
 
+      // The table form of the geometry check, O(T W): the sphere around the bin's centers
+      // against each row's TX and every window that may read it (with receive history, every
+      // window), and the monostatic geometry the table describes: no receive position more
+      // than kTableBistaticLimitRad from the TX as seen from the sphere's center.
+      Status check_table_geometry(const PulseBlock& pulse) const noexcept {
+        const auto* tx_positions_m = static_cast<const double*>(pulse.tx.TxPos.data);
+        const auto* rx_positions_m = static_cast<const double*>(pulse.windows.RcvPos.data);
+        const bool history = has_receive_history(pulse);
+        for (int tx_row = 0; tx_row < pulse.header.tx_count; ++tx_row) {
+          const double* tx_m = tx_positions_m + 3 * std::ptrdiff_t{tx_row};
+          const ScenePoint center_m = table_carriers_.bounding_center(tx_row);
+          const double radius_m =
+              complex_scene::checked_radius_m(center_m, table_carriers_.bounding_radius_m());
+          const MeshRowPose& pose = table_carriers_.row_pose(tx_row);
+          const double speed_bound_m_s =
+              rigid_speed_bound_m_s(pose, body_lever_m(pose, center_m) + radius_m);
+          if (!(speed_bound_m_s <= std::numeric_limits<float>::max()))
+            return invalid("complex scene carrier position or velocity is not representable");
+          const int first = history ? 0 : receive_window_for_emission(pulse, tx_row);
+          const int last = history ? pulse.header.window_count : first + 1;
+          for (int window = first; window < last; ++window) {
+            const double* rx_m = rx_positions_m + 3 * std::ptrdiff_t{window};
+            Status status = check_mesh_point(center_m, radius_m, tx_m, rx_m, reference_anchor_m_);
+            if (!is_ok(status)) return status;
+            const double c[3] = {center_m.x_m, center_m.y_m, center_m.z_m};
+            double to_tx[3], to_rx[3];
+            for (int j = 0; j < 3; ++j) {
+              to_tx[j] = tx_m[j] - c[j];
+              to_rx[j] = rx_m[j] - c[j];
+            }
+            const double cosine =
+                (to_tx[0] * to_rx[0] + to_tx[1] * to_rx[1] + to_tx[2] * to_rx[2]) /
+                (std::hypot(to_tx[0], to_tx[1], to_tx[2]) *
+                 std::hypot(to_rx[0], to_rx[1], to_rx[2]));
+            if (!(cosine >= std::cos(kTableBistaticLimitRad)))
+              return unsupported(
+                  "complex scene table targets are monostatic: a receive position is more than "
+                  "1 degree from the transmit position as seen from the target");
+          }
+        }
+        return success();
+      }
+
       // Copied from the point path (Points::evaluate, scattering_kernels.cu):
       // each FD row's scalars must describe ideal vacuum and the SRP Doppler,
       // and every equivalent point's certified delay must lie inside
@@ -232,6 +295,18 @@ namespace curf::complex_scene {
               check_sar_row(pulse, tx_row, scene_carrier_count() == 0, row, lower_s, upper_s);
           if (!is_ok(status)) return status;
 
+          if (uses_table()) {
+            if (scene_carrier_count() == 0) continue;
+            const ScenePoint center_m = table_carriers_.bounding_center(tx_row);
+            status = fd_sar::validate_sphere(
+                row,
+                {center_m.x_m, center_m.y_m, center_m.z_m},
+                complex_scene::checked_radius_m(center_m, table_carriers_.bounding_radius_m()),
+                lower_s,
+                upper_s);
+            if (!is_ok(status)) return status;
+            continue;
+          }
           if (uses_mesh()) {
             if (scene_carrier_count() == 0) continue;
             status = check_mesh_sar_row(row, tx_row, lower_s, upper_s);
@@ -262,6 +337,8 @@ namespace curf::complex_scene {
         Status status =
             (pulse.header.presence & kHasSarGroup) ? check_sar_support(pulse) : success();
         if (!is_ok(status)) return status;
+        if (uses_table())
+          return scene_carrier_count() == 0 ? success() : check_table_geometry(pulse);
         if (uses_mesh()) return scene_carrier_count() == 0 ? success() : check_mesh_geometry(pulse);
 
         const auto* tx_times_s = static_cast<const double*>(pulse.tx.TxTime.data);
@@ -371,16 +448,23 @@ namespace curf::complex_scene {
         } catch (const std::bad_alloc&) {
           return failure(StatusCode::out_of_memory, "complex scene body pose allocation failed");
         }
-        if (solver_.method() == SolverMethod::sbr) {
+        if (solver_.method() == SolverMethod::sbr || uses_table()) {
           timeline_ = dynamic_cast<const ITimeline*>(bindings.at(kTimelineSlot));
           platform_ = dynamic_cast<const IKinematics*>(bindings.at(kPlatformSlot));
           if (!timeline_ || !platform_)
-            return invalid("complex scene sbr needs the timeline and platform models");
+            return invalid("complex scene sbr and table need the timeline and platform models");
+        }
+        if (uses_table()) {
+          waveform_ = dynamic_cast<const IWaveform*>(bindings.at(kWaveformSlot));
+          if (!waveform_) return invalid("complex scene table needs the waveform model");
+          if (mesh_->source() != SceneSource::table)
+            return invalid("curf.complex_scene.table needs a mesh model with a table");
+          return table_carriers_.plan(*mesh_, solver_.polarization());
         }
         if (solver_.method() == SolverMethod::points && mesh_->source() != SceneSource::targets)
           return invalid("curf.complex_scene.points needs targets, not a mesh");
         if (uses_mesh() && mesh_->source() != SceneSource::mesh)
-          return invalid("curf.complex_scene.po and .sbr need a mesh, not targets");
+          return invalid("curf.complex_scene.po and .sbr need a mesh, not targets or a table");
         return uses_mesh() ? mesh_carriers_.plan(*mesh_, solver_, MeshCarrierUse::alone)
                            : success();
       }
@@ -390,7 +474,8 @@ namespace curf::complex_scene {
       Status capacity(MechanismCapacity& out) const noexcept override {
         if (!mesh_) return invalid("complex scene mechanism is not bound");
         const std::size_t carriers =
-            uses_mesh()
+            uses_table() ? table_carriers_.carrier_count()
+            : uses_mesh()
                 ? mesh_carriers_.tile_count() + mesh_carriers_.diffuse_count() +
                       (solver_.method() == SolverMethod::sbr ? solver_.max_paths_per_row() : 0)
                 : mesh_->target_count();
@@ -413,6 +498,9 @@ namespace curf::complex_scene {
         if (uses_mesh()) {
           value.private_allocations = mesh_carriers_.allocations().data();
           value.private_count = mesh_carriers_.allocations().size();
+        } else if (uses_table()) {
+          value.private_allocations = table_carriers_.allocations().data();
+          value.private_count = table_carriers_.allocations().size();
         }
         value.maximum_windows = kMaximumWindows;
         out = value;
@@ -447,6 +535,11 @@ namespace curf::complex_scene {
           if (!std::isfinite(anchor_m[j]))
             return invalid("complex scene frame anchor is nonfinite");
         reference_anchor_m_ = {anchor_m[0], anchor_m[1], anchor_m[2]};
+        if (uses_table()) {
+          const Status table_status =
+              table_carriers_.prepare(*mesh_, *timeline_, *platform_, *waveform_);
+          if (!is_ok(table_status)) return table_status;
+        }
         if (uses_mesh()) {
           std::vector<SbrGeometry> anchors;
           std::vector<std::int64_t> anchor_indices;
@@ -481,7 +574,36 @@ namespace curf::complex_scene {
         return success();
       }
 
-      // Only checks the scene identity; the collection work happened at prepare.
+      /**
+       * A re-arm to the next collection. Method table follows it: apply selects its bin again
+       * from the next collection's mid-collection look, as prepare does. The Session applies
+       * the timeline's collection start before every other component's, and the platform's
+       * knots and the waveform's parameters before that, so the timeline, platform and
+       * waveform already describe the next collection. The carriers are sized for the largest
+       * bin and the whole table is on the device, so nothing is allocated on the device (the
+       * selection allocates host scratch). The carrier and the waveform's bandwidth are read
+       * there too (they only warn), so new timeline or waveform parameters are followed.
+       *
+       * A look outside the table's coverage is refused by apply with invalid_argument, as
+       * prepare refuses it: the Session latches it as the run fault, and the embedded
+       * Simulator, which takes a refused re-arm as a reason to build the dwell's pipeline,
+       * then gets prepare's refusal from that pipeline. The other methods build their tiles,
+       * tracer and SBR paths for the collection they were prepared with and refuse in check.
+       */
+      Status check_collection_start(const CollectionStart& /*start*/) const noexcept override {
+        if (uses_table()) return success();
+        return {StatusCode::not_supported,
+                "complex scene po, sbr and points mechanisms are built for the collection they "
+                "were prepared with; a next collection needs a new run"};
+      }
+      Status apply_collection_start(const CollectionStart& /*start*/) noexcept override {
+        if (!uses_table()) return success();
+        if (!prepared_) return invalid("complex scene mechanism is not prepared");
+        return table_carriers_.restart(*mesh_, *timeline_, *platform_, *waveform_);
+      }
+
+      // Only checks the scene identity; the collection work happened at prepare (and, for a
+      // table on a re-armed pipeline, at the collection start).
       Status prepare_collection(const SceneSnapshot& scene,
                                 const CollectionLookahead& /*lookahead*/,
                                 const ExecCtx& /*ctx*/) noexcept override {
@@ -509,9 +631,17 @@ namespace curf::complex_scene {
           return unsupported("complex scene transmission/window counts differ");
 
         // The point path checks PD look-back coverage in synthesis; these
-        // carriers have no look-back support yet.
-        if (has_receive_history(pulse))
+        // carriers have no look-back support yet. A table's carriers are per-TX points like
+        // the point path's, so synthesis's look-back check covers them too.
+        if (!uses_table() && has_receive_history(pulse))
           return unsupported("complex scene does not support receive history yet");
+        if (uses_table()) {
+          if (pulse.header.tx_count > TableCarrierScene::kMaximumRows)
+            return failure(StatusCode::work_limit,
+                           "complex scene table block has more TX rows than its planned rows hold");
+          status = table_carriers_.compute_poses(*mesh_, pulse);
+          if (!is_ok(status)) return status;
+        }
 
         if (uses_mesh()) {
           if (pulse.header.tx_count > mesh_carriers_.row_capacity())
@@ -525,15 +655,16 @@ namespace curf::complex_scene {
         if (!is_ok(status)) return status;
 
         // The points method counts, as the point path does, one carrier and one
-        // path per [TX, target] row; a mesh counts N carriers (tiles and SBR path
-        // slots) and N * T paths. Both store f64 positions and c64 amplitudes per row.
+        // path per [TX, target] row; a mesh or table counts N carriers (tiles and SBR path
+        // slots, or the table's columns) and N * T paths. Both store f64 positions and c64
+        // amplitudes per row.
         const std::int64_t tx_count = pulse.header.tx_count;
         const auto carrier_count = static_cast<std::int64_t>(scene_carrier_count());
         if (ctx.limits) {
           const std::int64_t total = carrier_count * tx_count;
           status = check_work_limits(
               *ctx.limits,
-              uses_mesh() ? carrier_count : total,
+              uses_mesh() || uses_table() ? carrier_count : total,
               total,
               total * static_cast<std::int64_t>(sizeof(double) * 3 + sizeof(c64)));
           if (!is_ok(status)) return status;
@@ -565,11 +696,15 @@ namespace curf::complex_scene {
                                              cudaMemcpyDeviceToDevice,
                                              ctx.stream));
         if (is_ok(status))
-          status = uses_mesh() ? mesh_carriers_.write(reservation.arrays,
-                                                      static_cast<std::size_t>(tx_count),
-                                                      reference_anchor_m_,
-                                                      ctx.stream)
-                               : write_rows(pulse, reservation.arrays, ctx.stream);
+          status = uses_table()  ? table_carriers_.write(reservation.arrays,
+                                                        static_cast<std::size_t>(tx_count),
+                                                        reference_anchor_m_,
+                                                        ctx.stream)
+                   : uses_mesh() ? mesh_carriers_.write(reservation.arrays,
+                                                        static_cast<std::size_t>(tx_count),
+                                                        reference_anchor_m_,
+                                                        ctx.stream)
+                                 : write_rows(pulse, reservation.arrays, ctx.stream);
         if (!is_ok(status)) {
           const Status cancel = sink.cancel(reservation.token, ctx);
           return is_ok(cancel) ? status : cancel;
@@ -580,18 +715,25 @@ namespace curf::complex_scene {
 
     template <SolverMethod Method>
     Status create(void* /*state*/, const Params& params, IModel*& out) noexcept {
+      if constexpr (!kSolversBuilt && Method != SolverMethod::table)
+        return unsupported(solvers_unavailable(type_name(Method)));
       return create_model<Mechanism>(out, params, Method);
     }
 
     template <SolverMethod Method>
     Status add(Registry& registry, const ParamSchema& schema) noexcept {
       const bool sbr = Method == SolverMethod::sbr;
+      const bool table = Method == SolverMethod::table;
       return registry.add_model({mechanism_info(Method),
                                  &schema,
                                  {nullptr, &create<Method>, delete_model},
                                  {},
-                                 sbr ? kSbrSlots : kMeshSlots,
-                                 sbr ? 3 : 1});
+                                 table ? kTableSlots
+                                 : sbr ? kSbrSlots
+                                       : kMeshSlots,
+                                 table ? 4
+                                 : sbr ? 3
+                                       : 1});
     }
   }  // namespace
 
@@ -599,6 +741,7 @@ namespace curf::complex_scene {
     Status status = add<SolverMethod::points>(registry, points_schema());
     if (is_ok(status)) status = add<SolverMethod::po>(registry, po_schema());
     if (is_ok(status)) status = add<SolverMethod::sbr>(registry, sbr_schema());
+    if (is_ok(status)) status = add<SolverMethod::table>(registry, table_schema());
     return status;
   }
 }  // namespace curf::complex_scene

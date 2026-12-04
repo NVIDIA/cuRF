@@ -60,8 +60,8 @@ geometry:
   cells:
   - 512
   - 512
-  sigma_x_m: 26.17681035765982
-  image_margin_m: 78.53043107297947
+  sigma_x_m: 26.17681
+  image_margin_m: 78.53043
   image_m:
   - 611.25
   - 611.25

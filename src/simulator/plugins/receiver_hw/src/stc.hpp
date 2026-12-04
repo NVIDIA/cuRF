@@ -23,7 +23,9 @@ namespace curf::receiver_hw {
   // and passes with unit gain. It acts on the incident signal only, so it
   // refuses input with noise or quantization, fast time only, and a bistatic
   // stream (SignalDescription::geometry), whose delays are range sums.
-  class Stc final : public radio::ReceiverEffectBase, public CollectionIndependent {
+  class Stc final : public radio::ReceiverEffectBase,
+                    public CollectionIndependent,
+                    public IParamUpdateModel {
    public:
     explicit Stc(const Params&);
     ModelInfo info() const noexcept override {

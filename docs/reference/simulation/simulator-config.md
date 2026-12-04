@@ -106,16 +106,19 @@ for (int dwell = 0; dwell < dwells; ++dwell) {
   sea, meshes, wakes) and, optionally, the first dwell's point targets and beams. Scene content
   and motion models can be changed only by another `setup()`.
 - The `update_*` calls replace one part between dwells: `update_timing`, `update_waveform`,
-  `update_receiver`, `update_beam`, `update_targets`, `update_platform`. Each is checked and
-  copied when you call it and applied by the next `execute()`.
+  `update_receiver`, `update_antenna`, `update_beam`, `update_targets`, `update_platform`. Each
+  is checked and copied when you call it and applied by the next `execute()`;
+  `last_dwell()` tells whether a dwell took them in place or rebuilt, and why.
 - `execute()` runs one whole dwell. It applies the pending updates either to the prepared
   pipeline in place (fast) or by building a new pipeline (slower); the samples are the same
   either way ([in place or rebuilt](embedded-dwells.md#in-place-or-rebuilt)).
 - The first dwell's targets and beams go in the configuration (`SimulatorConfig::targets`,
   `SimulatorConfig::beam`): `setup()` then prepares the real first dwell and the first
   `execute()` runs it without building anything. Without them there are no targets after
-  `setup()` and the first `update_targets()` gives them, at the cost of a pipeline rebuild on the
-  first dwell ([the first dwell's targets and beam](#the-first-dwells-targets-and-beam)).
+  `setup()` and the first `update_targets()` gives them; the first dwell then takes them in
+  place, by a restage of the pipeline `setup()` built, except where that pipeline cannot run
+  another dwell (FMCW, SAR's frequency domain, terrain, the sea, meshes, wakes), which rebuild it
+  ([the first dwell's targets and beam](#the-first-dwells-targets-and-beam)).
 - Every call returns a `curf::Status`. A refused call changes nothing; `last_error()` names
   the field (`path`, such as `"timing.prf_hz"`) and says why (`message`).
   ([failures](embedded-dwells.md#failures)).
@@ -212,7 +215,7 @@ what each kind of run adds.
 | Land clutter | `clutter` (`LandClutter`); pulse-Doppler or FMCW; usually a larger `advanced.device_memory_budget_bytes` | [land-clutter](../../../examples/simulation/embedded/land-clutter/README.md) |
 | Terrain and vegetation | `terrain` (`Terrain`); SAR; polarized antennas; carrier in C or X band | [terrain-sar](../../../examples/simulation/embedded/terrain-sar/README.md) |
 | Sea surface and sea clutter | `sea` (`Sea`) with its `clutter` (`SeaClutter`); pulse-Doppler or SAR; polarized antennas; carrier in C or X band | [sea-clutter](../../../examples/simulation/embedded/sea-clutter/README.md) |
-| Meshes (PO, SBR, a traced scene) | `meshes`, optionally `mesh_scene`; a build with OptiX; a larger device budget | [meshes](../../../examples/simulation/embedded/meshes/README.md) |
+| Meshes (PO, SBR, a traced scene, a scatterer table) | `meshes`, optionally `mesh_scene`; a build with OptiX, except for table meshes; a larger device budget | [meshes](../../../examples/simulation/embedded/meshes/README.md) |
 | Vessel wakes | `sea`, a hull in `meshes`, `wakes`; a build with OptiX for a vessel | [vessel-wake](../../../examples/simulation/embedded/vessel-wake/README.md) |
 | Ship motion on waves | `sea` (`Sea::clutter` optional), a `MotionKind::seakeeping` model on a base track; pulse-Doppler or SAR in fast time | [ship-motion](../../../examples/simulation/embedded/ship-motion/README.md) |
 
@@ -258,6 +261,7 @@ section on the struct itself is [below](#simulatorconfig).
 | `wakes` | optional `Wakes` | absent | [Wakes](#wakes) |
 | `targets` | optional `TargetUpdate` | absent: no targets | [The first dwell's targets and beam](#the-first-dwells-targets-and-beam) |
 | `beam` | `Beams` | neither side steered | [The first dwell's targets and beam](#the-first-dwells-targets-and-beam) |
+| `capacity` | `Capacity` | 0: the configured pulse count and code length | [Capacity](#capacity) |
 
 The sections below follow the order in which the header declares the types, which starts with
 the target types that `update_targets` takes.
@@ -441,9 +445,13 @@ What `setup()` does with them:
 Afterwards nothing changes: `update_targets()` replaces the configuration's whole list,
 `update_beam()` replaces a side's beam (it steers the configured pattern again; angles do not
 add up), and anything pending before the first `execute()`, or a first `execute(start)` at a
-start other than `config.epoch`, rebuilds the first dwell as before, with the configuration's
-targets and beams as the base the updates replace. The dwells are the same, byte for byte, as
-`setup()` without them followed by the same update calls.
+start other than `config.epoch`, is applied to the first dwell with the configuration's targets
+and beams as the base the updates replace: in place, by a restage of the pipeline `setup()`
+built, where the rules of [in place or rebuilt](embedded-dwells.md#in-place-or-rebuilt) allow
+it, otherwise by a rebuild (with FMCW, SAR's frequency domain, terrain, the sea, meshes or wakes;
+a pending `timing.collection_id`; a start elsewhere than `config.epoch` with land clutter,
+motion models or plain targets; a change that rebuilds any dwell). The dwells are the same, byte
+for byte, as `setup()` without them followed by the same update calls.
 
 Consequences to expect:
 
@@ -494,7 +502,7 @@ velocity (any times that cover the dwells), or a `linear` motion model without v
 The knots must cover every dwell like target knots do. `setup()` accepts platform knots that do
 not cover the first dwell (you can still `update_platform` before `execute()`), except when a
 model reads the platform's poses while the pipeline is prepared: terrain with an automatic patch
-spacing or visibility interval, a mesh with `MeshMethod::sbr`, or a `mesh_scene`. Then the knots
+spacing or visibility interval, a mesh with `MeshMethod::sbr` or `MeshMethod::table`, or a `mesh_scene`. Then the knots
 given to `setup()` must already cover the first dwell ([terrain requirements](#terrain-setup-checks)).
 With targets in the configuration (`SimulatorConfig::targets`) they must cover it as well:
 `setup()` then checks the first dwell's knot coverage, as `execute()` does
@@ -800,7 +808,7 @@ ranges from `c sample_delay_s / 2` to that plus `c samples / (2 sample_rate_hz)`
 | `samples` | Samples per receive window: the output's sample axis. In SAR's frequency domain the number of frequency steps. | – | 0 (refused) | yes | 1 to 2³¹−1. Typical: 128 to 680 (examples) |
 | `sample_rate_hz` | Receive sample rate. Sets the range spacing of samples, c / (2 fs). In SAR's frequency domain it must be 0. | Hz | 0 | yes, except SAR frequency domain (must be 0) | > 0. Typical: at least the waveform bandwidth (10 MHz for a 5 MHz LFM, 120 MHz for 100 MHz) (examples: bistatic, sar) |
 | `sample_delay_s` | Time of the first sample after each pulse's transmit time (FMCW: after each ramp's start). Sets where the range window opens. In SAR's frequency domain it must be 0. | s | 0 | no | finite; may be negative, except in FMCW: ≥ 0 (`invalid_argument`), and the last sample, `sample_delay_s` + (`samples` − 1) / `sample_rate_hz`, before the ramp ends (`invalid_argument` at `timing.samples`), since the ADC samples within each ramp. Typical: 5 µs (750 m) (example: closed-loop) |
-| `history_pulses` | How many earlier pulses' echoes can still reach each window: **multiple-time-around** echoes from beyond the unambiguous range c / (2 PRF). 0 means a window hears only its own pulse. The dwell then also transmits that many "fill" pulses before its first window. | – | 0 | no | ≥ 0. Refused in SAR, FMCW (use `Ramp::history_ramps`), with a sea or meshes, and with a staggered PRI or jitter. Typical: 0; 1 for a long-range target past one PRI |
+| `history_pulses` | How many earlier pulses' echoes can still reach each window: **multiple-time-around** echoes from beyond the unambiguous range c / (2 PRF). 0 means a window hears only its own pulse. The dwell then also transmits that many "fill" pulses before its first window. | – | 0 | no | ≥ 0. Refused in SAR, FMCW (use `Ramp::history_ramps`), with a sea or meshes other than scatterer tables, and with a staggered PRI or jitter. Typical: 0; 1 for a long-range target past one PRI |
 | `transmission_ids` | One ID per pulse. Transmission IDs key the per-pulse random draws (receiver noise, Swerling 2 and 4, jitter, the phase error). Empty: 1 to `pulses`. Each dwell offsets them so that no ID repeats ([dwell identity](embedded-dwells.md#dwell-identity)). | – | empty | no | each ≥ 1 and distinct; refused in FMCW. Usually leave empty. |
 | `first_window` | The global index of the dwell's first receive window, a label carried with the data. In FMCW it is the first ramp ID (0 is read as 1), which keys the per-ramp draws. | – | 0 | no | ≥ 0. Usually leave 0. |
 | `collection_id` | The collection number of the first dwell after `setup()`; later dwells count on from it (+1 per dwell). It keys Swerling 1 and 3 draws. An `update_timing` after the first dwell does not change the count. | – | 1 | no | 1 to 2⁶³−2 |
@@ -817,8 +825,15 @@ duration for any timing.
 Which fields each mode reads: FMCW reads `prf_hz`, `pulses` (ramps), `samples`,
 `sample_rate_hz`, `sample_delay_s`, `first_window` and `collection_id`; SAR's frequency domain
 reads `prf_hz` (or uniform `pulse_times_s`), `pulses`, `samples` (frequency steps),
-`transmission_ids`, `first_window` and `collection_id`. A timing change rebuilds the pipeline,
-except a change of `collection_id` alone after the first dwell (ignored).
+`transmission_ids`, `first_window` and `collection_id`. Where the pipeline can run another dwell
+(pulse-Doppler, SAR's time domain, land clutter), a new `prf_hz` or `pri_pattern_s`, jitter,
+`sample_delay_s`, a `pulses` up to [`capacity.max_pulses`](#capacity) and `transmission_ids` are
+applied in place when there are no history pulses and no explicit pulse times (with land
+clutter `sample_delay_s` rebuilds, and with a receiver phase error the pulse count and the IDs
+do); `samples`, `sample_rate_hz`, `history_pulses`, `first_window`, any change with history
+pulses or explicit times, and a pulse count above the capacity rebuild. A change of
+`collection_id` alone after the first dwell is ignored
+([in place or rebuilt](embedded-dwells.md#in-place-or-rebuilt)).
 
 ## Waveform
 
@@ -888,15 +903,21 @@ config.waveform.bandwidth_hz = 100.0e6;        // 1.5 m range resolution      (e
 | `maximum_setup_bytes` | barker, polyphase, stepped_fm | A cap on the host memory the waveform's setup tables may take; the default is no cap (and is then not written). | bytes | largest int64 | no | ≥ 0 |
 | `pulse_energy_s` | ideal_fd | The declared energy of the unit-power ideal pulse (its effective length). It sets the receiver noise bandwidth: samples / energy. | s | 0 (refused for ideal_fd) | for ideal_fd | > 0. Typical: 2 µs, 10 µs (examples: sar, terrain-sar) |
 
-Every waveform field takes part in deciding between an in-place update and a rebuild: changing a
-field the family does not read still rebuilds (the samples are the same). Only new `chips` of the
-same count, every other field equal, go in place.
+The pipeline reads only the fields `family` names (and `carrier_hz`, `peak_power_w`, `tx_loss`).
+The Simulator keeps the other fields at their defaults, so changing one of them is no change.
+Where the pipeline can run another dwell (pulse-Doppler, SAR's time domain), a new carrier, peak
+power or transmit loss and every field the family reads change in place, a code of another
+length up to [`capacity.max_chips`](#capacity) included; another family, a stepped-FM
+`num_steps` and a longer code rebuild. With land clutter only the peak power, the transmit loss
+and `phase_code` chips of the same count change in place; anything else rebuilds
+([in place or rebuilt](embedded-dwells.md#in-place-or-rebuilt)).
 
 ## Antennas
 
 Each side, transmit and receive, has one antenna *pattern* (`AntennaPattern`): the gain and
 polarization as a function of direction. A `ReceiveArray` adds several receive channels (and, in
-FMCW, several transmit antennas) at offsets on the platform.
+FMCW, several transmit antennas) at offsets on the platform. `setup()` sets them and
+`update_antenna()` replaces them between dwells ([changing the antennas](#changing-the-antennas)).
 
 ### `AntennaType`
 
@@ -949,7 +970,9 @@ and [polarization](conventions.md#polarization)).
 
 A tabulated pattern (`AntennaType::table`): the complex field in √gain units (the field's squared
 magnitude is the power gain relative to `power_gain`) on a grid of azimuth and elevation, with
-the phase center at the body origin. The grid is copied at `setup()`.
+the phase center at the body origin. The grid is copied at `setup()` and `update_antenna()`
+(32 N M bytes of host memory per pattern of N × M nodes; the antenna model keeps 16 N M bytes
+more) and handed to the antenna model as arrays, not through the pipeline tree.
 
 | Field | Meaning | Units | Default | Required | Range |
 |---|---|---|---|---|---|
@@ -990,10 +1013,16 @@ config.antenna.transmit = config.antenna.receive =
 | `polarization` | polarized | The [`Polarization`](#polarization). | – | `h` | no | |
 | `table` | table | The [`AntennaTable`](#antennatable). | – | empty | for table | |
 
-> **Mounting or beam?** `pattern_to_body` is how the antenna is bolted to the platform, fixed at
-> `setup()`. A [`Beam`](#beams) steers it between dwells: the steered mounting is
-> R_z(azimuth) R_y(−elevation) times `pattern_to_body`. Use the mounting for a fixed look
-> direction (a side-looking SAR) and the beam for pointing that changes.
+The pipeline reads only the fields the table names for the pattern's `type` (and, for
+`analytic` and `polarized`, its `family` and `polarization.kind`: `angle_rad` for `slant` only,
+`jones` for `explicit_jones` only). The Simulator keeps the other fields at their defaults, so
+changing one of them in an `update_antenna()` is no change.
+
+> **Mounting or beam?** `pattern_to_body` is how the antenna is bolted to the platform, set at
+> `setup()` (an `update_antenna()` can replace it, with a rebuild). A [`Beam`](#beams) steers it
+> between dwells, in place: the steered mounting is R_z(azimuth) R_y(−elevation) times
+> `pattern_to_body`. Use the mounting for a fixed look direction (a side-looking SAR) and the
+> beam for pointing that changes.
 
 ### `ReceiveArray`
 
@@ -1027,6 +1056,48 @@ the transmitter.
 | `array` | The [`ReceiveArray`](#receivearray). | absent: one channel | no | |
 | `nominal_rx_jones` | The receiver's nominal polarization as a Jones vector `[[H re, H im], [V re, V im]]`, the reference the scatter stage projects polarized returns onto. Absent: derived from the antennas. | absent | yes with a table antenna | Refused when both antennas are scalar. |
 
+### Changing the antennas
+
+`update_antenna(const sim::Antenna&)` replaces everything `antenna` holds from the next
+`execute()` on: both patterns (a table's grid included), the receive array and
+`nominal_rx_jones`. It checks the value as `setup()` checks `config.antenna`, with the same
+refusals, codes and `last_error()` paths (`antenna.transmit.power_gain`, ...), and copies it; the
+caller's spans are read only during the call. A refusal leaves the pending state unchanged, a
+later `update_antenna()` before `execute()` replaces an earlier one, and a successful `setup()`
+discards a pending one.
+
+- **Always a rebuild.** An antenna that differs from the applied one in a field the pipeline
+  reads rebuilds the pipeline, with the reason "the antenna patterns changed", "the receive array
+  changed" or "antenna.nominal_rx_jones changed"; an equal one changes nothing
+  ([in place or rebuilt](embedded-dwells.md#in-place-or-rebuilt)). From that dwell on the output
+  has one channel per receive-array row (1 without an array).
+- **Table grids.** A table's grid is compared once, by `update_antenna()`: a grid equal bit for
+  bit (axes and fields) to the applied grid of the same pattern, or to the pending one, shares
+  that storage, and any other grid gets new storage, so `execute()` compares the grids by their
+  storage and never reads them again.
+- **Rules between parts.** The rules that relate the antennas to other parts are checked by that
+  `execute()` against the configuration it runs, with the refusals `setup()` gives for them and
+  the update still pending: in the bistatic geometry scalar patterns only, the terrain's and the
+  sea's polarization rules, `nominal_rx_jones` absent with a table antenna or given with two
+  scalar ones, `synthesis.direct_path` with a pattern that is not scalar, several transmit
+  antennas outside `Mode::fmcw`, a table or a channel count the device budget or the memory plan
+  cannot hold (a refusal at the new pipeline's prepare, which has released the prepared one), and
+  caller storage too small for the new channel count (`storage`).
+- **The beam.** The beam (`update_beam`) is kept across an antenna change: the last beam given,
+  also one given while both patterns were isotropic (which ignore it), steers the new patterns.
+
+**Memory while a table is replaced.** From `update_antenna()` until the dwell that applies it,
+the Simulator holds the applied and the pending grid (32 N M bytes each per table pattern of N ×
+M nodes; while an `update_antenna()` replaces a pending table by another one, the earlier pending
+grid too, until the call returns). The rebuild configures the new pipeline and loads its tables
+while the old pipeline is still held, so the old and the new antenna model each hold their host
+copy (16 N M bytes each) next to both grids: the host peak per table pattern is 96 N M bytes,
+about 96 MiB at 1024 × 1024 nodes. The old pipeline is released next, before the new one is
+prepared, so the device holds one table per pattern at a time. The old grid is released when the
+new pipeline is prepared: back to 48 N M bytes. `simulator.antenna.memory` replaces two 1024 ×
+1024 tables six times and checks that the replaced storage is released and the process's
+resident memory does not grow.
+
 ## Receiver
 
 The receive chain turns the antenna's signal into the samples you get back. **The default
@@ -1044,7 +1115,11 @@ Which effects each mode takes: pulse-Doppler and SAR's time domain take all; FMC
 SAR's frequency domain only noise (without `bandwidth_hz`), phase error, gain and correction
 (`not_supported` for the others); the bistatic geometry all but STC. STC, the filter and the ADC
 are the *receiver hardware effects*, which a build with `CURF_BUILD_RECEIVER_HW=OFF` omits
-(`not_supported`). Any receiver change rebuilds the pipeline.
+(`not_supported`). Only the fields of the selected `noise.mode` and `phase_error.mode` are read;
+the Simulator keeps the others at their defaults, so changing one of them is no change. A new
+`gain` alone (present before and after) is applied in place where the pipeline can run another
+dwell, unless an ADC whose step follows the noise comes after it; any other receiver change
+rebuilds the pipeline ([in place or rebuilt](embedded-dwells.md#in-place-or-rebuilt)).
 
 ### `Stc`
 
@@ -1091,8 +1166,10 @@ variance. The mean variance in a short window can also be lower.
 ### `PhaseError`
 
 A residual receive phase error per pulse, such as uncompensated platform motion or oscillator
-drift, to test autofocus or coherent processing. The pipeline is rebuilt every dwell while the
-chain has a phase error.
+drift, to test autofocus or coherent processing. The effect follows each dwell's transmission
+IDs, in place or rebuilt, so the other updates go in place as without it; a change of its
+parameters rebuilds, and so do a new pulse count and new transmission IDs while the chain has
+one.
 
 | Field | Modes | Meaning | Units | Default | Required | Range |
 |---|---|---|---|---|---|---|
@@ -1212,7 +1289,11 @@ polarized; the bistatic geometry refuses that (`not_supported`), so steer bistat
 azimuth only. `SimulatorConfig::beam` gives the first dwell's beams (`Beams`: `transmit` and
 `receive`, unsteered by default), which `setup()` checks with these rules
 ([the first dwell's targets and beam](#the-first-dwells-targets-and-beam)); a later
-`update_beam` replaces a side's beam, steering the configured mounting again.
+`update_beam` replaces a side's beam, steering the configured mounting again. A new beam is
+applied in place where the pipeline can run another dwell: each side's antenna model replaces its
+mounting (the transmit beam the transmit antenna's, the receive beam the receive antenna's); a
+side whose pattern is isotropic ignores it, so its beam is no change. With `direct_path` a beam
+that tilts a pattern is refused (`not_supported`).
 
 ### `AntennaSide`
 
@@ -1265,7 +1346,10 @@ FMCW and SAR's frequency domain take `automatic` only.
 
 `stop_and_hop` (default): every scatterer is frozen during each pulse at its transmit-time
 position. `intra_pulse_velocity`: adds the Doppler phase of the scatterer's range rate relative
-to the platform (both legs, the platform's velocity included) within the pulse (refused in SAR's frequency domain). See the signal convention under
+to the platform (both legs, the platform's velocity included) within the pulse (refused in SAR's frequency domain).
+With `Synthesis::direct_path` the direct signal takes the same phase from the rate of change of
+the distance between the transmit and receive phase centers
+([signal synthesis](../../explanation/simulation/physics/signal-synthesis.md)). See the signal convention under
 [the collection description](#sardescription).
 
 ### `Synthesis`
@@ -1274,7 +1358,7 @@ to the platform (both legs, the platform's velocity included) within the pulse (
 |---|---|---|---|
 | `delay_sampling` | The `DelaySampling`. | `automatic` | |
 | `motion` | The `PulseMotion`. | `stop_and_hop` | |
-| `direct_path` | Add the direct signal from the transmit antenna to each receive element (the leakage or bistatic direct blast). | false | Needs scalar antennas and every receive phase center away from the transmit one: monostatic it needs a receive array whose offsets differ from the transmit offset; refused in SAR ([advanced](#advanced)) |
+| `direct_path` | Add the direct signal from the transmit antenna to each receive element (the leakage or bistatic direct blast). | false | Needs scalar antennas and every receive phase center away from the transmit one: monostatic it needs a receive array whose offsets differ from the transmit offset; refused in SAR ([advanced](#advanced)). With `motion = intra_pulse_velocity` it carries the in-pulse Doppler of the transmitter-to-receiver baseline |
 
 ### `Advanced`
 
@@ -1285,7 +1369,7 @@ to the platform (both legs, the platform's velocity included) within the pulse (
 | `pinned_budget_bytes` | Page-locked host memory budget. | 33554432 (32 MiB) | ≥ 1 |
 | `host_budget_bytes` | Host memory budget. | 33554432 (32 MiB) | ≥ 1 |
 | `device_index` | Logical CUDA device. Only 0 is supported: choose the GPU with `CUDA_VISIBLE_DEVICES`. | 0 | 0 |
-| `pulses_per_block` | Pulses processed per block on the GPU. 0 lets the memory planner choose (with history pulses: min(pulses, 512); with terrain at most `max_block_rows`; with a sea min(pulses, 16)). | 0 | 0 to 512 and at most `timing.pulses`. Usually 0 |
+| `pulses_per_block` | The most pulses processed per block on the GPU: a dwell runs in blocks of min(`pulses_per_block`, `timing.pulses`), so a later, shorter dwell runs as one block of its pulses. 0 lets the memory planner choose (with history pulses: min(pulses, 512); with terrain at most `max_block_rows`; with a sea min(pulses, 16)). | 0 | 0 to 512 and at most `setup()`'s `timing.pulses` (with a sea at most every dwell's `timing.pulses`, checked by `execute()`). Usually 0 |
 | `radar_id` | The transmitter and receiver ID written into the data. A label. | 7 | 0 to 2³²−1 |
 | `propagation` | [`Propagation`](#propagation). | vacuum | |
 | `synthesis` | [`Synthesis`](#synthesis). | automatic, stop-and-hop, no direct path | |
@@ -1338,7 +1422,7 @@ config.ramp.tx_sequence = sequence;   // {0, 1}: ramp k from antenna k mod 2   (
 | `ddm_doppler_offsets` | Linear DDM codes in transmit-antenna order, in cycles per sawtooth ramp or triangle pair. | cycles | empty | no | Mutually exclusive with explicit phase codes and `tx_sequence`. |
 | `ddm_initial_phase_rad` | Initial phase for each linear DDM code. | rad | empty | no | Requires `ddm_doppler_offsets`. |
 | `ddm_phase_codes_rad` | Explicit finite phase table in transmit-major order, one sample per ramp or triangle pair. | rad | empty | no | Mutually exclusive with linear offsets and `tx_sequence`. |
-| `history_ramps` | Earlier ramps of the same dwell whose echoes still reach each ramp's samples (long-range echoes). A dwell hears no ramp of the previous dwell. Split dwells carry the earlier transmit rows required by each block. Each ramp’s ADC samples must end by the next ramp’s start. | – | 0 | no | 0 to 2³¹−1. Refused with meshes |
+| `history_ramps` | Earlier ramps of the same dwell whose echoes still reach each ramp's samples (long-range echoes). A dwell hears no ramp of the previous dwell. Split dwells carry the earlier transmit rows required by each block. Each ramp’s ADC samples must end by the next ramp’s start. | – | 0 | no | 0 to 2³¹−1. Refused with meshes other than scatterer tables |
 | `tx_sequence` | TDM-MIMO: which transmit antenna (row of `ReceiveArray::tx_offsets_body_m`, or 0 for the single transmit element) sends each ramp; ramp i uses `tx_sequence[i mod length]`. | – | empty: antenna 0 always | no | 1 to 4096 entries; `timing.pulses` a whole number of repetitions; every antenna named. Typical: `{0, 1}` (example: fmcw-mimo) |
 
 After a DDM dwell, call `Simulator::ddm_description()` with a
@@ -2014,10 +2098,13 @@ also the clutter's `max_block_rows`.
 ## Meshes
 
 A *mesh* is a 3-D model made of triangles (a ship, a car, a corner reflector) whose radar return
-the library computes from its geometry. Meshes run in every mode (monostatic only) in a build of
-the library with the complex-scene models (NVIDIA OptiX ray tracing); without it every mesh is
-refused with `not_supported` at `meshes`. Every dwell after the first is a rebuilt pipeline that
-reads the mesh files and builds the ray tracer again ([configuration limits](limitations.md#simulator),
+the library computes from its geometry, or reads from a scatterer table baked from it
+([bake a scatterer table](../../how-to/simulation/bake-a-scatterer-table.md)). Meshes run in
+every mode (monostatic only). A ray-traced mesh (`po`, `sbr` or `scene`) needs a build of the
+library with the OptiX headers; without them it is refused with `not_supported` at `meshes`, and
+every dwell after the first is a rebuilt pipeline that reads the mesh files and builds the ray
+tracer again. A scatterer-table mesh (`table`) runs in every build, and when every mesh is a
+table and there is no `mesh_scene`, later dwells re-arm the pipeline in place ([configuration limits](limitations.md#simulator),
 [complex scene](plugins/complex_scene.md), [physics](../../explanation/simulation/physics/complex-scene-scattering.md)).
 
 ```cpp
@@ -2072,15 +2159,17 @@ Only the fields of `shape` are read.
 
 ### `MeshSource`
 
-A mesh's geometry and materials: exactly one of an OBJ file and a procedural shape. File paths
+A mesh's geometry and materials: exactly one of an OBJ file, a procedural shape and a scatterer
+table file. File paths
 are resolved against the working directory at `setup()`; the files must stay unchanged afterwards
 (every `execute()` checks size, modification time and inode). Arrays of vertices and triangles are
 not accepted.
 
 | Field | Meaning | Default | Required | Range |
 |---|---|---|---|---|
-| `obj` | Path of a Wavefront OBJ file. | empty | one of `obj` or `procedural` | readable, parseable |
-| `procedural` | A [`ProceduralMesh`](#proceduralmesh). | absent | one of the two | |
+| `obj` | Path of a Wavefront OBJ file. | empty | one of `obj`, `procedural` or `table` | readable, parseable |
+| `procedural` | A [`ProceduralMesh`](#proceduralmesh). | absent | one of the three | |
+| `table` | Path of a scatterer table file ([format](scatterer-table-format.md)), for example one written by [`curf-bake-scatterers`](curf-bake-scatterers.md). Scattered by `MeshMethod::table` only, and takes no `materials`, `material_map` or `material_frequency_hz`. | empty | one of the three | readable, a valid table |
 | `materials` | Path of a materials file; empty: every face is a perfect conductor. | empty | no | |
 | `material_map` | Path of a JSON file mapping OBJ material labels to catalog names; needs `materials`. | empty | no | |
 | `material_frequency_hz` | The frequency the materials are evaluated at; with `materials` only. | absent: the carrier | no | > 0 |
@@ -2106,16 +2195,19 @@ How a mesh scatters:
 | `po` | **Physical optics** (PO): each lit facet radiates by the current the incident wave induces on it; one bounce only. Fast; right for plates and smooth convex bodies. | Single-bounce objects, quick looks |
 | `sbr` | PO plus **shooting and bouncing rays** (SBR): rays traced through the mesh find multi-bounce paths (the double bounce of a dihedral, the triple bounce of a corner reflector) and add their returns. | One object with corners and cavities |
 | `scene` | Scattered together with every other `scene` mesh by `SimulatorConfig::mesh_scene`: PO of every mesh, each shadowing the others, with paths that may bounce between meshes and, with a surface, off the ground or sea. | Several objects that interact (a car on the ground, ships on the sea) |
+| `table` | The scattering centers of a scatterer table (`MeshSource::table`) for the dwell's mid-dwell look direction. Nothing is ray traced at run time, so it runs in a build without OptiX, re-arms in place between dwells and allows history pulses. Takes no solver controls; a look direction outside the table's coverage is refused. | An object simulated over many dwells, or on a build without OptiX |
 
 > **Which method?** Use `po` for a lone single-bounce object, `sbr` for a lone object whose
 > multiple bounces matter, and `scene` when objects shadow or bounce off each other or off the
 > terrain or sea. A `scene` mesh takes no solver controls of its own: `MeshScene::scattering`
-> holds them, and setting one on the mesh is refused.
+> holds them, and setting one on the mesh is refused. Use `table` when the same object runs for
+> many dwells and a table baked over its look directions is accurate enough
+> ([bake a scatterer table](../../how-to/simulation/bake-a-scatterer-table.md)).
 
 > **Polarization.** Mesh scattering computes one co-polarized amplitude, taken from the
 > antennas: HH when both antennas are scalar (isotropic or analytic) or polarized H, VV when both
 > are polarized V. Any other pair (H with V, circular, slant, explicit Jones, a table antenna) is
-> refused at `setup()` when a mesh scatters (`po`, `sbr` or `scene`).
+> refused at `setup()` when a mesh scatters (`po`, `sbr`, `table` or `scene`).
 
 ### `MeshDiffuse`
 
@@ -2234,15 +2326,15 @@ One scene of every mesh whose method is `scene`. It needs such a mesh, and such 
 | `surface_patch` | The [`MeshSurfacePatch`](#meshsurfacepatch); with a surface only. | model defaults |
 | `anchor_max_s` | The longest time between discovery anchors. | absent: unlimited (with a moving surface: the shortest resolved wave's period / 40) |
 
-With SBR meshes or a mesh scene, the platform's knots and the knots of every `sampled` model the
-dwell evaluates must already cover the first dwell at `setup()`, since discovery reads the poses
-when the pipeline is prepared.
+With SBR or table meshes or a mesh scene, the platform's knots and the knots of every `sampled`
+model the dwell evaluates must already cover the first dwell at `setup()`, since discovery or the
+table's bin selection reads the poses when the pipeline is prepared.
 
 ### Mesh setup checks
 
 | Check | Requirement |
 | --- | --- |
-| Build and mode | OptiX-enabled build and a supported monostatic mode |
+| Build and mode | OptiX-enabled build for ray-traced meshes (table meshes need none) and a supported monostatic mode |
 | Pose and resources | Cover the queried aperture times and allow enough device memory |
 
 ## Wakes
@@ -2344,6 +2436,85 @@ limitation ([embedded Simulator limits](limitations.md#simulator)).
 | Inputs | Configure the sea, and use OptiX for vessel hulls |
 | Vessel track | Cover the dwell and required wake history |
 
+## Capacity
+
+### `Capacity`
+
+Sizes set at `setup()` for in-place pulse-count and code-length changes. Only `setup()` sets
+them; a `timing.pulses` above `max_pulses` or a longer code raises them, as targets raise
+`scene.max_targets`. They matter where the pipeline can run another dwell (pulse-Doppler, SAR's
+time domain, land clutter); FMCW, SAR's frequency domain, terrain, the sea, wakes and meshes
+other than scatterer tables rebuild every dwell anyway (FMCW and SAR's frequency domain reserve no chip table).
+
+| Field | Meaning | Default | Range |
+|---|---|---|---|
+| `max_pulses` | The longest dwell, in pulses, applied in place. | 0: `timing.pulses` | `timing.pulses` to 2³¹−2 − `timing.history_pulses` (so that `pulses + history_pulses + 1` stays within 2³¹−1) |
+| `max_chips` | The longest code, in chips, applied in place. | 0: the configured code's length (`phase_code`: the chips; `barker`, `polyphase`: `chip_count`; `barker13`: 13) | the configured code's length to what the family allows (`phase_code`, `polyphase`: 2³¹−1; `barker`, `barker13`: 13) |
+
+A value outside its range is refused by `setup()` with `invalid_argument` at
+`capacity.max_pulses` or `capacity.max_chips`. A family without chips (`lfm`, `gaussian`,
+`rectangular`, `stepped_fm`, `ideal_fd`) and `Mode::fmcw` do not read `max_chips`: it is not
+checked and is kept as 0.
+
+```cpp
+config.capacity.max_pulses = 512;   // dwells of up to 512 pulses in place
+config.capacity.max_chips = 64;     // codes of up to 64 chips in place
+```
+
+**`max_pulses`.** Without history pulses or explicit pulse times, a later `timing.pulses` up to
+`max_pulses` is applied in place. The prepared pipeline keeps the block shape the memory planner
+chose for the pulse count it was built with (that count, up to 512, when the budget allows), and
+runs another count as blocks of that shape, the last one shorter: a dwell longer than the
+prepared one runs as more blocks than a pipeline built for it would use, which costs time, never
+bytes (the blocks are byte-identical either way, `simulator.timing.large`). `max_pulses` reserves
+no device memory in the pipeline: the stages' buffers stay sized for the prepared block. It sets
+two things only:
+
+- When a pulse count rebuilds: above it, once, with `max_pulses` raised to the larger of
+  `timing.pulses` and twice the old value, at most 2³¹−2 − `timing.history_pulses` (reason
+  "timing.pulses exceeded capacity.max_pulses").
+- The size of the library-owned output buffer and of the pinned host copy (`channels ×
+  max_pulses × samples × 8` bytes), so that a longer dwell within it allocates neither again.
+  The buffers follow the `max_pulses` that `setup()` was given, not a value raised since: a
+  dwell longer than `setup()`'s `max_pulses` gets buffers of its own size, allocated again for
+  each dwell longer than any before it. The sizing is best-effort: when the device (or, for
+  `host_output()`, pinned host memory) cannot hold `max_pulses` pulses, the buffer is sized for
+  the dwell, and a longer dwell within the capacity allocates it again; only a dwell that does
+  not fit by itself fails (`simulator.timing.reserve`). Caller storage is checked against each
+  dwell's size.
+
+With `advanced.pulses_per_block` set, every pipeline is built with blocks of at most the pulses
+of the dwell it is built for, so a pipeline rebuilt for a short dwell, for any reason, runs later
+longer dwells within the capacity as blocks of that short size: the bytes are the same, only the
+time grows.
+
+**`max_chips`.** The length of the longest code applied in place. When it is above the
+configured code's length, the pipeline's waveform model is given `chip_capacity: max_chips`
+([pulsed waveform](plugins/simulation.md#curfsimulationwaveformpulsed)), and its device table
+holds `max_chips` chips and `max_chips` + 1 chip boundaries: 24 bytes per chip, allocated at
+prepare from `advanced.device_memory_budget_bytes` and counted by the memory plan. A table the
+budget cannot hold is refused by `setup()` (`work_limit`), with the Simulator kept as it was.
+
+- A later code of up to `max_chips` chips (`phase_code` chips of another count, a `barker`
+  `chip_count`, a `polyphase` `code` and `chip_count`) is applied in place and rewrites that
+  table.
+- A longer one rebuilds once with `max_chips` raised to the larger of its length and twice the
+  old value, at most 2³¹−1 (reason "the code length exceeded capacity.max_chips"). When that
+  rebuild is refused with `work_limit` at the new pipeline's prepare (where the memory plan
+  counts the table), it is tried once more with `max_chips` at the code's own length, so the
+  dwell runs if the raised table was what did not fit; a later, longer code rebuilds again. A
+  refusal at any other step, or of a rebuild that reserves no chips beyond the code, is not
+  retried. The prepare refusal does not say which allocation did not fit, so a refusal there
+  for another reason (a channel count, say) pending together with a longer code is retried too
+  and refused again.
+- A Barker code never has more than 13 chips: with a Barker family `max_chips` is 13 at most,
+  and a larger one (raised for a longer code of another family) is lowered to 13 by the update
+  that switches to it.
+
+The reservation changes no output: a dwell is the same, byte for byte, with any `max_chips`
+(`simulator.waveform.codes`). Nothing is reserved on the host for it: the model's host tables
+hold the code it runs.
+
 ## `SimulatorConfig`
 
 Everything `setup()` needs, in one struct. The mode and the domain are fixed by `setup()`; a new
@@ -2367,11 +2538,12 @@ Everything `setup()` needs, in one struct. The mode and the domain are fixed by 
 | `sar` | [`SarCollection`](#sarcollection). | | with `sar` + `frequency` | ignored otherwise |
 | `terrain` | [`Terrain`](#terrain-1). | absent | no | SAR, monostatic |
 | `sea` | [`Sea`](#sea-1). | absent | no | pulse-Doppler and SAR, monostatic; not with land clutter or terrain |
-| `meshes` | The [`Mesh`](#mesh)es; mesh i is `m<i>`. | empty | no | every mode, monostatic; OptiX build; no history pulses or ramps |
+| `meshes` | The [`Mesh`](#mesh)es; mesh i is `m<i>`. | empty | no | every mode, monostatic; an OptiX build and no history pulses or ramps, except for scatterer-table meshes |
 | `mesh_scene` | [`MeshScene`](#meshscene). | absent | with a `scene` mesh | |
 | `wakes` | [`Wakes`](#wakes-1). | absent | no | needs `sea` |
 | `targets` | The first dwell's point targets, a [`TargetUpdate`](#targetupdate). | absent: none | no | as `update_targets()`; with it `setup()` also runs the first dwell's coverage and geometry checks ([details](#the-first-dwells-targets-and-beam)) |
 | `beam` | The first dwell's beams, `Beams` (`transmit`, `receive`: a [`Beam`](#beam) each). | neither side steered | no | as `update_beam(side, beam)`; replaced by a later `update_beam` |
+| `capacity` | [`Capacity`](#capacity): the reserved pulse count and code length. | 0: the configured values | no | set by `setup()` only; raised by an update beyond it |
 
 A minimal pulse-Doppler configuration (based on the closed-loop example):
 
@@ -2411,11 +2583,12 @@ update still pending; correct it with another update of that part. Every update 
 
 | Call | Argument | What it changes | Applied |
 |---|---|---|---|
-| `update_timing(const Timing&)` | a whole [`Timing`](#timing) | the pulse timing and sampling; `collection_id` is ignored after the first dwell | rebuild (except `collection_id` alone) |
-| `update_waveform(const Waveform&)` | a whole [`Waveform`](#waveform) | the transmitter and pulse | rebuild, except new `chips` of the same count |
-| `update_receiver(const Receiver&)` | a whole [`Receiver`](#receiver) | the receive chain | rebuild |
-| `update_beam(const Beam&)` | a [`Beam`](#beam) | both antenna sides' pointing | rebuild |
-| `update_beam(AntennaSide, const Beam&)` | a side and a beam | one side's pointing | rebuild |
+| `update_timing(const Timing&)` | a whole [`Timing`](#timing) | the pulse timing and sampling; `collection_id` is ignored after the first dwell | in place: without history pulses or explicit times, the PRF or PRI pattern, jitter, `sample_delay_s`, `pulses` within `capacity.max_pulses` and `transmission_ids`; rebuild: anything else |
+| `update_waveform(const Waveform&)` | a whole [`Waveform`](#waveform) | the transmitter and pulse | in place: the carrier, peak power, transmit loss and any field of the same family (a code within `capacity.max_chips`); rebuild: another family, a stepped-FM `num_steps`, a longer code |
+| `update_receiver(const Receiver&)` | a whole [`Receiver`](#receiver) | the receive chain | in place: the gain alone; rebuild: anything else |
+| `update_antenna(const Antenna&)` | a whole [`Antenna`](#antenna) | the patterns, the receive array and `nominal_rx_jones` | rebuild ([changing the antennas](#changing-the-antennas)) |
+| `update_beam(const Beam&)` | a [`Beam`](#beam) | both antenna sides' pointing | in place (no change for an isotropic side) |
+| `update_beam(AntennaSide, const Beam&)` | a side and a beam | one side's pointing | in place (no change for an isotropic side) |
 | `update_targets(const TargetUpdate&)` | a [`TargetUpdate`](#targetupdate) | every target | in place within the capacities for trajectory targets with an unchanged forward-scatter list; rebuild for any plain-target scene |
 | `update_platform(const PlatformTrajectory&)` | a [`PlatformTrajectory`](#platformtrajectory) | the monostatic platform's knots (no knots: static at the origin); on a platform that moves by a motion model, replaces the model for good | in place when the platform already has knots and they fit `max_knots`; otherwise rebuild |
 | `update_platform(std::int64_t entity_id, const PlatformTrajectory&)` | an entity ID and knots | that platform's knots: in the bistatic geometry the only form (the one-argument form is refused there) | as above, per platform |
@@ -2429,12 +2602,19 @@ timing.pulses = 200;
 simulator.update_timing(timing);           // (example: closed-loop)
 ```
 
-FMCW, SAR's frequency domain, a phase error, terrain, the sea, wakes, seakeeping and meshes
-rebuild every dwell after the first whatever changes; the updates still work. The first dwell
-after `setup()` runs the pipeline `setup()` prepared when nothing is pending; it rebuilds when any
-update is pending ([in place or rebuilt](embedded-dwells.md#in-place-or-rebuilt)). Give the
-first dwell's targets and beams in the configuration to avoid that rebuild
-([the first dwell's targets and beam](#the-first-dwells-targets-and-beam)).
+The "Applied" column holds where the pipeline can run another dwell: pulse-Doppler (monostatic
+and bistatic), SAR's time domain and land clutter, where a carrier, a range gate start or a
+waveform change other than the power, the transmit loss and same-count chips rebuilds. FMCW,
+SAR's frequency domain, terrain, the sea, wakes, seakeeping and meshes other than scatterer
+tables rebuild every dwell after
+the first whatever changes; the updates still work. Rules beyond the column (a pulse count with a
+receiver phase error, a gain before an ADC scaled to the noise, a capacity exceeded) are in
+[in place or rebuilt](embedded-dwells.md#in-place-or-rebuilt), and `last_dwell()` reports each
+dwell's route and the reason for a rebuild. The first dwell after `setup()` runs the pipeline
+`setup()` prepared when nothing is pending; with updates pending it is a restage of that
+pipeline (in place) where the rules allow it. Give the first dwell's targets and beams in the
+configuration all the same: with the contents that rebuild every dwell, an update before the
+first dwell rebuilds it ([the first dwell's targets and beam](#the-first-dwells-targets-and-beam)).
 
 ### `next_dwell()` and `NextDwell`
 
@@ -2462,7 +2642,9 @@ it at `start` instead, which may not come before the last dwell's end (`invalid_
 `"start"`). Use `execute(start)` for a radar that revisits a sector at intervals (the examples
 motion-models, meshes and ship-motion look every 1 to 4 s); motion models carry everything along
 in the gap, but knots must cover the new start. A first dwell started anywhere but `config.epoch`
-is a rebuild. `execute()` returns when the dwell's samples are written. A refused `execute()`
+is a restage of the pipeline `setup()` built, or a rebuild with land clutter, motion models or
+plain targets (whose clocks are pinned to the first dwell's start) and with the contents that
+rebuild every dwell. `execute()` returns when the dwell's samples are written. A refused `execute()`
 keeps the updates pending and the last dwell's output valid.
 
 ### `set_output_storage()` and `OutputStorage`
@@ -2544,7 +2726,9 @@ The signal convention:
   rate of the scatterer (velocity `v`) relative to the transmitter (velocity `v_tx`) and the
   receiver (velocity `v_rx`) at pulse `p`, with `tau` and the positions still those of the
   transmit instant. With `stop_and_hop` (the default) there
-  is no such term. Motion compensation should therefore not remove it twice.
+  is no such term. Motion compensation should therefore not remove it twice. The direct path
+  (`Synthesis::direct_path`) gains the same factor, with `f_D` from the rate of change of the
+  distance between the transmit and receive phase centers.
 - The transmitter and the receiver share one phase reference, so no clock phase term applies.
 - The samples are neither range compressed nor motion compensated. The receive chain is applied
   as configured, and the effects that change the samples' amplitude, phase or timing are not in
@@ -2574,7 +2758,9 @@ pulse's random draws), `waveform_id` (1 for a triangle's down ramp, else 0) and
 
 `dwell_start()`, `pulse_times()` (each pulse's transmit time after
 `dwell_start()`, staggering and jitter included), `noise_power()` (the declared noise power per
-output sample, W) and `last_error()`.
+output sample, W), `last_dwell()` (`sim::DwellReport`: the route the last dwell took,
+`sim::DwellRoute::as_prepared`, `in_place` or `rebuilt`, and the reason when it rebuilt,
+[in place or rebuilt](embedded-dwells.md#in-place-or-rebuilt)) and `last_error()`.
 
 ## Common mistakes
 
@@ -2593,11 +2779,18 @@ Drawn from the header, the reference and the examples:
   covered dwell 0 do not cover dwell 1 unless they reach that far.
 - **Building the knots before `update_timing`.** `next_dwell()` reports the interval with the
   pending updates applied; call it after changing the timing.
-- **Giving the first dwell's targets or beam by update.** With any update pending before the
-  first `execute()`, or a start other than `config.epoch`, the first dwell is a rebuild: that
-  costs time (seconds with a sea or terrain), not correctness. Put the first dwell's targets and
-  beams in `SimulatorConfig::targets` and `SimulatorConfig::beam` instead, and update from the
-  second dwell on.
+- **Giving the first dwell's targets or beam by update.** With FMCW, SAR's frequency domain,
+  terrain, the sea, meshes or wakes, any update pending before the first `execute()`, or a start
+  other than `config.epoch`, makes the first dwell a rebuild: that costs time (seconds with a sea
+  or terrain), not correctness. Elsewhere it is a restage of the prepared pipeline, except a
+  pending `timing.collection_id` and, with land clutter, motion models or plain targets, a start
+  other than `config.epoch`. Put the first dwell's targets and beams in
+  `SimulatorConfig::targets` and `SimulatorConfig::beam` instead, and update from the second
+  dwell on.
+- **Sizing `capacity`.** `capacity.max_chips` reserves device memory for the waveform's table
+  (24 bytes per chip, in the device budget). `capacity.max_pulses` reserves none in the
+  pipeline, but a pipeline prepared for a short dwell runs a longer one as more blocks of its
+  prepared size, so set it up (`setup()`) with the dwell length that dominates.
 - **Targets in the configuration with knots that do not cover the first dwell.** With
   `SimulatorConfig::targets` given, `setup()` runs the first dwell's coverage and geometry checks: target
   and platform knots must already cover it (`targets.times`, `platform.times`), and a target
@@ -2637,7 +2830,7 @@ Drawn from the header, the reference and the examples:
 - **Seakeeping cost.** The wave follower simulates a spin-up of max(5, 1.1/ζ_min) natural
   periods before every dwell (87 s of sea for the tug, 2 minutes for a 120 m ship with a roll period of 11 s); a lightly damped roll makes
   it longer. The `rao` method has no spin-up.
-- **A `sampled` model or a platform trajectory under SBR, terrain automatics or wakes.** These
+- **A `sampled` model or a platform trajectory under SBR, table meshes, terrain automatics or wakes.** These
   read poses when the pipeline is prepared, so the knots must already cover the first dwell at
   `setup()` (and, for wake vessels, the history before it).
 - **Reusing one ID for forward-scatter targets.** Targets with `silhouette_area_m2` need distinct

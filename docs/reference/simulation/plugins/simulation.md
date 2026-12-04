@@ -163,7 +163,7 @@ No parameters.
 | Key | Type | Unit | Default | Valid range | Effect |
 |---|---|---|---|---|---|
 | `delay_sampling` | string |  | none in the schema; when absent the envelope uses the analytic fractional delay | one of `analytic_fractional`, `integer_sample_hold`; fast time only | Evaluate the analytic fractional delay or hold the envelope at whole samples. Refused in stepped-frequency and dechirped synthesis. |
-| `motion` | string |  | stop_and_hop | one of `stop_and_hop`, `intra_pulse_velocity` | Per-transmission geometry, with optional relative velocity (scatterer minus transmitter on the transmit leg, minus receiver on the receive leg) within each transmission: a Doppler phase ramp within a pulse (envelope delay fixed), or a two-way delay that grows within a dechirped ramp. Both start at the transmission time. |
+| `motion` | string |  | stop_and_hop | one of `stop_and_hop`, `intra_pulse_velocity` | Per-transmission geometry, with optional relative velocity (scatterer minus transmitter on the transmit leg, minus receiver on the receive leg) within each transmission: a Doppler phase ramp within a pulse (envelope delay fixed), or a two-way delay that grows within a dechirped ramp. Both start at the transmission time. With `direct_path`, the direct path takes the same ramp or delay growth from the rate of change of the transmitter-to-receiver distance ([signal synthesis](../../../explanation/simulation/physics/signal-synthesis.md)). |
 | `sum` | string |  | compensated_f64 | one of `compensated_f64` | Accumulate complex contributions with compensated double-precision sums. |
 | `direct_path` | boolean |  | false |  | Adds the free-space transmit-to-receive (direct) path. Refused in stepped FD. |
 
@@ -172,6 +172,8 @@ No parameters.
 #### curf.simulation.stage.receive
 
 No parameters.
+
+At a collection start (`Session::rearm`, `Session::restage`) that replaced an effect's parameters (a new gain, `DwellUpdate::params`; the effect's `IParamUpdate::params_revision()` changed), the stage describes its effect chain again from that effect, over the description before it, and installs the result, so each block's `noise_power` is that of a chain composed with the new parameters; the effects before it are not described again, and a collection start that replaced no parameter of the chain describes nothing. An effect that refuses the new description (an ADC whose step would move) refuses the re-arm with `not_supported`, and so does a changed output description that another stage consumes (`IStageDescriptionUpdate`; [collection and re-arm](../../../how-to/simulation/plugins/support-rearm.md#replaceable-parameters)).
 
 #### curf.simulation.sar.image and curf.simulation.sar.image_td
 
@@ -518,7 +520,9 @@ The parameters are a tagged union selected by `domain`.
 | `timing.first_transmission_id` | integer | 1 | none | >= 1 | Transmission ID of receive window 0 (window k is F + k). Exactly one of this and `transmission_ids`. |
 | `nominal_rx_jones` | array[2] of array[2] of number | 1 | not authored |  | Nominal receive Jones reference as two [real, imaginary] pairs [H, V]; normalized once with its global phase. A polarized antenna needs it authored; a scalar antenna pair needs it absent or H. |
 | `geometry` | string |  | `monostatic` | one of `monostatic`, `bistatic` | `monostatic`: one platform transmits and receives. `bistatic`: the schedule stage's `receiver_platform` gives the receive poses and processing reports range sums and range-rate sums. Fast time only. |
-| `transmission_id_offset` | integer | 1 | 0 | >= 0; the offset IDs must stay <= 2^63 - 1 | Offset O added to every transmission ID: the authored IDs T (the `transmission_ids` list, or the `first_transmission_id` rule with its fill IDs F + pulse_count + r) run as T + O, as if configured with those IDs. Re-arm j then uses T + O + j max(T), with max(T) the largest authored ID, fills included. A pipeline configured for dwell k of a sequence sets `collection_id` + k and O = the sum of max(T) of the earlier dwells (k max(T) when the timing is unchanged). Fast time only. |
+| `transmission_id_offset` | integer | 1 | 0 | >= 0; the offset IDs must stay <= 2^63 - 1 | Offset O added to every transmission ID: the authored IDs T (the `transmission_ids` list, or the `first_transmission_id` rule with its fill IDs F + pulse_count + r) run as T + O, as if configured with those IDs. Re-arm j then uses T + O + j max(T), with max(T) the largest authored ID, fills included (after a re-arm whose parameters replaced T, T + O plus the sum of the earlier collections' max(T)). A pipeline configured for dwell k of a sequence sets `collection_id` + k and O = the sum of max(T) of the earlier dwells (k max(T) when the timing is unchanged). Fast time only. |
+
+A re-arm or restage can replace a fast-time timeline's `carrier_hz`, `peak_power_w` and `tx_loss` in place (`DwellUpdate::params`, `IParamUpdate`): the transmit rows of the next blocks and the description every component takes at the collection start carry them. With generated `timing` and no fill pulses or look-back it can also replace the receive layout: `timing.pulse_count`, the PRF or PRI pattern (`mode`, `prf_hz`, `pri_pattern_s`, `start_time_s`), `timing.jitter_bound_s` and `jitter_seed`, the transmission IDs and `axis0`. The timeline keeps answering for the current collection and lays the next one out with the new layout, as a timeline configured with it for that collection would (pulse times, jitter draws and IDs), from its collection start on; a new pulse count needs a memory plan, whose blocks of the prepared shape then cover the new count. The entry is the whole parameter object; its `epoch_gps_ns`, `collection_id` and `transmission_id_offset` are ignored (the re-arm or restage sets the collection's identity), and any other difference (the sample count and step, fills and look-back, explicit pulse times, the domain, ...) is refused with `not_supported` ([collection and re-arm](../../../how-to/simulation/plugins/support-rearm.md#replaceable-parameters)). Parameter entries need every stage of the pipeline to follow parameter replacement (`IParamUpdateStage`, which the four simulation stages implement), so a pipeline with processing or writer stages refuses them ([stages and parameter replacement](../../../how-to/simulation/plugins/support-rearm.md#stages-and-parameter-replacement)). Each collection start reports how far the transmission IDs moved from the configured ones (`CollectionStart::transmission_id_shift`: the sum of the earlier collections' max(T), j max(T) at re-arm j while T is unchanged), or `kUnknownTransmissionIdShift` for a collection whose authored IDs a replacement changed.
 
 **Branch `domain: fd_stepped`.** Stepped-frequency collection, source identities, frequency axes and scene SRP rows. Exactly one of explicit pulse_times_s or strict fixed timing, and exactly one of transmission_ids or timing.first_transmission_id (explicit times need the list); the factory enforces both.
 
@@ -589,6 +593,8 @@ The parameters are a tagged union selected by `domain`.
 
 The parameters are a tagged union selected by `family`. `phase_policy: reset` is the only value and resets the baseband phase at each pulse.
 
+The model implements `IParamUpdate` ([collection and re-arm](../../../how-to/simulation/plugins/support-rearm.md#replaceable-parameters)): a re-arm or restage may replace every parameter of the configured family whose tables keep their size, a code of up to `chip_capacity` chips (another `chips` count, `chip_count`, `code` or `sequence_index`) and a stepped-FM pulse of the configured `num_steps` included. Another family, another `chip_capacity` and another `num_steps` are refused (`not_supported`), a longer code with `work_limit`. The new host form applies at once and the device tables are rewritten at the next collection start; the synthesize stage takes the new form there.
+
 
 **Branch `family: lfm`.** Unit-power pulsed LFM waveform defined by duration and swept bandwidth.
 
@@ -633,6 +639,7 @@ The parameters are a tagged union selected by `family`. `phase_policy: reset` is
 | `chip_duration` | number | s | required | > 0; finite | Chip duration. |
 | `support_origin` | number | s | required | finite | Start of the pulse support relative to the transmission time. |
 | `phase_policy` | string |  | reset | one of `reset` | Reset baseband waveform phase at each pulse. |
+| `chip_capacity` | integer | 1 | the code's chip count | >= the chip count; <= 2147483647 | Chips the device table reserves at prepare (24 bytes each: the chip and its boundary, charged to the device budget); a re-arm may replace the parameters with a code of up to this many chips (`DwellUpdate::params`). |
 
 **Branch `family: phase_code`.** Variable-length normalized unit-magnitude complex chips with positive chip duration in seconds; duration and pulse energy are chip count times chip_duration.
 
@@ -643,6 +650,7 @@ The parameters are a tagged union selected by `family`. `phase_policy: reset` is
 | `support_origin` | number | s | required | finite | Start of the pulse support relative to the transmission time. |
 | `chips` | array of array[2] of number | 1 | required | length >= 1 | Nonempty ordered unit-power complex chips; storage is sized at setup. Configuration parser limits and runtime memory budgets apply. |
 | `phase_policy` | string |  | reset | one of `reset` | Reset baseband waveform phase at each pulse. |
+| `chip_capacity` | integer | 1 | the code's chip count | >= the chip count; <= 2147483647 | Chips the device table reserves at prepare (24 bytes each: the chip and its boundary, charged to the device budget); a re-arm may replace the parameters with a code of up to this many chips (`DwellUpdate::params`). |
 
 **Branch `family: barker`.** Exact named Barker signs with positive chip duration in seconds and half-open support; duration/energy is chip_count times chip_duration.
 
@@ -654,6 +662,7 @@ The parameters are a tagged union selected by `family`. `phase_policy: reset` is
 | `support_origin` | number | s | required | finite | Start of the pulse support relative to the transmission time. |
 | `phase_policy` | string |  | reset | one of `reset` | Reset baseband waveform phase at each pulse. |
 | `maximum_setup_bytes` | integer | 1 | 9223372036854775807 | >= 0 | Requested host chip-plus-edge payload budget in bytes; excludes vector overhead and independently budgeted runtime device storage. |
+| `chip_capacity` | integer | 1 | the code's chip count | >= the chip count; <= 2147483647 | Chips the device table reserves at prepare (24 bytes each: the chip and its boundary, charged to the device budget); a re-arm may replace the parameters with a code of up to this many chips (`DwellUpdate::params`). |
 
 **Branch `family: polyphase`.** Named Frank/P1/P2/P3/P4/Zadoff–Chu code generation. Frank and P1–P4 use their literal binary64 phases. Zadoff–Chu reduces its integer phase numerator modulo twice the code length before evaluating sine and cosine, using the same generator as the checked SDK. Chip magnitude is one to floating-point rounding. Duration/energy is chip_count times chip_duration in seconds.
 
@@ -667,6 +676,7 @@ The parameters are a tagged union selected by `family`. `phase_policy: reset` is
 | `phase_policy` | string |  | reset | one of `reset` | Reset baseband waveform phase at each pulse. |
 | `sequence_index` | integer | 1 | 1 |  | Signed Zadoff-Chu root with gcd(abs(root), chip_count) equal to one; ignored for other polyphase codes. |
 | `maximum_setup_bytes` | integer | 1 | 9223372036854775807 | >= 0 | Requested host chip-plus-edge payload budget in bytes; excludes vector overhead and independently budgeted runtime device storage. |
+| `chip_capacity` | integer | 1 | the code's chip count | >= the chip count; <= 2147483647 | Chips the device table reserves at prepare (24 bytes each: the chip and its boundary, charged to the device budget); a re-arm may replace the parameters with a code of up to this many chips (`DwellUpdate::params`). |
 
 **Branch `family: stepped_fm`.** Unit-power time-domain stepped FM. Round step_duration_s*sample_rate_hz with ties to even; actual support is num_steps*samples_per_step/sample_rate_hz. Each step resets phase, and its signed baseband frequency must be within inclusive Nyquist bounds.
 
@@ -693,6 +703,8 @@ The parameters are a tagged union selected by `family`. `phase_policy: reset` is
 | `author_sample_rate_hz` | number | Hz | none in the schema; 0 when absent (`src/simulator/plugins/simulation/radio/fmcw_waveform.cpp`) | finite; > 0 for `triangle`; 0 or absent for `up` and `down` (the schema states >= 0) | Sample rate of the authoring grid of a triangle ramp; a triangle samples each ramp on it. |
 
 #### curf.simulation.antenna.isotropic
+
+Every antenna type (isotropic, analytic, polarized, table) can replace its `pattern_to_body` at a re-arm (`DwellUpdate::params`, `IParamUpdate`); new parameters that differ in anything else are refused with `not_supported`, and a table keeps the grid it loaded ([collection and re-arm](../../../how-to/simulation/plugins/support-rearm.md#replaceable-parameters)). The isotropic type does not read the mounting.
 
 | Key | Type | Unit | Default | Valid range | Effect |
 |---|---|---|---|---|---|
@@ -814,7 +826,7 @@ In the order that does not break an effect's meaning: gate, thermal noise, phase
 
 #### curf.simulation.receiver.phase_error
 
-Each window takes the phasor of its nominal transmission ID, the ID the timeline gives it, which includes the timeline's `transmission_id_offset` O. With an offset, `transmission_ids` or `first_transmission_id` must therefore list the offset IDs T + O (a window whose ID is absent fails its block with "receiver nominal ID is absent from phase map"). The phases stay in the listed order: a polynomial runs over the listed IDs in order, and a table's `phase_rad[i]` belongs to `transmission_ids[i]`. `curf::Simulator` configures each dwell's effect this way (`simulator.dwell.phase_error`).
+Each window takes the phasor of its nominal transmission ID, the ID the timeline gives it, which includes the timeline's `transmission_id_offset` O. With an offset, `transmission_ids` or `first_transmission_id` must therefore list the offset IDs T + O (a window whose ID is absent fails its block with "receiver nominal ID is absent from phase map"). The phases stay in the listed order: a polynomial runs over the listed IDs in order, and a table's `phase_rad[i]` belongs to `transmission_ids[i]`. `curf::Simulator` configures each dwell's effect this way (`simulator.dwell.phase_error`). A re-arm or restage moves every listed ID by the collection's `transmission_id_shift` (j max(T) at re-arm j, the timeline's own step), so the phases stay with the same pulses: dwell j runs as a pipeline configured with the listed IDs moved by j max(T) would (`session.params.phase_error`). A timeline that does not report the shift is refused at the re-arm (`not_supported`), and so is a re-arm or restage that gives the built-in timeline another pulse count or other transmission IDs (it then reports no shift: the effect has no phase for the new IDs).
 
 **Branch `mode: polynomial`.** quadratic u^2 + cubic u^3 with u in [-1, 1] across the collection. The collection's TX IDs are exactly one of the transmission_ids list or first_transmission_id F with transmission_count N (IDs F to F + N - 1 in order).
 
@@ -842,6 +854,8 @@ Each window takes the phasor of its nominal transmission ID, the ID the timeline
 | Key | Type | Unit | Default | Valid range | Effect |
 |---|---|---|---|---|---|
 | `gain` | number | 1 | required | > 0; finite | Voltage gain. |
+
+A re-arm can replace the gain (`DwellUpdate::params`, `IParamUpdate`); the receive stage then describes the chain again, so the noise power after the gain follows ([collection and re-arm](../../../how-to/simulation/plugins/support-rearm.md#replaceable-parameters)).
 
 #### curf.simulation.receiver.iq_imbalance
 
@@ -1096,7 +1110,7 @@ What drives run time and device memory, from the code:
 - Membership and order of the targets of the point scene must stay fixed inside a block; split the timeline when they change.
 - Trajectory targets of the point scene never extrapolate: every queried time (each transmit time and the block epoch) must lie within the knots. They share one knot grid and ride no kinematics body.
 - Multiple transmit phase centers require a dechirped FMCW timeline. Choose a TDM firing sequence or DDM phase codes. The transmit antennas share the configured pattern and peak power. Check the [scenario constraints](../scenario.md) before selecting a scene and schedule.
-- Re-arm (`Session::rearm`) is refused when the pipeline contains a stage or model without `ICollectionStart`. In this plug-in those are `curf.simulation.sar.image`, `curf.simulation.sar.image_td`, `curf.simulation.sar.matched_fd`, `curf.simulation.sar.matched_td`, `curf.simulation.io.block_writer`, `curf.simulation.waveform.fmcw`, `curf.simulation.receiver.phase_error` and `curf.simulation.platform.seakeeping`; the list across all plug-ins is in [Simulation architecture](../../../explanation/simulation/architecture.md#limits). A `fast_time` timeline restarts for the next collection; a stepped-FD or dechirped timeline does not.
+- Re-arm (`Session::rearm`) is refused when the pipeline contains a stage or model without `ICollectionStart`. In this plug-in those are `curf.simulation.sar.image`, `curf.simulation.sar.image_td`, `curf.simulation.sar.matched_fd`, `curf.simulation.sar.matched_td`, `curf.simulation.io.block_writer`, `curf.simulation.waveform.fmcw` and `curf.simulation.platform.seakeeping`; the list across all plug-ins is in [Simulation architecture](../../../explanation/simulation/architecture.md#limits). A `fast_time` timeline restarts for the next collection; a stepped-FD or dechirped timeline does not.
 - A TD image needs an unblanked proper-noise signal when noise is on (FFT length equal to the sample count).
 - A stepped-FD image of a noisy signal needs every echo's support width plus its delay spread (TOA2 - TOA1) to fit in 1/df, df the frequency step.
 - The SAR reference binds one image only.

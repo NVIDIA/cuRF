@@ -361,6 +361,12 @@ namespace curf::scene::detail {
                            "overhead and independently budgeted runtime device storage.");
     // maximum_setup_bytes bounds the N*c128 + (N+1)*f64 host chip and edge
     // payload only, not runtime GPU storage.
+    constexpr ParamSchema kChipCapacity = integer_schema(
+        1,
+        std::numeric_limits<std::int32_t>::max(),
+        "Chips the device table reserves, at least the code's chip count (default: that "
+        "count); a re-arm may replace the parameters with a code of up to this many chips "
+        "(DwellUpdate::params).");
     constexpr Params kBarkerLengths[] = {integer_value(2),
                                          integer_value(3),
                                          integer_value(4),
@@ -629,8 +635,8 @@ namespace curf::scene::detail {
         "Offset O added to every transmission ID (default 0). With the authored IDs T (listed, "
         "or the first_transmission_id rule with its fill IDs), the collection uses T + O, as "
         "one configured with those IDs does, and re-arm j uses T + O + j max(T): the step is "
-        "the largest authored ID, not the largest offset one. T + O must stay within the int64 "
-        "range.");
+        "the largest authored ID, not the largest offset one (after a re-arm that replaced T, "
+        "the sum of the earlier collections' max(T)). T + O must stay within the int64 range.");
 
     // Fast-time and FD timelines extend kCommonTimeline (with pulse_times_s
     // and transmission_ids made optional), so they are assembled at static
@@ -881,12 +887,14 @@ namespace curf::scene::detail {
         required("family", &kBarkerTag),
         required("chip_duration", &kChipDuration),
         required("support_origin", &kTime),
-        optional("phase_policy", &kReset, string_value("reset"))};
+        optional("phase_policy", &kReset, string_value("reset")),
+        optional("chip_capacity", &kChipCapacity)};
     constexpr ParamField kCodeFields[] = {required("family", &kCodeTag),
                                           required("chip_duration", &kChipDuration),
                                           required("support_origin", &kTime),
                                           required("chips", &kCodeChips),
-                                          optional("phase_policy", &kReset, string_value("reset"))};
+                                          optional("phase_policy", &kReset, string_value("reset")),
+                                          optional("chip_capacity", &kChipCapacity)};
     // Named pulses use one positive chip duration, a transmit-local support
     // origin and reset phase. The payload budget defaults to INT64_MAX bytes.
     constexpr ParamField kNamedBarkerFields[] = {
@@ -897,7 +905,8 @@ namespace curf::scene::detail {
         optional("phase_policy", &kReset, string_value("reset")),
         optional("maximum_setup_bytes",
                  &kMaximumSetup_bytes,
-                 integer_value(std::numeric_limits<std::int64_t>::max()))};
+                 integer_value(std::numeric_limits<std::int64_t>::max())),
+        optional("chip_capacity", &kChipCapacity)};
     constexpr ParamField kPolyphaseFields[] = {
         required("family", &kPolyphaseTag),
         required("code", &kPolyphaseCode),
@@ -908,7 +917,8 @@ namespace curf::scene::detail {
         optional("sequence_index", &kSequenceIndex, integer_value(1)),
         optional("maximum_setup_bytes",
                  &kMaximumSetup_bytes,
-                 integer_value(std::numeric_limits<std::int64_t>::max()))};
+                 integer_value(std::numeric_limits<std::int64_t>::max())),
+        optional("chip_capacity", &kChipCapacity)};
     // sample_rate_hz only resolves the per-step sample count (ties to even); a
     // different receive rate samples the same resolved support.
     constexpr ParamField kSteppedFmFields[] = {

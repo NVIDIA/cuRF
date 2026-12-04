@@ -70,16 +70,46 @@ endfunction()
 
 curf_simulator_test(curf_simulator_dwell_test dwell.cpp)
 foreach(check IN ITEMS first blocks channels second rearm slow zero_targets jitter equivalence
-    noise identity updates gather phase_error paths rebuild_route initial)
+    noise identity updates gather phase_error paths rebuild_route initial first_updates
+    rebuilt_targets routes unread transmit phase_changes route_bistatic route_sar route_clutter)
   add_test(NAME simulator.dwell.${check} COMMAND curf_simulator_dwell_test dwell.${check})
   set_tests_properties(simulator.dwell.${check} PROPERTIES TIMEOUT 600 RESOURCE_LOCK curf_gpu)
+endforeach()
+
+# Timing updates in place (PRF, staggered PRI, jitter, range gate start, pulse count within
+# capacity.max_pulses, listed IDs), against rebuilt dwells and references; the timing rebuild
+# reasons; closed-form checks of a PRF and a range gate change.
+curf_simulator_test(curf_simulator_timing_test timing.cpp)
+foreach(check IN ITEMS alone combined capacity routes large physics reserve blocks)
+  add_test(NAME simulator.timing.${check} COMMAND curf_simulator_timing_test timing.${check})
+  set_tests_properties(simulator.timing.${check} PROPERTIES TIMEOUT 600 RESOURCE_LOCK curf_gpu)
+endforeach()
+
+# Waveform updates in place (every family's parameters, codes of other lengths within
+# capacity.max_chips, named codes), against rebuilt dwells and references; the waveform
+# rebuild reasons; closed-form checks of the chirp rate, the echo energy and the code.
+curf_simulator_test(curf_simulator_waveform_test waveform.cpp)
+foreach(check IN ITEMS alone codes combined physics)
+  add_test(NAME simulator.waveform.${check}
+    COMMAND curf_simulator_waveform_test waveform.${check})
+  set_tests_properties(simulator.waveform.${check} PROPERTIES TIMEOUT 600 RESOURCE_LOCK curf_gpu)
+endforeach()
+
+# Antenna updates (update_antenna: patterns, tables, the receive array, nominal_rx_jones), each
+# a rebuild, against Simulators set up with the new antenna and against references; equal
+# values, refusals, interactions with the other updates and the table storage.
+curf_simulator_test(curf_simulator_antenna_test antenna.cpp)
+foreach(check IN ITEMS patterns array unchanged refusals interaction memory)
+  add_test(NAME simulator.antenna.${check}
+    COMMAND curf_simulator_antenna_test antenna.${check})
+  set_tests_properties(simulator.antenna.${check} PROPERTIES TIMEOUT 600 RESOURCE_LOCK curf_gpu)
 endforeach()
 
 curf_simulator_test(curf_simulator_state_test state.cpp)
 foreach(check IN ITEMS capacity.growth refusal.coverage refusal.unsupported output.storage
     state.broken state.midway state.prepare state.setup state.reentrancy state.concurrent
     state.device state.move yaml.none state.pending_error state.late_writes state.move_broken
-    refusal.identity refusal.updates refusal.mode refusal.plausibility)
+    refusal.identity refusal.updates refusal.mode refusal.plausibility refusal.capacity)
   add_test(NAME simulator.${check} COMMAND curf_simulator_state_test ${check})
   set_tests_properties(simulator.${check} PROPERTIES TIMEOUT 600 RESOURCE_LOCK curf_gpu)
 endforeach()
@@ -106,7 +136,7 @@ add_test(NAME simulator.mapping.terrain_trees
 set_tests_properties(simulator.mapping.terrain_trees PROPERTIES TIMEOUT 120)
 add_test(NAME simulator.mapping.sea_trees COMMAND curf_simulator_mapping_test mapping.sea_trees)
 set_tests_properties(simulator.mapping.sea_trees PROPERTIES TIMEOUT 120)
-if(TARGET cuRF::complex_scene_models)
+if(TARGET cuRF::complex_scene_core)
   add_test(NAME simulator.mapping.mesh_trees
     COMMAND curf_simulator_mapping_test mapping.mesh_trees)
   set_tests_properties(simulator.mapping.mesh_trees PROPERTIES TIMEOUT 120)
@@ -116,7 +146,7 @@ set_tests_properties(simulator.mapping.wake_trees PROPERTIES TIMEOUT 120)
 add_test(NAME simulator.mapping.seakeeping_trees
   COMMAND curf_simulator_mapping_test mapping.seakeeping_trees)
 set_tests_properties(simulator.mapping.seakeeping_trees PROPERTIES TIMEOUT 120)
-foreach(check IN ITEMS receive_chain analytic beam antenna_table scenario)
+foreach(check IN ITEMS receive_chain analytic beam antenna_table scenario steering gain)
   add_test(NAME simulator.mapping.${check} COMMAND curf_simulator_mapping_test mapping.${check})
   set_tests_properties(simulator.mapping.${check} PROPERTIES TIMEOUT 600 RESOURCE_LOCK curf_gpu)
 endforeach()
@@ -228,14 +258,22 @@ endforeach()
 # examples (the diffuse yard at test size from mesh_yard_16.yaml and at full size, the point
 # parity pipelines and the boat pipelines with the tug), variants against their scenarios in every mode, terrain objects with meshes on
 # them and a sea hull, several rebuilt dwells against the scenario configured for each, and the
-# refusals. In a build without the complex scene only the refusals run (every mesh is refused
-# with not_supported).
+# refusals, and scattering-center tables (method table) in pulse-Doppler: their dwells re-armed in
+# place against the same dwells rebuilt with one upload per Simulator (table_routes), a look
+# outside the table refused in place as rebuilt (table_coverage), and a table beside a PO mesh
+# rebuilt (table_mixed, with OptiX). In a build without the
+# OptiX headers (no cuRF::complex_scene_core) only the refusals and the tables run: every other
+# mesh use is refused with not_supported, and tables need no ray tracing.
 curf_simulator_test(curf_simulator_meshes_test meshes.cpp)
-if(TARGET cuRF::complex_scene_models)
+# meshes.tables writes its scattering-center tables with the table library.
+target_link_libraries(curf_simulator_meshes_test PRIVATE cuRF::scatterer_table)
+if(TARGET cuRF::complex_scene_core)
   set(_simulator_mesh_checks reference example_yard_off example_yard example_points example_boat
-    variants terrain sea dwells refusals combinations checks)
+    variants terrain sea dwells refusals combinations tables table_routes table_coverage
+    table_mixed checks)
 else()
-  set(_simulator_mesh_checks refusals)
+  # Without the OptiX headers: the refusals, and scattering-center tables, which run.
+  set(_simulator_mesh_checks refusals tables table_routes table_coverage)
 endif()
 foreach(check IN LISTS _simulator_mesh_checks)
   add_test(NAME simulator.meshes.${check} COMMAND curf_simulator_meshes_test meshes.${check})
@@ -250,7 +288,7 @@ endforeach()
 # without the complex scene only none and refusals run (a vessel is refused with
 # not_supported).
 curf_simulator_test(curf_simulator_wakes_test wakes.cpp)
-if(TARGET cuRF::complex_scene_models)
+if(TARGET cuRF::complex_scene_core)
   set(_simulator_wake_checks none box kelvin variants dwells refusals)
 else()
   set(_simulator_wake_checks none refusals)
@@ -262,7 +300,7 @@ foreach(check IN LISTS _simulator_wake_checks)
 endforeach()
 # The wake-sar example's own pipeline of case fdr7-u7-xvv30 with a 96 m patch region (written by
 # the fixture wake_example_cases, tests/scenario) against the Simulator, with the feeder.
-if(TARGET cuRF::complex_scene_models)
+if(TARGET cuRF::complex_scene_core)
   add_test(NAME simulator.wakes.example COMMAND curf_simulator_wakes_test wakes.example)
   set_tests_properties(simulator.wakes.example PROPERTIES TIMEOUT 1800 RESOURCE_LOCK curf_gpu
     SKIP_RETURN_CODE 77 FIXTURES_REQUIRED wake_example_cases
@@ -305,6 +343,13 @@ foreach(check IN ITEMS platform bodies plain dwells updates explicit refusals bo
   set_tests_properties(simulator.motion.${check} PROPERTIES TIMEOUT 600 RESOURCE_LOCK curf_gpu)
 endforeach()
 
+# Where a dwell spends its wall time (curf_simulator_profile N): the steps of rebuilt,
+# in-place and unchanged dwells from the test build's dwell profile, and the steps of the
+# pipeline build and of Session::configure. A measurement, not registered as a test.
+curf_simulator_test(curf_simulator_profile profile.cpp)
+target_include_directories(curf_simulator_profile PRIVATE
+  "${PROJECT_SOURCE_DIR}/src/simulator/scenario/src")
+
 # A program built out of tree against this build's installed SDK
 # (find_package(cuRF COMPONENTS simulator), linking cuRF::simulator only) that checks the
 # shipped library's output: host and device outputs equal, signal energy without noise, two
@@ -316,7 +361,7 @@ string(REPLACE ";" ":" _simulator_dependency_path "${CMAKE_PREFIX_PATH}")
 add_test(NAME simulator.installed.consumer
   COMMAND "${CMAKE_COMMAND}" "-DSDK=${CMAKE_INSTALL_PREFIX}"
     "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/installed" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/installed"
-    "-DCOMPLEX_SCENE=$<IF:$<TARGET_EXISTS:cuRF::complex_scene_models>,ON,OFF>"
+    "-DCOMPLEX_SCENE=$<IF:$<TARGET_EXISTS:cuRF::complex_scene_core>,ON,OFF>"
     "-DPREFIX_PATH=${_simulator_dependency_path}" "-DCXX=${CMAKE_CXX_COMPILER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/build_installed.cmake")
 set_tests_properties(simulator.installed.consumer PROPERTIES
@@ -330,7 +375,7 @@ set_tests_properties(simulator.installed.consumer PROPERTIES
 # test fails if the program exits nonzero. The mesh and vessel-wake programs skip themselves
 # (exit 0, a "skipped: built without the complex scene" line) in a build without OptiX: the test
 # requires that line in such a build and rejects it in a build with OptiX.
-set(_simulator_complex_scene "$<TARGET_EXISTS:cuRF::complex_scene_models>")
+set(_simulator_complex_scene "$<TARGET_EXISTS:cuRF::complex_scene_core>")
 set(_simulator_skip_line "skipped: built without the complex scene")
 add_test(NAME simulator.installed.example
   COMMAND "${CMAKE_COMMAND}" "-DSDK=${CMAKE_INSTALL_PREFIX}"

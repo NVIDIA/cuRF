@@ -270,6 +270,28 @@ namespace curf::scene::detail {
     return success();
   }
 
+  // The configured IDs are distinct, so the moved ones are too.
+  Status PhaseError::check_collection_start(const CollectionStart& start) const noexcept {
+    const std::int64_t shift = start.transmission_id_shift;
+    if (shift == kUnknownTransmissionIdShift)
+      return unsupported(
+          "receiver phase error follows the transmission IDs, which this timeline's collection "
+          "start does not report (CollectionStart::transmission_id_shift)");
+    const std::int64_t lowest = start.timeline.domain == Domain::dechirped ? 0 : 1;
+    for (const std::int64_t id : ids_)
+      if ((shift > 0 && id > std::numeric_limits<std::int64_t>::max() - shift) ||
+          id + shift < lowest)
+        return invalid("receiver phase error IDs leave the transmission-ID range");
+    return success();
+  }
+
+  // Lookups in apply() read the shift; nothing on the device changes.
+  Status PhaseError::apply_collection_start(const CollectionStart& start) noexcept {
+    const Status status = check_collection_start(start);
+    if (is_ok(status)) shift_ = start.transmission_id_shift;
+    return status;
+  }
+
   // ---------------------------------------------------------------------------
   // Gain, IQ imbalance, DC and correction
   // ---------------------------------------------------------------------------
@@ -283,6 +305,21 @@ namespace curf::scene::detail {
 
   ModelInfo GainError::info() const noexcept {
     return model_info("curf.simulation.receiver.gain", "IReceiverEffect");
+  }
+
+  Status GainError::check_params(const Params& params) const noexcept {
+    return guarded_setup([&] {
+      const GainError candidate(params);
+      static_cast<void>(candidate);
+    });
+  }
+
+  // The kernel takes the coefficient by value at each call.
+  Status GainError::replace_params(const Params& params) noexcept {
+    return guarded_setup([&] {
+      const GainError candidate(params);
+      gain_ = candidate.gain_;
+    });
   }
 
   Status GainError::describe(const SignalDescription& in, SignalDescription& out) const noexcept {

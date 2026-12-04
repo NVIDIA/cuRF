@@ -216,7 +216,11 @@ namespace curf {
     std::size_t block_count() const noexcept;
     /** Header of run block `index`; invalid_argument before configure or out of range. */
     Status block_at(std::size_t index, BlockHeader& out) const noexcept;
-    /** Blocks as written in the pipeline document; 0 before configure. */
+    /**
+     * Blocks as written in the pipeline document (with their epochs moved by each re-arm); 0
+     * before configure. After a Session re-arm that changed the collection's window count,
+     * the planned blocks of the new count: the document's partition no longer describes it.
+     */
     std::size_t authored_block_count() const noexcept;
     /** Header of authored block `index`; invalid_argument before configure or out of range. */
     Status authored_block_at(std::size_t index, BlockHeader& out) const noexcept;
@@ -282,6 +286,7 @@ namespace curf {
                             std::size_t& port_index) const noexcept;
     Status session_deadline(std::chrono::steady_clock::time_point& out) const noexcept;
     Status session_rearm(const DwellUpdate& update) noexcept;
+    Status session_restage(const DwellUpdate& update) noexcept;
     Status session_close() noexcept;
 
     struct Impl;

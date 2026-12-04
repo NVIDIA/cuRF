@@ -32,7 +32,8 @@ Configure with `cmake -S <repo> -B <build> ...`.
 
 Plug-in selection has no other switch: every directory listed in
 `src/simulator/plugins/CMakeLists.txt` is built when the simulator is enabled, except `receiver_hw`
-(`CURF_BUILD_RECEIVER_HW`) and `complex_scene` (OptiX headers). Older
+(`CURF_BUILD_RECEIVER_HW`). Without the OptiX headers `complex_scene` is built without its
+ray-traced solvers ([optional components](#optional-components)). Older
 switches of the form `CURF_BUILD_<plug-in>` do not exist.
 
 ### Core (`cmake/cuRFCore.cmake`)
@@ -166,7 +167,7 @@ installed package runs the same probe for native-component consumers
 
 | Component | Built when | Without it |
 | --- | --- | --- |
-| `complex_scene` plug-in | `<CURF_OPTIX_INCLUDE_DIR>/optix.h` exists | The configure prints `complex_scene: <dir>/optix.h not found; plugin not built, mesh occlusion is the stub.` and continues. `cuRF::complex_scene_trace` is then a stand-in library whose mesh check works and whose device calls return `not_supported`; the plug-ins that link it (`sea_clutter` and `terrain`) still build, and binding a mesh in the `hulls` slot of `curf.sea_clutter.ocean` or the `meshes` slot of `curf.terrain.clutter` is refused ("... need the complex-scene tracer, which this build lacks (no OptiX)"). `curf::Simulator` is built without the complex-scene models and refuses a mesh, a mesh scene, a sea hull and a wake vessel with `not_supported` (at `meshes`, `mesh_scene`, `sea.hulls`, `wakes.vessels`); a wake without vessels still runs. The `complex_scene.*` tests, every `simulator.meshes.*` test but `simulator.meshes.refusals`, and every `simulator.wakes.*` test but `simulator.wakes.none` and `simulator.wakes.refusals` are not registered ([testing guide](../../tests/README.md#optional-components)). |
+| `complex_scene` tracer and solvers (PO, SBR, scene) | `<CURF_OPTIX_INCLUDE_DIR>/optix.h` exists | The configure prints `complex_scene: <dir>/optix.h not found; the PO, SBR and scene solvers are not built (the plug-in keeps meshes and scatterer tables), mesh occlusion is the stub.` and continues. The `complex_scene` plug-in is still built from `cuRF::complex_scene_mesh`: the mesh model and `curf.complex_scene.table` (scatterer tables) run, and creating `curf.complex_scene.po`, `.sbr`, `.points` or `.scene_sbr` fails ("curf.complex_scene.sbr needs an SDK built with the OptiX headers; without them only curf.complex_scene.table (scatterer tables) runs"). `curf-bake-scatterers` is not built. `cuRF::complex_scene_trace` is a stand-in library whose mesh check works and whose device calls return `not_supported`; the plug-ins that link it (`sea_clutter` and `terrain`) still build, and binding a mesh in the `hulls` slot of `curf.sea_clutter.ocean` or the `meshes` slot of `curf.terrain.clutter` is refused ("... need the complex-scene tracer, which this build lacks (no OptiX)"). `curf::Simulator` runs table meshes and refuses any other mesh, a mesh scene, a sea hull and a wake vessel with `not_supported` (at `meshes`, `mesh_scene`, `sea.hulls`, `wakes.vessels`); a wake without vessels still runs. The `complex_scene.*` tests, every `simulator.meshes.*` test but `simulator.meshes.refusals`, `simulator.meshes.tables`, `simulator.meshes.table_routes` and `simulator.meshes.table_coverage`, and every `simulator.wakes.*` test but `simulator.wakes.none` and `simulator.wakes.refusals` are not registered ([testing guide](../../tests/README.md#optional-components)). |
 | `receiver_hw` plug-in | `CURF_BUILD_RECEIVER_HW=ON` (default) | `libcurf_receiver_hw_plugin.so` is not built or installed; nothing else links it. The `receiver_hw.*` tests and `physics.pipeline.receiver_hw` are not registered. |
 | Main SDK tests | `CURF_BUILD_TESTS=ON` and `CURF_BUILD_SIMULATOR=ON` | The install has no `lib/acceptance`, `lib/curf/test-plugins` or `lib/curf/test-bin`. |
 | Quality targets | `clang-format` / `clang-tidy` found | The target is not created. |
@@ -196,7 +197,7 @@ directories, `lib` below meaning `CMAKE_INSTALL_LIBDIR`):
 
 | Availability | Installed artifacts |
 | --- | --- |
-| All builds | Checked `libcurf_core.so`, native infrastructure `libcurf_common.so`, callable domain libraries including `libcurf_io.so` and native SAR helpers such as `libcurf_sar.so`, `include/curf/`, `include/dlpack/dlpack.h`, the `lib/cmake/cuRF/` package, and `share/curf/` Markdown, skills, licenses, and build metadata |
+| All builds | Checked `libcurf_core.so`, native infrastructure `libcurf_common.so`, callable domain libraries including `libcurf_io.so` and native SAR helpers such as `libcurf_sar.so`, `include/curf/`, `include/dlpack/dlpack.h`, the `lib/cmake/cuRF/` package, and `share/curf/` Markdown, skills, licenses, and build metadata; `bin/curf-bake-scatterers` in a build with the OptiX headers |
 | `CURF_BUILD_SIMULATOR=ON` | `bin/curf-run`, `libcurf_simulator.so`, the config, scenario, runtime, and adapter libraries, and `lib/curf/plugins/` |
 | Simulator and `CURF_BUILD_TESTS=ON` | Acceptance fixture libraries and `lib/curf/test-plugins/` and `lib/curf/test-bin/` |
 | `CURF_BUILD_CPHD=ON` | `libcurf_cphd.so`, CPHD headers, and the image-formation example under `share/curf/examples/` |

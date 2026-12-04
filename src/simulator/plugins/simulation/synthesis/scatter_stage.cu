@@ -307,7 +307,8 @@ namespace curf::scene::detail {
                           public ITruthControl,
                           public IStageCapacity,
                           public IStageDrainStatus,
-                          public ICollectionStart {
+                          public ICollectionStart,
+                          public IParamUpdateStage {
       // One mechanism's carriers in the block's gathered batch.
       struct Span {
         std::size_t offset = 0, count = 0;
@@ -537,8 +538,21 @@ namespace curf::scene::detail {
       }
 
       // A re-arm replaces the cached description, whose collection ID keys
-      // the Swerling 1/3 draws of the next dwell.
-      Status check_collection_start(const CollectionStart&) const noexcept override {
+      // the Swerling 1/3 draws of the next dwell. A re-arm that replaced an
+      // antenna's parameters (IParamUpdate) has applied them before this check,
+      // so the composition's antenna checks run again: a steer that tilts an
+      // analytic pattern makes it polarized, which needs what a pipeline
+      // composed with that pattern needs.
+      Status check_collection_start(const CollectionStart& start) const noexcept override {
+        if (!configured_) return success();
+        Status status = check_bistatic_antennas(start.timeline, models_);
+        if (is_ok(status)) status = check_models(start.timeline, models_);
+        if (!is_ok(status)) return status;
+        const bool polarized =
+            ((models_.tx->capabilities() | models_.rx->capabilities()) & kAntennaPolarized) != 0;
+        for (const Bound& mechanism : mechanisms_)
+          if ((mechanism.capacity.amp_forms & amp_form_bit(AmpForm::diagonal)) != 0 && !polarized)
+            return invalid("diagonal carriers need a polarized tx_antenna or rx_antenna");
         return success();
       }
       Status apply_collection_start(const CollectionStart& start) noexcept override {

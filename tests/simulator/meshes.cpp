@@ -39,6 +39,13 @@
  *   pulse-Doppler (the clutter in scatter, the plate in mesh_scatter), a receive array of three
  *   elements with a plate, an SBR trihedral in FMCW, and TDM-MIMO (two transmit antennas, four
  *   receive elements) with the trihedral.
+ * - meshes.tables: scattering-center tables (MeshMethod::table, written here with the table
+ *   library) in pulse-Doppler: a table against its scenario, byte for byte; only the bin of the
+ *   mid-dwell look direction contributes (a table filled there alone gives the signal, one
+ *   filled everywhere else gives none); one center of S = diag(5, 5) at the mesh origin against
+ *   a 25 m^2 point target at the same place, within float rounding; a dwell with history pulses;
+ *   and the refusals: a look direction outside a partial table, method table without a table,
+ *   a table with method po, and a solver control on a table mesh.
  * - meshes.checks: what the typed checks foresee: a sampled body only a mesh rides that does
  *   not cover the dwell ("motions[1].trajectory.times") and an oscillation only a mesh rides
  *   faster than light ("motions[1]"); setup() with an SBR mesh or a mesh scene and platform
@@ -64,6 +71,7 @@
 
 #include "example.hpp"
 #include "internal.hpp"
+#include "scatterer_table/scatterer_table.hpp"
 
 namespace {
   using namespace simtest;
@@ -96,7 +104,7 @@ namespace {
       const ParamTree* mesh = params ? params->find("mesh") : nullptr;
       if (model.find("type")->string() == std::string_view("curf.complex_scene.mesh") && mesh) {
         ParamTree source = *mesh;
-        for (const char* key : {"obj", "materials", "material_map"}) {
+        for (const char* key : {"obj", "table", "materials", "material_map"}) {
           const ParamTree* value = mesh->find(key);
           if (!value || value->kind() != ParamKind::string) continue;
           std::string path(value->string());
@@ -1172,7 +1180,9 @@ execution: {pulses_per_block: 8, device_budget_bytes: 2147483648, rng: ['0xc5d8c
   }
 
   void dwells() {
-    const char* reason = "the complex-scene models cannot restart for a next collection";
+    const char* reason =
+        "the complex-scene models of a mesh other than a scatterer table cannot restart for a "
+        "next collection";
     const PdDwells pd(yard_copy("simulator-meshes-dwells"));
     const sim::SimulatorConfig config = pd.config();
     // Three dwells, the first at config.epoch; the platform pulse-Doppler pipeline would re-arm,
@@ -2104,6 +2114,410 @@ execution: {pulses_per_block: 8, device_budget_bytes: 2147483648, rng: ['0xc5d8c
     std::printf("every check refused at its field; the Simulator kept running\n");
   }
 
+  // ------------------------------------------------------------------------------------------
+  // meshes.tables
+
+  namespace table = curf::scatterer_table;
+
+  // A table on `grid` whose bin b holds, when filled(b), one center at the mesh origin with
+  // S = diag(a, a); written to the test's output directory as `name`.
+  template <class Filled>
+  std::string table_file(const std::string& name,
+                         const table::Grid& grid,
+                         double a,
+                         Filled filled) {
+    table::Table t;
+    t.metadata.producer_name = "simulator-meshes-test";
+    t.metadata.producer_version = "1";
+    t.metadata.frequency_hz = 1.0e10;
+    t.metadata.max_bandwidth_hz = 5.0e7;
+    t.metadata.grid = grid;
+    t.bin_offsets.push_back(0);
+    for (std::uint64_t bin = 0; bin < grid.bin_count(); ++bin) {
+      if (filled(bin)) {
+        t.positions.push_back({0.0F, 0.0F, 0.0F});
+        const auto value = static_cast<float>(a);
+        t.scattering.push_back({std::complex<float>(value), {}, std::complex<float>(value)});
+        t.bounce_order.push_back(1);
+      }
+      t.bin_offsets.push_back(t.positions.size());
+    }
+    const std::filesystem::path directory =
+        std::filesystem::current_path() / "simulator-meshes-tables";
+    std::filesystem::create_directories(directory);
+    const std::string path = (directory / name).string();
+    std::string error;
+    require(table::write_table(path, t, error), "writing " + name + ": " + error);
+    return path;
+  }
+
+  // A table mesh at (0, 1000, 0), the PD radar at the origin: the mesh-frame look direction is
+  // azimuth -90 deg, elevation 0.
+  sim::Mesh table_mesh(const std::string& path) {
+    sim::Mesh mesh;
+    mesh.mesh.table = path;
+    mesh.mesh.id = 1;
+    mesh.position_m = {0.0, 1000.0, 0.0};
+    mesh.scattering.method = sim::MeshMethod::table;
+    return mesh;
+  }
+
+  sim::SimulatorConfig pd_config(const Spot& spot) {
+    sim::SimulatorConfig config = spot.config();
+    config.mode = sim::Mode::pulse_doppler;
+    return config;
+  }
+
+  // The largest |typed - reference| over the samples, relative to the largest |reference|.
+  double relative_difference(const Dwell& typed, const Dwell& reference) {
+    require(typed.iq.size() == reference.iq.size(), "dwell sizes differ");
+    std::vector<float> a(typed.iq.size() / sizeof(float)), b(a.size());
+    std::memcpy(a.data(), typed.iq.data(), typed.iq.size());
+    std::memcpy(b.data(), reference.iq.data(), reference.iq.size());
+    double difference = 0, largest = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+      difference = std::max(difference, std::abs(static_cast<double>(a[i]) - b[i]));
+      largest = std::max(largest, std::abs(static_cast<double>(b[i])));
+    }
+    return largest > 0 ? difference / largest : difference;
+  }
+
+  void tables() {
+    const table::Grid sphere = table::make_grid(0, 360, -90, 90, 30);
+    table::Aspect aspect{};
+    require(table::aspect_of(0.0, -1000.0, 0.0, aspect), "the look direction has an aspect");
+    std::uint64_t selected = 0;
+    require(table::locate(sphere, aspect, selected), "the look direction is on the sphere");
+    const std::string everywhere =
+        table_file("everywhere.curfsct", sphere, 5.0, [](std::uint64_t) { return true; });
+
+    // Against its scenario.
+    {
+      Spot spot(0.0, false);
+      spot.meshes = {table_mesh(everywhere)};
+      std::string text = spot_text(false,
+                                   0.0,
+                                   "meshes:\n  craft:\n    mesh: {table: " + everywhere +
+                                       ", id: 1}\n    position_m: [0.0, 1000.0, 0.0]\n"
+                                       "    scattering: {method: table}\n");
+      text = replaced(text, "mode: sar", "mode: pd");
+      text = text.substr(0, text.find("processing:")) + text.substr(text.find("output:"));
+      const Example example = scenario_example("a table", text);
+      require(mechanisms(example) == "[mesh_craft_table]",
+              "a table: the scenario binds " + mechanisms(example));
+      const Dwell typed = run_simulator(pd_config(spot));
+      require(nontrivial(typed), "a table: the dwell is all zero");
+      agree_bytes(typed, run_example(example), "a table against its scenario");
+    }
+
+    // Only the selected bin contributes.
+    {
+      Spot spot(0.0, false);
+      // sim::MeshSource holds the path as a view, so the strings outlive the runs.
+      const std::string selected_path =
+          table_file("selected.curfsct", sphere, 5.0, [&](std::uint64_t bin) {
+            return bin == selected;
+          });
+      const std::string others_path =
+          table_file("others.curfsct", sphere, 5.0, [&](std::uint64_t bin) {
+            return bin != selected;
+          });
+      spot.meshes = {table_mesh(selected_path)};
+      const Dwell only = run_simulator(pd_config(spot));
+      spot.meshes = {table_mesh(others_path)};
+      const Dwell others = run_simulator(pd_config(spot));
+      require(mean_power(only) > 0, "the selected bin alone gives no signal");
+      require(mean_power(others) <= 1e-6 * mean_power(only),
+              "bins other than the selected one contribute: " + std::to_string(mean_power(others)) +
+                  " W against " + std::to_string(mean_power(only)) + " W");
+      std::printf("bin %llu alone: %.6g W; every other bin: %.6g W\n",
+                  static_cast<unsigned long long>(selected),
+                  mean_power(only),
+                  mean_power(others));
+    }
+
+    // One center against the point target it stands for.
+    {
+      Spot spot(0.0, false);
+      spot.meshes = {table_mesh(everywhere)};
+      const Dwell centers = run_simulator(pd_config(spot));
+      Spot points(0.0, false);
+      points.targets = {plain(1, {0.0, 1000.0, 0.0}, 25.0)};
+      const Dwell targets = run_simulator(pd_config(points), [&](Simulator& simulator) {
+        sim::TargetUpdate update;
+        update.plain = points.targets;
+        ok(simulator.update_targets(update), simulator, "update_targets");
+      });
+      const double difference = relative_difference(centers, targets);
+      require(difference <= 1e-5,
+              "a table center differs from its point target by " + std::to_string(difference));
+      std::printf("a table center against its point target: relative difference %.3g\n",
+                  difference);
+    }
+
+    // History pulses: table carriers are per-transmission points.
+    {
+      Spot spot(0.0, false);
+      spot.meshes = {table_mesh(everywhere)};
+      sim::SimulatorConfig config = pd_config(spot);
+      config.timing.history_pulses = 2;
+      config.advanced.pulses_per_block = 0;
+      const Dwell typed = run_simulator(config);
+      require(nontrivial(typed), "a table with history pulses: the dwell is all zero");
+      std::printf("a table with history pulses runs\n");
+    }
+
+    // Refusals.
+    {
+      Spot spot(0.0, false);
+      Simulator simulator;
+      // A table that covers only the front (azimuth -30 to 30 deg) is seen from azimuth -90.
+      const std::string front_path = table_file("front.curfsct",
+                                                table::make_grid(-30, 60, -10, 10, 10),
+                                                5.0,
+                                                [](std::uint64_t) { return true; });
+      spot.meshes = {table_mesh(front_path)};
+      Status status = simulator.setup(pd_config(spot));
+      if (is_ok(status)) status = simulator.execute();
+      require(status.code == StatusCode::invalid_argument,
+              "a look direction outside the table's coverage was not refused");
+      std::printf("outside the table's coverage: %s at '%s'\n",
+                  simulator.last_error().message,
+                  simulator.last_error().path);
+
+      sim::Mesh untabled = table_mesh(everywhere);
+      untabled.mesh.table = {};
+      untabled.mesh.procedural = sim::ProceduralMesh{.shape = sim::MeshShape::plate,
+                                                     .width_m = 2.0,
+                                                     .height_m = 2.0,
+                                                     .subdivisions = 2};
+      spot.meshes = {untabled};
+      expect(simulator.setup(pd_config(spot)),
+             StatusCode::invalid_argument,
+             simulator,
+             "meshes[0].scattering.method",
+             "method table without a table");
+      sim::Mesh po = table_mesh(everywhere);
+      po.scattering.method = sim::MeshMethod::po;
+      po.scattering.max_tile_m = 0.5;
+      spot.meshes = {po};
+      expect(simulator.setup(pd_config(spot)),
+             StatusCode::invalid_argument,
+             simulator,
+             "meshes[0].scattering.method",
+             "a table with method po");
+      sim::Mesh controlled = table_mesh(everywhere);
+      controlled.scattering.max_tile_m = 0.5;
+      spot.meshes = {controlled};
+      expect(simulator.setup(pd_config(spot)),
+             StatusCode::invalid_argument,
+             simulator,
+             "meshes[0].scattering.max_tile_m",
+             "a solver control on a table mesh");
+      std::printf("every table refusal at its field\n");
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // meshes.table_routes, meshes.table_coverage, meshes.table_mixed
+
+  // A table on `grid` whose bin b holds one center at the mesh origin with S = diag(a, a),
+  // a = 1 + b % 5, so neighboring bins scatter differently.
+  std::string graded_table(const std::string& name, const table::Grid& grid) {
+    table::Table t;
+    t.metadata.producer_name = "simulator-meshes-test";
+    t.metadata.producer_version = "1";
+    t.metadata.frequency_hz = 1.0e10;
+    t.metadata.max_bandwidth_hz = 5.0e7;
+    t.metadata.grid = grid;
+    t.bin_offsets.push_back(0);
+    for (std::uint64_t bin = 0; bin < grid.bin_count(); ++bin) {
+      t.positions.push_back({0.0F, 0.0F, 0.0F});
+      const auto value = static_cast<float>(1 + bin % 5);
+      t.scattering.push_back({std::complex<float>(value), {}, std::complex<float>(value)});
+      t.bounce_order.push_back(1);
+      t.bin_offsets.push_back(t.positions.size());
+    }
+    const std::filesystem::path directory =
+        std::filesystem::current_path() / "simulator-meshes-tables";
+    std::filesystem::create_directories(directory);
+    const std::string path = (directory / name).string();
+    std::string error;
+    require(table::write_table(path, t, error), "writing " + name + ": " + error);
+    return path;
+  }
+
+  detail::DwellRecord table_record(const Simulator& simulator) {
+    detail::DwellRecord record;
+    require(detail::dwell_record(simulator, record), "dwell_record");
+    return record;
+  }
+
+  // The route and reason last_dwell() reports.
+  void table_route(const Simulator& simulator,
+                   sim::DwellRoute route,
+                   const std::string& reason,
+                   const std::string& label) {
+    sim::DwellReport report;
+    ok(simulator.last_dwell(report), simulator, label + ": last_dwell");
+    const std::string text = report.reason ? report.reason : "";
+    if (report.route == route && text == reason) return;
+    // The test record also carries the pipeline's refusal of an in-place update.
+    detail::DwellRecord record;
+    const std::string detail = detail::dwell_record(simulator, record) ? record.reason : "";
+    require(false,
+            label + ": last_dwell reports route " + std::to_string(static_cast<int>(report.route)) +
+                " (\"" + text + "\"), expected " + std::to_string(static_cast<int>(route)) +
+                " (\"" + reason + "\"); record: \"" + detail + "\"");
+  }
+
+  // The platform flies along +x at 60 m/s past a table mesh 1000 m along +y, and dwells start
+  // one second apart: the mesh-frame look turns by about 3.4 deg per dwell, so on a 2 deg grid
+  // every dwell selects another bin. Each dwell runs as its route goes (in place, except the
+  // sample count, which rebuilds) and agrees byte for byte with the same dwell rebuilt (test
+  // probe); each in-place dwell differs from the one before. setup() uploads the table once
+  // for all of a Simulator's dwells, rebuilt ones included.
+  void table_routes() {
+    const std::string path = graded_table("graded.curfsct", table::make_grid(0, 360, -90, 90, 2));
+    struct Step {
+      std::string what;
+      std::function<void(Simulator&)> update;
+      sim::DwellRoute route = sim::DwellRoute::in_place;
+      std::string reason;
+    };
+    Spot spot(60.0, false);
+    spot.meshes = {table_mesh(path)};
+    const sim::SimulatorConfig config = pd_config(spot);
+    const sim::Waveform waveform = config.waveform;
+    const sim::Timing timing = config.timing;
+    const std::vector<Step> steps{{"a later start", [](Simulator&) {}},
+                                  {"a peak power",
+                                   [waveform](Simulator& s) {
+                                     sim::Waveform w = waveform;
+                                     w.peak_power_w = 4.0;
+                                     ok(s.update_waveform(w), s, "peak power");
+                                   }},
+                                  {"a PRF",
+                                   [timing](Simulator& s) {
+                                     sim::Timing t = timing;
+                                     t.prf_hz = 2500.0;
+                                     ok(s.update_timing(t), s, "PRF");
+                                   }},
+                                  {"a sample count",
+                                   [timing](Simulator& s) {
+                                     sim::Timing t = timing;
+                                     t.prf_hz = 2500.0;
+                                     t.samples = 240;
+                                     ok(s.update_timing(t), s, "samples");
+                                   },
+                                   sim::DwellRoute::rebuilt,
+                                   "the samples or sample rate changed"},
+                                  {"in place after the rebuild", [](Simulator&) {}}};
+    const auto run = [&](bool rebuild) {
+      const std::uint64_t uploads = detail::scatterer_table_uploads();
+      std::vector<Dwell> dwells;
+      {
+        Simulator simulator;
+        ok(simulator.setup(config), simulator, "table routes: setup");
+        if (rebuild) require(detail::set_probe(simulator, {.force_rebuild = true}), "set_probe");
+        ok(simulator.execute(), simulator, "table routes: dwell 0");
+        if (!rebuild) table_route(simulator, sim::DwellRoute::as_prepared, "", "dwell 0");
+        dwells.push_back(typed_dwell(simulator));
+        for (std::size_t k = 0; k < steps.size(); ++k) {
+          const std::string name =
+              "table routes: dwell " + std::to_string(k + 1) + ", " + steps[k].what;
+          steps[k].update(simulator);
+          const auto offset = static_cast<std::int64_t>(k + 1) * 1000000000;
+          ok(simulator.execute(Epoch{kEpoch + offset}), simulator, name);
+          if (rebuild)
+            require(table_record(simulator).route == detail::Route::rebuilt,
+                    name + ": not rebuilt");
+          else
+            table_route(simulator, steps[k].route, steps[k].reason, name);
+          dwells.push_back(typed_dwell(simulator));
+        }
+        const std::uint64_t uploaded = detail::scatterer_table_uploads() - uploads;
+        require(uploaded == 1,
+                std::string("table routes") + (rebuild ? " (every dwell rebuilt)" : "") +
+                    ": the table was uploaded " + std::to_string(uploaded) + " times, not once");
+      }
+      return dwells;
+    };
+    const std::vector<Dwell> routed = run(false), rebuilt = run(true);
+    signal_present(routed.front(), "table routes: dwell 0");
+    for (std::size_t k = 0; k < routed.size(); ++k)
+      same(routed[k], rebuilt[k], "table routes: dwell " + std::to_string(k) + " against rebuilt");
+    for (std::size_t k = 1; k < routed.size(); ++k)
+      if (steps[k - 1].route == sim::DwellRoute::in_place)
+        require(routed[k].iq != routed[k - 1].iq,
+                "table routes: dwell " + std::to_string(k) + " (" + steps[k - 1].what +
+                    ") equals the one before");
+    std::printf("table routes: %zu dwells equal the same dwells rebuilt; one upload each\n",
+                routed.size());
+  }
+
+  // A table that covers azimuth -100 to -80 deg: dwell 0 looks from -90 deg, a dwell 5 s later
+  // from about -73 deg. That dwell is refused (invalid_argument) as a Simulator that rebuilds
+  // every dwell refuses it, with the same message; the Simulator keeps running, and a dwell 1 s
+  // after dwell 0 runs (built anew, since the refusal released the pipeline), then one in place.
+  void table_coverage() {
+    const std::string path = graded_table("narrow.curfsct", table::make_grid(-100, 20, -10, 10, 2));
+    Spot spot(60.0, false);
+    spot.meshes = {table_mesh(path)};
+    const sim::SimulatorConfig config = pd_config(spot);
+    std::string messages[2];
+    for (const bool rebuild : {false, true}) {
+      const std::string label = rebuild ? "table coverage (rebuilt)" : "table coverage";
+      Simulator simulator;
+      ok(simulator.setup(config), simulator, label + ": setup");
+      if (rebuild) require(detail::set_probe(simulator, {.force_rebuild = true}), "set_probe");
+      ok(simulator.execute(), simulator, label + ": dwell 0");
+      const Status refused = simulator.execute(Epoch{kEpoch + 5000000000});
+      require(refused.code == StatusCode::invalid_argument,
+              label + ": a look outside the table's coverage was not refused");
+      messages[rebuild ? 1 : 0] = simulator.last_error().message;
+      ok(simulator.execute(Epoch{kEpoch + 1000000000}), simulator, label + ": dwell 1");
+      if (!rebuild)
+        table_route(simulator,
+                    sim::DwellRoute::rebuilt,
+                    "no prepared pipeline (a refusal released it)",
+                    label + ": dwell 1");
+      ok(simulator.execute(Epoch{kEpoch + 2000000000}), simulator, label + ": dwell 2");
+      if (!rebuild) table_route(simulator, sim::DwellRoute::in_place, "", label + ": dwell 2");
+    }
+    require(messages[0] == messages[1],
+            "table coverage: the in-place refusal \"" + messages[0] +
+                "\" differs from the rebuilt one \"" + messages[1] + "\"");
+    std::printf("outside the table's coverage, in place as rebuilt: %s\n", messages[0].c_str());
+  }
+
+  // A table beside a PO mesh: the PO mechanism cannot restart, so every later dwell is built
+  // anew, with the reason that names the mesh method.
+  void table_mixed() {
+    const std::string path = graded_table("mixed.curfsct", table::make_grid(0, 360, -90, 90, 2));
+    Spot spot(60.0, false);
+    sim::Mesh plate;
+    plate.mesh.procedural = sim::ProceduralMesh{.shape = sim::MeshShape::plate,
+                                                .width_m = 2.0,
+                                                .height_m = 2.0,
+                                                .subdivisions = 2};
+    plate.mesh.id = 2;
+    plate.position_m = {0.0, 1100.0, 0.0};
+    plate.scattering.method = sim::MeshMethod::po;
+    plate.scattering.max_tile_m = 0.5;
+    spot.meshes = {table_mesh(path), plate};
+    Simulator simulator;
+    ok(simulator.setup(pd_config(spot)), simulator, "table and PO: setup");
+    ok(simulator.execute(), simulator, "table and PO: dwell 0");
+    ok(simulator.execute(Epoch{kEpoch + 1000000000}), simulator, "table and PO: dwell 1");
+    table_route(simulator,
+                sim::DwellRoute::rebuilt,
+                "the complex-scene models of a mesh other than a scatterer table cannot restart "
+                "for a next collection",
+                "table and PO: dwell 1");
+    std::printf("a table beside a PO mesh rebuilds every later dwell\n");
+  }
+
   const std::map<std::string, std::function<void()>> kChecks{
       {"meshes.reference", reference},
       {"meshes.example_yard_off", [] { example_yard(false); }},
@@ -2116,6 +2530,10 @@ execution: {pulses_per_block: 8, device_budget_bytes: 2147483648, rng: ['0xc5d8c
       {"meshes.dwells", dwells},
       {"meshes.refusals", refusals},
       {"meshes.combinations", combinations},
+      {"meshes.tables", tables},
+      {"meshes.table_routes", table_routes},
+      {"meshes.table_coverage", table_coverage},
+      {"meshes.table_mixed", table_mixed},
       {"meshes.checks", checks}};
 }  // namespace
 

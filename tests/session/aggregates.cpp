@@ -4,11 +4,11 @@
  * @file
  * @brief Positional aggregate initialization of the re-arm types, compiled with
  * -Werror=missing-field-initializers: an initializer that omits an optional member
- * (DwellTargets::trajectory, DwellUpdate::motions, the velocities of TrajectoryKnots and the
- * velocities and attitudes of MotionKnots) must compile without a warning. Members without a
- * default member initializer (the scene, model and waveform names, the target, chip and knot
- * spans that every caller gives) are named in full here. The program checks that the omitted
- * members are empty.
+ * (DwellTargets::trajectory, DwellUpdate::motions and DwellUpdate::params, the velocities of
+ * TrajectoryKnots and the velocities and attitudes of MotionKnots) must compile without a
+ * warning. Members without a default member initializer (the scene, model and waveform names,
+ * the target, chip and knot spans that every caller gives) are named in full here. The program
+ * checks that the omitted members are empty.
  */
 #include <cstdio>
 #include <curf/simulator/runtime/session.hpp>
@@ -28,8 +28,11 @@ int main() {
   const TrajectoryKnots trajectory{Epoch{3}, times, positions};
   const MotionKnots knots{Epoch{4}, times, positions};
   const DwellMotion motion{{"platform", 8}, knots};
+  // An update with motions that omits the parameter entries.
+  const DwellUpdate moved{Epoch{5}, {}, {}, {&motion, 1}};
 
-  const bool empty = !targets.trajectory && update.motions.empty() &&
+  const bool empty = !targets.trajectory && update.motions.empty() && update.params.empty() &&
+                     moved.params.empty() && moved.motions.size() == 1 &&
                      trajectory.velocities_m_s.empty() && knots.velocities_m_s.empty() &&
                      knots.attitudes.empty() && motion.knots.positions_m.size() == 6;
   std::puts(empty ? "session.aggregates: PASS" : "session.aggregates: FAIL");

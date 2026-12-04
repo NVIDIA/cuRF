@@ -39,8 +39,8 @@ Range 7.49 m, Doppler -3750.00 Hz, radial velocity +7.30 m/s
 The program checks the peak bins and physical coordinates against its generated
 input and exits nonzero if they disagree.
 
-Change `beat_bin` from -32 to 0 or `doppler_bin` from -8 to 7, then rebuild
-and run. A beat bin of 0 gives zero range.
+Set `beat_bin` to any value from -32 to 0 (it is -8) or `doppler_bin` to any value from -8 to
+7 (it is -3), then rebuild and run. A beat bin of 0 gives zero range.
 
 For details, see the [range–Doppler workflow](../../../docs/how-to/core/pulse-doppler.md),
 the [Core API reference](../../../docs/reference/core/spectral.md),

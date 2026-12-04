@@ -21,7 +21,7 @@
 # export (scripts/layer_store.py). REVIEW_PAGE=0 skips the page.
 set -Eeuo pipefail
 
-cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+cd "$(cd "$(dirname "$0")/../../../../.." && pwd)"
 run_name="${1:?usage: run_review.sh RUN_NAME [CASE...]}"
 shift
 example_dir="examples/simulation/scenarios/sar/rural-scene"
@@ -73,11 +73,11 @@ for plugin in "${sdk}"/lib/curf/plugins/*.so; do plugins+=(--plugin "${plugin}")
 {
   echo "run: ${run_name}"
   echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "commit: $(git rev-parse HEAD)"
+  echo "commit: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
   echo "sdk: ${sdk}"
   echo "cases: ${cases[*]}"
   echo "status:"
-  git status --short -- "${example_dir}" src/simulator/plugins/terrain | sed 's/^/  /'
+  { git status --short -- "${example_dir}" src/simulator/plugins/terrain 2>/dev/null || echo "(not a git checkout)"; } | sed 's/^/  /'
 } >> "${output_dir}/run.txt"
 
 # Run one prepared case directory; append "name exit seconds run_seconds" to status.txt: the

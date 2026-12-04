@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# A box truck 3.2 km from a ground X-band pulse-Doppler radar, driving at 15 m/s, from the
+# checked-in low-resolution table (5-degree grid, no bake needed). Run it from the repository
+# root with curf-run and every installed plug-in.
+curf: {scenario: 1}
+mode: pd
+domain: td
+epoch_gps_ns: 1400000000000000000
+platform: {position_m: [0, 0, 20]}
+radar:
+  carrier_hz: 1.0e10
+  pulses: 16
+  prf_hz: 20000
+  samples: 1024
+  sample_rate_hz: 5.0e7
+  sample_delay_s: 1.9e-5
+  waveform: {family: lfm, duration: 1.0e-6, bandwidth: 2.0e7}
+meshes:
+  truck:
+    mesh: {table: examples/simulation/assets/generic-box-truck/generic-box-truck-x-band-5deg.curfsct, id: 1}
+    position_m: [0, 3200, 0]
+    velocity_m_s: [-10.6066, -10.6066, 0]
+    attitude: [0.38268343236508984, 0, 0, -0.9238795325112867]
+    scattering: {method: table}
+output: {dir: examples/simulation/scenarios/pulse-doppler/scatterer-table/data/output/truck-table}

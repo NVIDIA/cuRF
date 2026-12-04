@@ -78,10 +78,13 @@ namespace curf::scene::detail {
     Status prepare(const RunContext&, std::size_t transmissions, std::size_t channels) noexcept;
 
     // Evaluate both antennas on ctx.stream() and point `gain` at the table.
+    // With `at_transmit` (intra-pulse velocity) the receive end is each row's
+    // receiver moved back to its transmit instant, where synthesis puts it.
     Status apply(BlockContext& ctx,
                  const PulseBlock& pulse,
                  const IAntennaPattern& tx,
                  const IAntennaPattern& rx,
+                 bool at_transmit,
                  TensorView& gain) noexcept;
 
    private:

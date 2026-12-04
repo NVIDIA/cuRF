@@ -15,7 +15,7 @@
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 
-root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+root="$(cd "$(dirname "$0")/../../../../../.." && pwd)"
 study_dir="${root}/examples/simulation/scenarios/maritime/wake-sar/study"
 usage="usage: run_benchmark.sh RUN WORKERS STAGE..."
 run="${1:?${usage}}"
@@ -28,9 +28,9 @@ mkdir -p "${out}"
 cd "${study_dir}"
 
 for stage in "$@"; do
-  echo "${stage} $(git -C "${root}" rev-parse HEAD) $(date -u +%FT%TZ)" >> "${out}/commit.txt"
+  echo "${stage} $(git -C "${root}" rev-parse HEAD 2>/dev/null || echo unknown) $(date -u +%FT%TZ)" >> "${out}/commit.txt"
   { echo "## ${stage} $(date -u +%FT%TZ)"
-    git -C "${root}" status --short -- "${study_dir}"
+    { git -C "${root}" status --short -- "${study_dir}" 2>/dev/null || echo "(not a git checkout)"; }
     sha256sum w0_common.py kelvin_green.py kelvin_spectral.py kelvin_steady.py kelvin_a8.py \
       benchmark_common.py benchmark_kelvin.py run_benchmark.sh
   } >> "${out}/study_status.txt"

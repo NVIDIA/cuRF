@@ -129,7 +129,23 @@ namespace curf::scene::detail {
           for (int tx_row = first; tx_row < last; ++tx_row) {
             const radio::scalar::Vec transmitter =
                 cached_position(pulse.tx.TxPos, tx_row, solver.cache_anchor);
-            const radio::scalar::Vec leg = radio::scalar::subtract(element, transmitter);
+            // With intra-pulse velocity the kernel moves an earlier source's
+            // receiver back to that source's transmit instant by the cached
+            // f32 receive velocity (receiver_at_source).
+            radio::scalar::Vec source_element = element;
+            const double elapsed_s = receive_time_s - tx_times[tx_row];
+            if (solver.intra_pulse_velocity && elapsed_s != 0) {
+              const double* velocity = static_cast<const double*>(pulse.windows.RcvVel.data) +
+                                       3 * static_cast<std::size_t>(window);
+              source_element = {
+                  source_element.x -
+                      static_cast<double>(static_cast<float>(velocity[0])) * elapsed_s,
+                  source_element.y -
+                      static_cast<double>(static_cast<float>(velocity[1])) * elapsed_s,
+                  source_element.z -
+                      static_cast<double>(static_cast<float>(velocity[2])) * elapsed_s};
+            }
+            const radio::scalar::Vec leg = radio::scalar::subtract(source_element, transmitter);
             const double range = std::sqrt(radio::scalar::dot(leg, leg));
             if (!std::isfinite(range) || !(range > 0))
               return invalid("direct PD cached TX-to-element distance must be positive and finite");
@@ -196,10 +212,10 @@ namespace curf::scene::detail {
   // Load every kernel with warm-up launches that touch no memory. The caller
   // completes the stream before running blocks.
   Status warm_synthesis_kernels(cudaStream_t stream) noexcept {
-    history_bound_kernel<<<1, 1, 0, stream>>>(PulseBlock{}, 0, HistoryWindows{}, nullptr);
+    history_bound_kernel<<<1, 1, 0, stream>>>(SynthesisPulse{}, 0, HistoryWindows{}, nullptr);
     Status warmed = launch_status();
     if (!is_ok(warmed)) return warmed;
-    history_check_kernel<<<1, 1, 0, stream>>>(PulseBlock{},
+    history_check_kernel<<<1, 1, 0, stream>>>(SynthesisPulse{},
                                               CarrierBatch{},
                                               0,
                                               0,
@@ -209,7 +225,7 @@ namespace curf::scene::detail {
                                               nullptr);
     warmed = launch_status();
     if (!is_ok(warmed)) return warmed;
-    sum_kernel<<<1, 1, 0, stream>>>(PulseBlock{},
+    sum_kernel<<<1, 1, 0, stream>>>(SynthesisPulse{},
                                     CarrierBatch{},
                                     SignalBlock{},
                                     Link{},
@@ -218,7 +234,7 @@ namespace curf::scene::detail {
                                     -1);
     Status status = launch_status();
     if (!is_ok(status)) return status;
-    sum_kernel<<<1, 1, 0, stream>>>(PulseBlock{},
+    sum_kernel<<<1, 1, 0, stream>>>(SynthesisPulse{},
                                     CarrierBatch{},
                                     SignalBlock{},
                                     Link{},
@@ -227,7 +243,7 @@ namespace curf::scene::detail {
                                     -1);
     status = launch_status();
     if (!is_ok(status)) return status;
-    sum_kernel<<<1, 1, 0, stream>>>(PulseBlock{},
+    sum_kernel<<<1, 1, 0, stream>>>(SynthesisPulse{},
                                     CarrierBatch{},
                                     SignalBlock{},
                                     Link{},
@@ -236,7 +252,7 @@ namespace curf::scene::detail {
                                     -1);
     status = launch_status();
     if (!is_ok(status)) return status;
-    sum_kernel<FastTime, true><<<1, 1, 0, stream>>>(PulseBlock{},
+    sum_kernel<FastTime, true><<<1, 1, 0, stream>>>(SynthesisPulse{},
                                                     CarrierBatch{},
                                                     SignalBlock{},
                                                     Link{},
@@ -245,7 +261,7 @@ namespace curf::scene::detail {
                                                     -1);
     status = launch_status();
     if (!is_ok(status)) return status;
-    sum_kernel<SteppedFd, true><<<1, 1, 0, stream>>>(PulseBlock{},
+    sum_kernel<SteppedFd, true><<<1, 1, 0, stream>>>(SynthesisPulse{},
                                                      CarrierBatch{},
                                                      SignalBlock{},
                                                      Link{},
@@ -254,7 +270,7 @@ namespace curf::scene::detail {
                                                      -1);
     status = launch_status();
     if (!is_ok(status)) return status;
-    sum_kernel<Dechirped, true><<<1, 1, 0, stream>>>(PulseBlock{},
+    sum_kernel<Dechirped, true><<<1, 1, 0, stream>>>(SynthesisPulse{},
                                                      CarrierBatch{},
                                                      SignalBlock{},
                                                      Link{},
@@ -267,7 +283,7 @@ namespace curf::scene::detail {
     // thread returns before touching memory.
     const auto warm_rows = [&](auto response) {
       using Response = decltype(response);
-      prepare_carriers<Response><<<1, 1, 0, stream>>>(PulseBlock{},
+      prepare_carriers<Response><<<1, 1, 0, stream>>>(SynthesisPulse{},
                                                       CarrierBatch{},
                                                       SignalBlock{},
                                                       Link{},
@@ -278,7 +294,7 @@ namespace curf::scene::detail {
                                                       SourcePass{-1, 0});
       Status warmed = launch_status();
       if (is_ok(warmed) && !std::is_same_v<Response, SteppedFd>) {
-        sum_rows<Response><<<1, 1, 0, stream>>>(PulseBlock{},
+        sum_rows<Response><<<1, 1, 0, stream>>>(SynthesisPulse{},
                                                 CarrierBatch{},
                                                 SignalBlock{},
                                                 Link{},
@@ -304,19 +320,20 @@ namespace curf::scene::detail {
     if (!is_ok(status)) return status;
     for (const bool coded : {false, true}) {
       (coded ? td_recurrence<true> : td_recurrence<false>)<<<1, 1, 0, stream>>>(
-          PulseBlock{},
-          SignalBlockHeader{},
+          SynthesisPulse{},
+          SampleAxis{},
           0,
           CarrierRows{nullptr, nullptr, 1},
           PulseLaw{},
           CarrierBins{},
           SourcePass{-1, 0},
+          1,
           nullptr);
       status = launch_status();
       if (!is_ok(status)) return status;
     }
-    td_bin_keys<<<1, 1, 0, stream>>>(PulseBlock{},
-                                     SignalBlockHeader{},
+    td_bin_keys<<<1, 1, 0, stream>>>(SynthesisPulse{},
+                                     SampleAxis{},
                                      0,
                                      CarrierRows{nullptr, nullptr, 1},
                                      PulseLaw{},
@@ -329,13 +346,15 @@ namespace curf::scene::detail {
     td_bin_offsets<<<1, 1, 0, stream>>>(nullptr, 0, 0, nullptr);
     status = launch_status();
     if (!is_ok(status)) return status;
-    td_finish<<<1, 1, 0, stream>>>(PulseBlock{},
-                                   SignalBlock{},
+    td_finish<<<1, 1, 0, stream>>>(SynthesisPulse{},
+                                   SampleAxis{},
+                                   nullptr,
                                    nullptr,
                                    1,
                                    -1,
                                    PhaseClock{},
                                    SourcePass{-1, 0},
+                                   1,
                                    nullptr,
                                    false);
     status = launch_status();
@@ -343,23 +362,17 @@ namespace curf::scene::detail {
     add_kernel<<<1, 1, 0, stream>>>(nullptr, nullptr, 0);
     const Status added = launch_status();
     if (!is_ok(added)) return added;
-    direct_kernel<<<1, 1, 0, stream>>>(PulseBlock{},
+    direct_kernel<<<1, 1, 0, stream>>>(SynthesisPulse{},
                                        SignalBlock{},
                                        FastTime{},
-                                       false,
-                                       0,
-                                       1,
-                                       PhaseClock{},
+                                       Link{1, PhaseClock{}, false, false, 0},
                                        nullptr);
     status = launch_status();
     if (!is_ok(status)) return status;
-    direct_kernel<<<1, 1, 0, stream>>>(PulseBlock{},
+    direct_kernel<<<1, 1, 0, stream>>>(SynthesisPulse{},
                                        SignalBlock{},
                                        Dechirped{},
-                                       false,
-                                       0,
-                                       1,
-                                       PhaseClock{},
+                                       Link{1, PhaseClock{}, false, false, 0},
                                        nullptr);
     return launch_status();
   }
@@ -582,14 +595,14 @@ namespace curf::scene::detail {
                                                  threads_per_block),
                            threads_per_block,
                            0,
-                           stream>>>(pulse, channels, rule, scratch.bound);
+                           stream>>>(synthesis_pulse(pulse), channels, rule, scratch.bound);
     Status status = launch_status();
     if (!is_ok(status)) return status;
     history_check_kernel<<<static_cast<unsigned>((threads + threads_per_block - 1) /
                                                  threads_per_block),
                            threads_per_block,
                            0,
-                           stream>>>(pulse,
+                           stream>>>(synthesis_pulse(pulse),
                                      batch,
                                      rows ? elements / rows : 0,
                                      channels,
@@ -749,12 +762,13 @@ namespace curf::scene::detail {
     if (split && count > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))
       return unsupported("sample tensor exceeds the CUDA launch grid representation");
     // With the stage's scratch and no echo history (each window then has
-    // only its nominal source), a large batch forms its carrier terms once:
-    // stepped FD then sums by frequency recurrence, fast time with an LFM,
-    // rectangular or phase-coded pulse by sample recurrence, the others by
-    // sum_rows. With echo history, a fast-time batch that sums by recurrence
-    // does so once per look-back source (history_passes); the others keep the
-    // direct sum.
+    // only its nominal source), a batch that forms_rows forms its carrier
+    // terms once: fast time with an LFM, rectangular or phase-coded pulse then
+    // sums by sample recurrence from kTdRecurrenceCarriers, and from
+    // kLargeBatchCarriers stepped FD sums by frequency recurrence and the
+    // others by sum_rows. With echo history, a fast-time batch that sums by
+    // recurrence does so once per look-back source (history_passes); the
+    // others keep the direct sum.
     const int passes = !link.history ? 1 : history_fits(pulse) ? history_passes() : 0;
     const std::size_t windows = static_cast<std::size_t>(out.header.n_win),
                       carriers = static_cast<std::size_t>(batch.header.n_carriers),
@@ -768,26 +782,51 @@ namespace curf::scene::detail {
     };
     // Windows the scratch holds at once: all of the block's without history
     // (the planner sized it for the block); with history a chunk, which the
-    // stage bounds by a share of the device budget. The partials do not
-    // depend on the batch's carriers, so they give the chunk; it is also
-    // kept within the recurrence's launch grid and 32-bit sort.
+    // stage bounds by a share of the device budget. The stage sizes every
+    // buffer for its largest batch, and a smaller batch needs less of each
+    // per window, by a different ratio for each (the partials scale with the
+    // batch's carrier groups, the rows and bins with its carriers), so the
+    // chunk is the fewest windows any buffer holds. It is also kept within the
+    // recurrence's launch grid and 32-bit sort.
     const std::size_t row_words = SynthesisScratch::row_words(carriers, slots);
+    // Partial sums per window: fast time keeps the groups the batch can fill.
+    const std::size_t groups = recurrence_groups(carriers);
+    const std::size_t partial_values = SynthesisScratch::partial_values(samples, slots, groups);
     const std::size_t tile = domain == Domain::fd_stepped ? kRecurrenceTile : kTdTile;
     const unsigned tiles = static_cast<unsigned>((samples + tile - 1) / tile);
     std::size_t chunk = windows;
     if (link.history) {
-      const std::size_t per_window = SynthesisScratch::partial_values(samples, slots) +
-                                     SynthesisScratch::history_values(samples, slots);
+      const std::size_t per_window =
+          partial_values + SynthesisScratch::history_values(samples, slots);
+      const std::size_t bin_words =
+          domain == Domain::fast_time ? SynthesisScratch::bin_words(carriers, samples) : 0;
+      const auto holds = [&](const TensorView& view, std::size_t words) {
+        return view.data && words ? elements(view) / words : 0;
+      };
       chunk = std::min(
           {windows,
-           scratch.partials.data ? elements(scratch.partials) / per_window : 0,
+           holds(scratch.partials, per_window),
+           holds(scratch.rows, row_words),
+           bin_words ? holds(scratch.bins, bin_words) : windows,
            std::size_t{65535} / static_cast<std::size_t>(slots),
            carriers ? static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()) / carriers
                     : 0});
-      if (tiles > 65535) chunk = 0;
+      // The sort's storage grows with its items; the rows bound keeps them
+      // within the stage's, so this rarely shortens the chunk.
+      if (bin_words)
+        while (chunk > 0 && SynthesisScratch::sort_temp_bytes(chunk * carriers) >
+                                (scratch.sort_temp.data ? elements(scratch.sort_temp) : 0))
+          --chunk;
+      if (tiles > kMaximumRecurrenceTiles) chunk = 0;
     }
-    const bool use_rows =
-        !timing.ddm_transmitters && split && scratch.rows.data && passes > 0 && chunk > 0;
+    // The recurrence's grid has the sample tiles on y and the chunk's windows
+    // times slots on z, each at most 65,535; a batch whose grid does not fit
+    // keeps the direct sum (with history the chunk is already 0).
+    const bool grid_fits =
+        tiles <= kMaximumRecurrenceTiles && chunk * static_cast<std::size_t>(slots) <= 65535;
+    const bool use_rows = !timing.ddm_transmitters &&
+                          forms_rows(static_cast<std::int64_t>(carriers)) && scratch.rows.data &&
+                          passes > 0 && chunk > 0 && (grid_fits || !sums_by_recurrence());
     const bool recurrence = use_rows && sums_by_recurrence();
     CarrierRows rows{};
     c128* partials = nullptr;
@@ -805,14 +844,13 @@ namespace curf::scene::detail {
       if (recurrence) {
         if (scratch.partials.dtype != DType::c128 ||
             elements(scratch.partials) <
-                chunk * (SynthesisScratch::partial_values(samples, slots) +
+                chunk * (partial_values +
                          (link.history ? SynthesisScratch::history_values(samples, slots) : 0)))
           return invalid("synthesis partial sums are smaller than the block");
         if (tiles > 65535 || chunk * slots > 65535)
           return unsupported("synthesis recurrence grid exceeds the CUDA launch grid");
         partials = static_cast<c128*>(scratch.partials.data);
-        if (link.history)
-          history_sums = partials + chunk * SynthesisScratch::partial_values(samples, slots);
+        if (link.history) history_sums = partials + chunk * partial_values;
         if (domain == Domain::fast_time) {
           // The carrier bins: four u32 arrays of chunk * carriers, then the
           // offsets, and the sort's temporary storage.
@@ -850,7 +888,7 @@ namespace curf::scene::detail {
     const auto launch = [&](auto response, int receive_channel) {
       using Response = decltype(response);
       const auto prepare = [&](SourcePass pass) {
-        prepare_carriers<Response><<<row_blocks, 128, 0, ctx.stream>>>(pulse,
+        prepare_carriers<Response><<<row_blocks, 128, 0, ctx.stream>>>(synthesis_pulse(pulse),
                                                                        batch,
                                                                        out,
                                                                        link,
@@ -883,6 +921,8 @@ namespace curf::scene::detail {
           int end_bit = 1;
           while ((std::size_t{1} << end_bit) < chunk * (tiles + 1)) ++end_bit;
           const auto kernel = coded ? td_recurrence<true> : td_recurrence<false>;
+          const SampleAxis axis = sample_axis(out.header);
+          auto* const output = static_cast<c64*>(out.data.data);
           for (std::size_t first = 0; first < windows; first += chunk) {
             const std::size_t chunk_windows = std::min(chunk, windows - first);
             const std::size_t items = chunk_windows * carriers,
@@ -897,8 +937,8 @@ namespace curf::scene::detail {
                   static_cast<double>(out.header.n_samp - 1) * out.header.axis_step,
                   law.origin_s};
               prepare(pass);
-              td_bin_keys<<<row_blocks, 128, 0, ctx.stream>>>(pulse,
-                                                              out.header,
+              td_bin_keys<<<row_blocks, 128, 0, ctx.stream>>>(synthesis_pulse(pulse),
+                                                              axis,
                                                               carriers,
                                                               rows,
                                                               law,
@@ -924,37 +964,48 @@ namespace curf::scene::detail {
                                      offsets,
                                      static_cast<std::int32_t>(tiles),
                                      span};
-              kernel<<<dim3(kCarrierGroups / kTdGroupsPerBlock,
+              kernel<<<dim3(static_cast<unsigned>((groups + kTdGroupsPerBlock - 1) /
+                                                  kTdGroupsPerBlock),
                             tiles,
                             static_cast<unsigned>(chunk_windows * slots)),
                        kRecurrenceThreads,
                        0,
-                       ctx.stream>>>(pulse, out.header, carriers, rows, law, bins, pass, partials);
-              td_finish<<<finish_blocks, 128, 0, ctx.stream>>>(pulse,
-                                                               out,
+                       ctx.stream>>>(synthesis_pulse(pulse),
+                                     axis,
+                                     carriers,
+                                     rows,
+                                     law,
+                                     bins,
+                                     pass,
+                                     static_cast<unsigned>(groups),
+                                     partials);
+              td_finish<<<finish_blocks, 128, 0, ctx.stream>>>(synthesis_pulse(pulse),
+                                                               axis,
+                                                               output,
                                                                partials,
                                                                slots,
                                                                receive_channel,
                                                                link.clock,
                                                                pass,
+                                                               static_cast<int>(groups),
                                                                history_sums,
                                                                k + 1 == passes);
             }
           }
         } else {
           prepare(SourcePass{-1, 0, 0, static_cast<std::int32_t>(windows)});
-          sum_rows<Response>
-              <<<static_cast<unsigned>(count), kSplitThreads, 0, ctx.stream>>>(pulse,
-                                                                               batch,
-                                                                               out,
-                                                                               link,
-                                                                               response,
-                                                                               receive_channel,
-                                                                               rows);
+          sum_rows<Response><<<static_cast<unsigned>(count), kSplitThreads, 0, ctx.stream>>>(
+              synthesis_pulse(pulse),
+              batch,
+              out,
+              link,
+              response,
+              receive_channel,
+              rows);
         }
       } else if (split)
         sum_kernel<Response, true>
-            <<<static_cast<unsigned>(count), kSplitThreads, 0, ctx.stream>>>(pulse,
+            <<<static_cast<unsigned>(count), kSplitThreads, 0, ctx.stream>>>(synthesis_pulse(pulse),
                                                                              batch,
                                                                              out,
                                                                              link,
@@ -962,7 +1013,7 @@ namespace curf::scene::detail {
                                                                              mapping,
                                                                              receive_channel);
       else
-        sum_kernel<Response><<<blocks, 128, 0, ctx.stream>>>(pulse,
+        sum_kernel<Response><<<blocks, 128, 0, ctx.stream>>>(synthesis_pulse(pulse),
                                                              batch,
                                                              out,
                                                              link,
@@ -1110,27 +1161,22 @@ namespace curf::scene::detail {
     if (!is_ok(status) || !count) return status;
 
     const auto* gains = static_cast<const c64*>(gain.data);
+    const Link link{tx_loss, clock, intra_pulse_velocity, receive_history(), timing.lookback_s};
     if (domain == Domain::dechirped) {
-      direct_kernel<<<blocks, 128, 0, ctx.stream>>>(pulse,
+      direct_kernel<<<blocks, 128, 0, ctx.stream>>>(synthesis_pulse(pulse),
                                                     out,
                                                     dechirped_response(*this),
-                                                    receive_history(),
-                                                    timing.lookback_s,
-                                                    tx_loss,
-                                                    clock,
+                                                    link,
                                                     gains);
       return launch_status();
     }
     WaveformForm waveform_form{};
     status = device_form(waveform_form);
     if (!is_ok(status)) return status;
-    direct_kernel<<<blocks, 128, 0, ctx.stream>>>(pulse,
+    direct_kernel<<<blocks, 128, 0, ctx.stream>>>(synthesis_pulse(pulse),
                                                   out,
                                                   FastTime{waveform_form, integer_sample_hold},
-                                                  receive_history(),
-                                                  timing.lookback_s,
-                                                  tx_loss,
-                                                  clock,
+                                                  link,
                                                   gains);
     return launch_status();
   }

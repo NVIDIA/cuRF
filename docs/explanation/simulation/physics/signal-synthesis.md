@@ -115,6 +115,12 @@ noise is added later by the `curf.simulation.receiver.thermal_noise` effect of
 
 ## What is not modeled
 
+- Block-independent look-back gains: a source's antenna gains and RCS are evaluated once per
+  block at the receive pose of one window paired with its row (its own window, or, when that
+  window is in an earlier block, the block's first later window), so a pulse heard across a
+  block boundary can get a different gain with another block size. With
+  `intra_pulse_velocity` the direct path's paired receiver position is moved back to the
+  transmit instant; the attitude, array offset and beam are not.
 - Target motion inside a transmission beyond the first-order term of `intra_pulse_velocity`:
   positions, legs, amplitude and envelope delay stay fixed within each pulse or ramp; there
   is no per-sample geometry and no range migration inside a pulse.
@@ -277,13 +283,25 @@ u_n = a_0 + n\,\Delta t,\qquad \tau' = \tau + \dot\tau\, t_{s,n},\qquad
 
 ```math
 y^{dir}_c[w,n] = \sum_{s} \sqrt{\frac{P_s}{L_{tx}}}\,\frac{\lambda_s}{4\pi D}\,g_{tx}g_{rx}\;
-  u\!\left(t_{s,n} - D/c\right)\,e^{\,i2\pi[\Phi(f_s) - f_s D/c]}
+  u\!\left(t_{s,n} - D/c\right)\,e^{\,i2\pi[\Phi(f_s) - f_s D/c - f_D t_{s,n}]}
+```
+
+```math
+f_D = \frac{f_s}{c}\,(\mathbf v_{rx,w}-\mathbf v_{tx,s})\cdot
+  \frac{\mathbf x_{rx,wc}-\mathbf x_{tx,s}}{D},\qquad \dot\tau = \frac{f_D}{f_s}
 ```
 
 - $\lambda_s = c/f_s$, m. $g_{tx}$, $g_{rx}$: TX and RX antenna field voltages along the
   baseline (sqrt of power gain), dimensionless. `field_voltage` in
   `include/curf/simulation/radio/direct_path_math.cuh`. The dechirped
-  domain uses the dechirped response with the same scale.
+  domain uses the dechirped response with the same scale, and its delay grows over the ramp
+  as $D/c + \dot\tau\,t$.
+- $f_D$: the baseline's in-pulse Doppler, Hz, only with `motion: intra_pulse_velocity` (zero
+  with `stop_and_hop`): the target-echo law of [in-pulse Doppler](#equations) with the
+  receiver as the scatterer. A look-back source's receiver is moved back to the source's
+  transmit instant as for a target echo, and so is the position at the receive end of the
+  baseline that sets $g_{tx}$ and $g_{rx}$. The receive attitude, array offset and beam of
+  $g_{rx}$ are still those of the window the source row is paired with (the next limit).
 
 **Radar equation.** For one point target with scalar antennas, the squared magnitude of
 $a\sqrt{P/L_{tx}}/(4\pi R_tR_r)$ is
@@ -337,14 +355,15 @@ picks one per carrier input and per block in `Synthesizer::accumulate`
 
 | Condition | Path |
 |---|---|
-| fewer than 1024 carriers in the batch | `sum_kernel`: one thread per (window, sample) |
+| fewer than 1024 carriers in the batch, except the fast-time recurrence row below | `sum_kernel`: one thread per (window, sample) |
 | 1024 or more carriers, no scratch | `sum_kernel` split: one 128-thread block per (window, sample), fixed-order reduction |
 | 1024 or more carriers, scratch, stepped FD | carrier terms formed once (`prepare_carriers`), then a frequency recurrence (`fd_recurrence`, `fd_finish`) |
-| 1024 or more carriers, scratch, fast time with an `lfm`, `rectangular` or phase-code pulse and analytic delay | carrier terms formed once, carriers binned and radix-sorted by first 16-sample tile, then a sample recurrence (`td_recurrence`, `td_finish`) |
+| 64 or more carriers, scratch, fast time with an `lfm`, `rectangular` or phase-code pulse and analytic delay | carrier terms formed once, carriers binned and radix-sorted by first 16-sample tile, then a sample recurrence (`td_recurrence`, `td_finish`) over the ⌈carriers / 128⌉ carrier groups the batch can fill |
 | 1024 or more carriers, scratch, any other form (Gaussian, stepped FM, sampled, integer hold, dechirped) | carrier terms formed once, then `sum_rows` |
 
 The stage plans the scratch in `configure` when the largest carrier input's capacity is at
-least 1024 carriers, and allocates it in `prepare` (`synthesize_stage.cpp`) only in one of
+least 1024 carriers, or at least 64 for a fast-time recurrence pulse (`kTdRecurrenceCarriers`:
+below that the binning and sort cost more than the direct sum saves), and allocates it in `prepare` (`synthesize_stage.cpp`) only in one of
 two cases:
 
 - Without look-back: the runtime's memory planner has selected a block shape for the stage
@@ -360,8 +379,17 @@ two cases:
   and the engine runs one recurrence pass per heard source. A block whose windows hear more
   sources than that count keeps the direct sum.
 
+A memory plan for 64 to 1023 carriers of a fast-time recurrence pulse now includes the
+recurrence scratch, so a pipeline with a tight `execution.device_budget_bytes` may need a
+larger budget.
+
 In every other case (no look-back and no planner, or look-back that does not qualify) a
-batch of 1024 or more carriers takes the split direct sum; nothing is logged. Keep
+batch of 1024 or more carriers takes the split direct sum and a smaller batch the direct sum;
+nothing is logged. A window longer than the recurrence's launch grid holds (more than
+65,535 tiles: about 1.05M fast-time samples or 524k stepped-FD frequencies) also keeps the
+direct sum, and the stage plans no recurrence scratch for it. With look-back, the engine
+sums a chunk of windows that fits in every scratch buffer (rows, bins, partial sums and
+sort storage), each sized for the largest batch. Keep
 `execution.memory_plan` in pipelines with many scatterers.
 
 ## Sources
@@ -415,6 +443,7 @@ Each test below asserts the listed tolerance. Tolerances are the test's own asse
 | 1100-carrier split sum equals the sum of two 550-carrier direct sums | `physics.pipeline.fmcw` (`test_split_carrier_sum_matches_sum_of_unsplit_batches`) | pass |
 | 1100-carrier stepped-FD recurrence equals the sum of two direct batches | `physics.pipeline.sar` (`test_large_fd_batch_matches_sum_of_direct_batches`) | max error 0.4755 of the bound (three c64 roundings plus $10^{-12}\sum_j A_j$) |
 | 1100-carrier fast-time recurrence (LFM, Barker-13, 101-chip P4; at rest and moving) equals the sum of two direct batches | `physics.pipeline.sar` (`test_large_td_batch_matches_sum_of_direct_batches`) | max error 0.4751 to 0.6832 of the same bound |
+| 200-carrier fast-time recurrence (LFM, Barker-13, 101-chip P4) equals the direct sum of the same batch run without a memory plan | `physics.pipeline.sar` (`test_small_td_batch_recurrence_matches_direct`) | within one c64 rounding plus $10^{-12}\sum_j A_j$ |
 | Staggered-PRI echoes start at $\lceil 2R(t_p)/c/\Delta t\rceil$ with the radar-equation voltage, and their phase follows the actual pulse times | `physics.pipeline.timeline` | pass |
 | Two-leg echo samples under linear and turning platforms, and the direct path at delay $D/c$ | `physics.pipeline.bistatic` | magnitude within relative 1e-5, phase within 1e-4 rad |
 | A sampled Barker-13 form gives the exact form's raw IQ | `physics.pipeline.waveform` (`test_pd_sampled_barker_matches_exact_code`) | relative L2 0.000e+00 |
@@ -446,8 +475,10 @@ The two recurrence ratios are printed by `tests/physics_pipeline/test_sar.py`; t
 - Blocks with blanking or `AmpSF` presence are refused.
 - Without look-back, the large-batch scratch and its recurrence paths need a planner-selected
   block shape (`execution.memory_plan`, or `PlanningOptions` from a C++ host); with
-  look-back they need the history conditions above. Otherwise large batches take the slower
-  split direct sum, without a warning.
+  look-back they need the history conditions above. The scratch is planned from 64 carriers
+  for a fast-time `lfm`, `rectangular` or phase-code pulse and from 1024 for every other form.
+  Otherwise a batch of 1024 or more carriers takes the slower split direct sum and a smaller
+  batch the direct sum, without a warning.
 - The direct path ignores the bound propagation model and works with scalar antennas only.
 
 ## Tests

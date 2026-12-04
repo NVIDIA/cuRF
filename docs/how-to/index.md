@@ -26,6 +26,8 @@ Each guide gives the steps for one task. They assume you know what you want to d
   and FMCW simulation with `curf::Simulator`, updating the scene between dwells.
 - [Configure a pipeline from code](simulation/pipeline-from-code.md): build a pipeline and its
   run context in C++ without YAML.
+- [Bake a scatterer table](simulation/bake-a-scatterer-table.md): turn a mesh into baked
+  scattering centers and use them as a pulse-Doppler target.
 - [Troubleshoot a simulation run](simulation/troubleshoot.md).
 
 ### Plug-ins

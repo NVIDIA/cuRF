@@ -28,5 +28,12 @@ models are bound to the scatter stage. Outputs are under the example's
 H100 and writes intermediate raw records before trimming them. Use a fresh
 run name for another execution.
 
+This case needs a large GPU. Its smallest plan needs about 19 GB of device
+memory beyond the ocean surface and hull, so it does not fit on GPUs with 24 GB
+or less; the run stops with "minimum working set does not fit the checked plan
+budgets". The example was sized for an H100 NVL (94 GB):
+`execution.device_budget_bytes` in `config/common.yaml` is set for that card.
+The smallest card that works has not been measured.
+
 See the [study instructions](study/full-review.md) for the case matrix,
 additional comparisons, and how to interpret the review results.

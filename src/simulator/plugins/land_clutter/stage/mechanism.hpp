@@ -48,7 +48,8 @@ namespace curf::land_clutter {
 
   class LandClutter final : public IScatteringMechanism,
                             public IModelBinder,
-                            public ICollectionStart {
+                            public ICollectionStart,
+                            public IParamUpdateModel {
    public:
     /** Throws ParamError or a Status naming the `$.params...` path. */
     explicit LandClutter(const Params& params);
@@ -65,9 +66,28 @@ namespace curf::land_clutter {
                     const SceneSnapshot& scene,
                     ICarrierSink& sink,
                     const ExecCtx& ctx) const noexcept override;
-    /** A re-arm replaces the cached timeline; the motion reference stays fixed. */
-    Status check_collection_start(const CollectionStart&) const noexcept override {
-      return success();
+    /**
+     * A re-arm replaces the cached timeline; the motion reference stays fixed. The patches,
+     * reflectivity tables and internal motion are built for the carrier at bind and prepare,
+     * and the receive span for the range gate (axis0, the sample count and step, the
+     * look-back), so a re-arm that changes the carrier or the range gate (new timeline
+     * parameters) is refused with not_supported. So is one whose waveform has another support
+     * or bandwidth (new waveform parameters): the receive span and the automatic patch
+     * spacing follow them. The PRF and the pulse count are read per block.
+     */
+    Status check_collection_start(const CollectionStart& start) const noexcept override {
+      if (start.timeline.carrier_hz != timing_.carrier_hz)
+        return {StatusCode::not_supported,
+                "land clutter is built for the carrier it was prepared with; a carrier change "
+                "needs a new run"};
+      if (start.timeline.axis0 != timing_.axis0 ||
+          start.timeline.sample_count != timing_.sample_count ||
+          start.timeline.axis_step != timing_.axis_step ||
+          start.timeline.lookback_s != timing_.lookback_s)
+        return {StatusCode::not_supported,
+                "land clutter's receive span is built for the range gate it was prepared with; "
+                "a range gate change needs a new run"};
+      return check_waveform();
     }
     Status apply_collection_start(const CollectionStart& start) noexcept override {
       timing_ = start.timeline;
@@ -107,11 +127,17 @@ namespace curf::land_clutter {
     Status bind_checked(const ModelBindings& bindings);
     Status check_run(const RunContext& run) const noexcept;
     Status check_block(const PulseBlock& pulse) const noexcept;
+    Status waveform_extent(double& origin_s,
+                           double& support_end_s,
+                           double& bandwidth_hz) const noexcept;
+    Status check_waveform() const noexcept;
 
     ClutterSpec spec_;
     const ITimeline* timeline_ = nullptr;
     const IWaveform* waveform_ = nullptr;
     TimelineDescription timing_{};
+    // The waveform's support and largest bandwidth at bind (waveform_extent).
+    double waveform_origin_s_ = 0, waveform_end_s_ = 0, waveform_bandwidth_hz_ = 0;
     Epoch motion_reference_{};  // origin of the internal-motion clock
     std::vector<RegionSetup> regions_;
     std::vector<std::int64_t> counts_;

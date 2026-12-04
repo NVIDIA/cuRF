@@ -48,6 +48,16 @@ Check for complete writer manifests under `$OUT/run`. Inspect the expanded
 pipeline to see the range FFT, beamforming, Doppler FFT, and CFAR stages.
 Move a target and choose a fresh output directory to see the range change.
 
+To run the complete authored pipeline `pipeline-rdm.yaml` directly, set the output directory
+of each of its three writers:
+
+```bash
+"$SDK/bin/curf-run" "$E/pipeline-rdm.yaml" "${plugins[@]}" \
+  --set "stages.raw.params.output_dir=$OUT/rdm/raw" \
+  --set "stages.incident.params.output_dir=$OUT/rdm/incident" \
+  --set "stages.detections.params.output_dir=$OUT/rdm/detections"
+```
+
 ## Capture raw IQ with a hand-authored pipeline
 
 ```bash

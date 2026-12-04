@@ -38,7 +38,10 @@ with FP64 host evaluations of the two-leg radar equation (radar_physics):
 - constant_loss: the moving-transmitter scene with a one-way loss L = 2 on each
   leg: every echo sample is the vacuum closed form over L, phase unchanged.
 - Direct path: the same scene with direct_path: the added signal is the direct
-  TX-to-RX pulse at delay L / c with sqrt(P_t / L) lambda / (4 pi L) H_t H_r.
+  TX-to-RX pulse at delay L / c with sqrt(P_t / L) lambda / (4 pi L) H_t H_r. With
+  motion: intra_pulse_velocity it also has exp(-i 2 pi f_D t), f_D from the baseline's
+  rate (receiver minus transmitter velocity along the TX-to-RX direction); the
+  stop-and-hop pulse is shown to miss by more than 10 times the phase tolerance.
 - Receive array: test_pd's 4-element array on a static receiver turned 90
   degrees: the written receive phase centers are the body offsets rotated by
   RcvAtt, and the beam peaks at the target's body azimuth, at its range-sum bin.
@@ -513,7 +516,7 @@ def echo_reference(
     (signal-synthesis.md "In-pulse Doppler"): the phase -2 pi f_D t at sample time t after the
     transmission, f_D = f_c / c times the range-rate sum. "relative" takes each leg's rate
     relative to its endpoint (target minus transmitter, target minus receiver); "target" the
-    target's velocity alone (the model before P034), for the negative control.
+    target's velocity alone (the earlier model), for the negative control.
     """
     sample_time_s = radar.axis0_s + np.arange(radar.samples) * radar.sample_step_s
     targets = TARGETS if targets is None else targets
@@ -697,7 +700,7 @@ def test_two_leg_constant_loss(run_pipeline, radar):
 
 @pytest.mark.parametrize("case", list(TX_VELOCITIES))
 def test_two_leg_intra_pulse_doppler(run_pipeline, radar, case):
-    """In-pulse Doppler uses each leg's rate relative to its endpoint (P034).
+    """In-pulse Doppler uses each leg's rate relative to its endpoint.
 
     The two-leg scene with motion: intra_pulse_velocity: every echo sample is the stop-and-hop
     sample times exp(-i 2 pi f_D t), f_D = f_c / c [(v - v_tx) . u_t + (v - v_rx) . u_r], at
@@ -889,20 +892,16 @@ def test_nonlinear_truth(nonlinear, radar):
 # --------------------------------------------------------------------------
 
 
-def test_direct_path_between_platforms(run_pipeline, two_leg, radar):
-    """With direct_path the added signal is the direct pulse at L / c.
+def direct_reference(radar: Radar, poses: Poses, intra_pulse=False) -> np.ndarray:
+    """FP64 direct TX-to-RX pulse [pulse, sample] at delay L / c.
 
     Its voltage is sqrt(P_t / L) lambda / (4 pi L) H_t H_r, the gains along the baseline in
     each attitude, L between the transmitter at the transmit time and the receiver at the
-    receive time.
+    receive time. `intra_pulse` adds the in-pulse Doppler of motion: intra_pulse_velocity, the
+    phase -2 pi f_D t with f_D = f_c / c (v_rx - v_tx) . u, u the TX-to-RX direction.
     """
-    case, scene, poses, echo_run = two_leg
-    name = f"bistatic-v4-{case}"
-    run = run_pipeline(scene(name, True), name)
-    shape = (radar.pulses, radar.samples)
-    measured = run.tensor("block-0.c64").reshape(shape).astype(complex)
-    echo = echo_run.tensor("block-0.c64").reshape(shape).astype(complex)
-    expected = np.zeros(shape, complex)
+    sample_time_s = radar.axis0_s + np.arange(radar.samples) * radar.sample_step_s
+    expected = np.zeros((radar.pulses, radar.samples), complex)
     for p in range(radar.pulses):
         baseline = poses.rx_pos[p] - poses.tx_pos[p]
         length = np.linalg.norm(baseline)
@@ -918,10 +917,53 @@ def test_direct_path_between_platforms(run_pipeline, two_leg, radar):
             * voltage
         )
         assert amplitude > 0
+        ramp = 1.0
+        if intra_pulse:
+            rate = baseline @ (poses.rx_vel[p] - poses.tx_vel[p]) / length
+            ramp = np.exp(-2j * np.pi * radar.carrier_hz / C * rate * sample_time_s)
         expected[p] = (
-            amplitude * chips(delay, radar) * np.exp(-2j * np.pi * radar.carrier_hz * delay)
+            amplitude * chips(delay, radar) * np.exp(-2j * np.pi * radar.carrier_hz * delay) * ramp
         )
-    assert_samples(measured - echo, expected, f"direct path, {case}")
+    return expected
+
+
+def test_direct_path_between_platforms(run_pipeline, two_leg, radar):
+    """With direct_path the added signal is direct_reference's stop-and-hop pulse."""
+    case, scene, poses, echo_run = two_leg
+    name = f"bistatic-v4-{case}"
+    run = run_pipeline(scene(name, True), name)
+    shape = (radar.pulses, radar.samples)
+    measured = run.tensor("block-0.c64").reshape(shape).astype(complex)
+    echo = echo_run.tensor("block-0.c64").reshape(shape).astype(complex)
+    assert_samples(measured - echo, direct_reference(radar, poses), f"direct path, {case}")
+
+
+@pytest.mark.parametrize("case", list(TX_VELOCITIES))
+def test_direct_path_intra_pulse_doppler(run_pipeline, radar, case):
+    """With motion: intra_pulse_velocity the direct path has the baseline's in-pulse Doppler.
+
+    The two-leg scene with direct_path and intra_pulse_velocity, minus the same scene without
+    direct_path: every sample is direct_reference's pulse times exp(-i 2 pi f_D t),
+    f_D = f_c / c (v_rx - v_tx) . u. Negative control: the stop-and-hop direct pulse is off
+    by more than 10 PHASE_RAD on the same samples.
+    """
+    velocity = TX_VELOCITIES[case]
+    name = f"bistatic-direct-intra-pulse-{case}"
+    run = run_pipeline(linear_scene(name, velocity, True, "intra_pulse_velocity"), name)
+    echo_name = f"bistatic-direct-intra-pulse-echo-{case}"
+    echo_run = run_pipeline(
+        linear_scene(echo_name, velocity, motion="intra_pulse_velocity"), echo_name
+    )
+    shape = (radar.pulses, radar.samples)
+    measured = run.tensor("block-0.c64").reshape(shape).astype(complex)
+    echo = echo_run.tensor("block-0.c64").reshape(shape).astype(complex)
+    poses = linear_poses(radar, velocity)
+    expected = direct_reference(radar, poses, intra_pulse=True)
+    assert_samples(measured - echo, expected, f"direct path in-pulse, {case}")
+    stop_and_hop = direct_reference(radar, poses)
+    support = expected != 0
+    gap = np.abs(np.angle(expected[support] * np.conj(stop_and_hop[support])))
+    assert np.max(gap) > 10 * PHASE_RAD, f"{case}: models differ by only {np.max(gap):.2e} rad"
 
 
 # --------------------------------------------------------------------------
@@ -1383,29 +1425,13 @@ def test_forward_scatter_needs_base(rejected_pipeline):
 FS_EXAMPLE = ROOT / "examples/simulation/scenarios/pulse-doppler/bistatic/forward-scatter.yaml"
 
 
-def test_forward_scatter_receive_history(run_pipeline):
-    """Truth rcs_sqm uses the source row's TxPos and its window's RcvPos (rtol 1e-9).
+def expanded_pipeline(scenario: dict, name: str, pulses_per_block=None) -> Path:
+    """The path of `scenario` expanded by curf-run, with a block writer added.
 
-    Moving, turned platforms, a TX offset, two receive elements and history_pulses 1 at
-    75 kHz PRF (the 5 km range sums are 1.25 PRIs, so each echo is heard in the window
-    after its pulse); static targets, so each target position is exact.
+    The writer takes the pulse block, carriers, signal and truth; `pulses_per_block` sets the
+    memory plan's block size.
     """
-    scenario = curf_pipeline.load_yaml(FS_EXAMPLE)
-    for target in scenario["scene"]["targets"]:
-        target.pop("velocity_m_s", None)
-    scenario["platforms"]["tx_site"].update(
-        {"velocity_m_s": [5.0, -3.0, 0.0], "attitude": yaw(30.0)}
-    )
-    scenario["platforms"]["rx_site"].update(
-        {"velocity_m_s": [-40.0, 25.0, 0.0], "attitude": yaw(150.0)}
-    )
-    radar = scenario["radar"]
-    radar.update({"prf_hz": 75000, "pulses": 16, "samples": 260, "history_pulses": 1})
-    radar["array"] = {
-        "tx_offsets_body_m": [[0.4, 0.2, 0.0]],
-        "rx_offsets_body_m": [[0.0, 0.0, 0.0], [0.0, 0.015, 0.0]],
-    }
-    directory = curf_pipeline.fresh_directory(FS_EXAMPLE, "physics", "bistatic-fs-history-config")
+    directory = curf_pipeline.fresh_directory(FS_EXAMPLE, "physics", f"{name}-config")
     source = directory / "scenario.yaml"
     source.write_text(yaml.safe_dump(scenario, sort_keys=False))
     runner, plugins = _runner_and_plugins()
@@ -1429,8 +1455,37 @@ def test_forward_scatter_receive_history(run_pipeline):
         ["scatter.truth", "write.truth"],
     ]
     doc["execution"]["truth_enabled"] = True
+    if pulses_per_block is not None:
+        plan = doc["execution"].get("memory_plan") or {}
+        doc["execution"]["memory_plan"] = {**plan, "pulses_per_block": pulses_per_block}
     path = directory / "pipeline.yaml"
     path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    return path
+
+
+def test_forward_scatter_receive_history(run_pipeline):
+    """Truth rcs_sqm uses the source row's TxPos and its window's RcvPos (rtol 1e-9).
+
+    Moving, turned platforms, a TX offset, two receive elements and history_pulses 1 at
+    75 kHz PRF (the 5 km range sums are 1.25 PRIs, so each echo is heard in the window
+    after its pulse); static targets, so each target position is exact.
+    """
+    scenario = curf_pipeline.load_yaml(FS_EXAMPLE)
+    for target in scenario["scene"]["targets"]:
+        target.pop("velocity_m_s", None)
+    scenario["platforms"]["tx_site"].update(
+        {"velocity_m_s": [5.0, -3.0, 0.0], "attitude": yaw(30.0)}
+    )
+    scenario["platforms"]["rx_site"].update(
+        {"velocity_m_s": [-40.0, 25.0, 0.0], "attitude": yaw(150.0)}
+    )
+    radar = scenario["radar"]
+    radar.update({"prf_hz": 75000, "pulses": 16, "samples": 260, "history_pulses": 1})
+    radar["array"] = {
+        "tx_offsets_body_m": [[0.4, 0.2, 0.0]],
+        "rx_offsets_body_m": [[0.0, 0.0, 0.0], [0.0, 0.015, 0.0]],
+    }
+    path = expanded_pipeline(scenario, "bistatic-fs-history")
     run = run_pipeline(path, "bistatic-fs-history")
 
     wavelength = C / float(radar["carrier_hz"])
@@ -1470,3 +1525,114 @@ def test_forward_scatter_receive_history(run_pipeline):
     assert rows >= 16 * 3
     # The receiver moves between windows, so the pairing matters: RcvPos differs per window.
     assert np.ptp(rx_pos[:, 0]) > 0
+
+
+# A direct path heard one window after its pulse (5 km baseline at 75 kHz PRF), the receiver
+# crossing the line of sight at 1% of c so that one PRI of its motion turns the baseline by
+# about 8 mrad in a 50 mrad beam. It crosses boresight at pulse 2, so windows 3 and 4 see
+# the transmitter about 8 and 16 mrad off it (an RX voltage ratio near 0.9).
+CROSSING_PULSES = 8
+CROSSING_PRF_HZ = 75000.0
+CROSSING_SPEED_M_S = 3.0e6
+CROSSING_BEAM_RAD = 0.05
+CROSSING_GAIN = 1000.0
+
+
+def crossing_scenario(direct: bool, motion: str) -> dict:
+    """FS_EXAMPLE's 5 km baseline with the receiver crossing it, with or without direct_path.
+
+    One static target, synthesis `motion`, look-back of one pulse and Gaussian antennas
+    facing each other.
+    """
+    scenario = curf_pipeline.load_yaml(FS_EXAMPLE)
+    scenario["scene"]["targets"] = [
+        {"id": 1, "position_m": [2500.0, 800.0, 10.0], "rcs_sqm": 1, "fluctuation": "swerling_0"}
+    ]
+    receiver = scenario["platforms"]["rx_site"]
+    receiver["position_m"][1] = -CROSSING_SPEED_M_S * 2 / CROSSING_PRF_HZ
+    receiver.update({"velocity_m_s": [0.0, CROSSING_SPEED_M_S, 0.0], "attitude": yaw(180.0)})
+    radar = scenario["radar"]
+    radar.pop("receiver", None)
+    radar.update(
+        {
+            "prf_hz": CROSSING_PRF_HZ,
+            "pulses": CROSSING_PULSES,
+            "samples": 260,
+            "history_pulses": 1,
+            "antenna": {
+                "type": "analytic",
+                "family": "gaussian",
+                "az_beamwidth_rad": CROSSING_BEAM_RAD,
+                "el_beamwidth_rad": CROSSING_BEAM_RAD,
+                "power_gain": CROSSING_GAIN,
+            },
+            "synthesis": {"motion": motion, "direct_path": direct},
+        }
+    )
+    return scenario
+
+
+def crossing_signal(run_pipeline, direct: bool, motion: str, pulses_per_block: int):
+    """The crossing scene's signal [window, sample] over all blocks, and its run."""
+    kind = "direct" if direct else "echo"
+    name = f"bistatic-direct-crossing-{motion}-{kind}-{pulses_per_block}"
+    scenario = crossing_scenario(direct, motion)
+    run = run_pipeline(expanded_pipeline(scenario, name, pulses_per_block), name)
+    files = [f for f in run.files("block-*.c64") if f.name.split(".")[0][6:].isdigit()]
+    files.sort(key=lambda f: int(f.name.split(".")[0][6:]))
+    assert len(files) == CROSSING_PULSES // pulses_per_block
+    signal = np.concatenate([curf_pipeline.tensor(f).astype(complex) for f in files])
+    return signal.reshape(CROSSING_PULSES, -1), run
+
+
+@pytest.mark.parametrize("motion", ["intra_pulse_velocity", "stop_and_hop"])
+def test_direct_path_gain_across_block_boundary(run_pipeline, motion):
+    """A look-back pulse's direct path across a block boundary, in each motion.
+
+    The crossing scene as one block of 8 windows and as two of 4, each minus the same scene
+    without direct_path. Window 4 hears pulse 3's direct path (and only it): in two blocks,
+    pulse 3's row in the second block pairs with window 4 for its antenna gains, in one block
+    with window 3. Each window's range is the same in both.
+
+    intra_pulse_velocity: the gains' receive end is the paired receiver moved back to pulse
+    3's transmit instant, where the range puts it, so both runs agree to
+    test_two_leg_echo_samples' tolerances.
+
+    stop_and_hop pins the existing pairing: every window agrees except window 4, which in two
+    blocks is window 4's one-block samples times the ratio of the TX x RX voltages at the
+    unmoved receivers of windows 4 and 3 (the gains follow the paired window; the attitude is
+    constant). That ratio differs from 1 by more than 100 RTOL, the negative control for the
+    intra_pulse_velocity case.
+    """
+    whole, run = crossing_signal(run_pipeline, True, motion, 8)
+    whole_echo, _ = crossing_signal(run_pipeline, False, motion, 8)
+    split, _ = crossing_signal(run_pipeline, True, motion, 4)
+    split_echo, _ = crossing_signal(run_pipeline, False, motion, 4)
+    one_block, two_blocks = whole - whole_echo, split - split_echo
+    assert np.max(np.abs(one_block[4])) > 0, "window 4 hears the direct path"
+
+    tx_pos = run.tensor("block-0-pulse-tx_TxPos.*").reshape(-1, 3)
+    tx_att = run.tensor("block-0-pulse-tx_TxAtt.*").reshape(-1, 4)
+    ids = run.tensor("block-0-pulse-tx_transmission_id.*")
+    rx_pos = run.tensor("block-0-pulse-windows_RcvPos.*").reshape(-1, 3)
+    rx_att = run.tensor("block-0-pulse-windows_RcvAtt.*").reshape(-1, 4)
+    nominal = run.tensor("block-0-pulse-windows_NominalTx.*")
+    (row,) = np.flatnonzero(ids == nominal[3])
+    antenna = Gaussian(CROSSING_GAIN, CROSSING_BEAM_RAD)
+
+    def voltage(window):
+        baseline = rx_pos[window] - tx_pos[row]
+        return antenna.voltage(tx_att[row], baseline) * antenna.voltage(rx_att[window], -baseline)
+
+    ratio = voltage(4) / voltage(3)
+    assert abs(ratio - 1) > 100 * RTOL, ratio
+
+    expected = one_block.copy()
+    if motion == "stop_and_hop":
+        expected[4] *= ratio
+    support = np.abs(expected) > RTOL * np.max(np.abs(expected))
+    np.testing.assert_allclose(
+        np.abs(two_blocks[support]), np.abs(expected[support]), rtol=RTOL, err_msg=motion
+    )
+    phase = np.angle(two_blocks[support] * np.conj(expected[support]))
+    assert np.max(np.abs(phase)) <= PHASE_RAD, f"{motion}: phase error {np.max(np.abs(phase)):.2e}"

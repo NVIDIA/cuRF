@@ -521,7 +521,8 @@ namespace curf::scene {
     class Scene final : public IPointScene,
                         public ITrajectoryScene,
                         public IModelBinder,
-                        public CollectionIndependent {
+                        public CollectionIndependent,
+                        public IParamUpdateModel {
       bool bound_ = false, prepare_attempted_ = false, prepared_ = false;
       // Whether this model has warned of targets sharing an ID (warn_shared_ids): once per
       // configuration, at construction or else at the first re-arm that shares one. A re-arm

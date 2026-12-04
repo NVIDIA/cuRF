@@ -18,7 +18,7 @@
 # image, its axes and metadata stay (REVIEW_KEEP_RAW=1 keeps everything).
 set -Eeuo pipefail
 
-cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+cd "$(cd "$(dirname "$0")/../../../../.." && pwd)"
 run_name="${1:?usage: run_review.sh RUN_NAME [CASE...]}"
 shift
 example_dir="examples/simulation/scenarios/maritime/sea-clutter-sar"
@@ -53,11 +53,11 @@ for plugin in "${sdk}"/lib/curf/plugins/*.so; do plugins+=(--plugin "${plugin}")
 {
   echo "run: ${run_name}"
   echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "commit: $(git rev-parse HEAD)"
+  echo "commit: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
   echo "sdk: ${sdk}"
   echo "cases: ${cases[*]}"
   echo "status:"
-  git status --short -- "${example_dir}" | sed 's/^/  /'
+  { git status --short -- "${example_dir}" 2>/dev/null || echo "(not a git checkout)"; } | sed 's/^/  /'
 } > "${output_dir}/run.txt"
 
 # Run one prepared case directory; append "name exit seconds" to status.txt.

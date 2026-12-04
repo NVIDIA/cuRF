@@ -476,12 +476,12 @@ namespace curf::sim {
 
   /**
    * The transmitter and its waveform (the scenario's `radar.carrier_hz`, `radar.peak_power_w`
-   * and `radar.waveform`). The pipeline reads only the fields `family` names. execute() still
-   * compares every field when it decides between an in-place update and a rebuild, so a change
-   * to a field the family does not read rebuilds the pipeline (with the same dwell). Mode::fmcw
-   * transmits SimulatorConfig::ramp instead of a pulse: it reads carrier_hz (the RF start
-   * frequency of every ramp), peak_power_w and tx_loss, refuses the fmcw family as every mode
-   * does, and ignores the other fields.
+   * and `radar.waveform`). The pipeline reads only the fields `family` names, and only those
+   * are checked. Outside Mode::fmcw the Simulator keeps the fields `family` does not read at
+   * their defaults, so a change to one of them is no change (see "Applying updates" at
+   * curf::Simulator). Mode::fmcw transmits SimulatorConfig::ramp instead of a pulse: it reads
+   * carrier_hz (the RF start frequency of every ramp), peak_power_w and tx_loss, refuses the
+   * fmcw family as every mode does, and ignores the other fields.
    */
   struct Waveform {
     double carrier_hz = 0;                        ///< carrier frequency, Hz, in (0, 1e12]
@@ -540,9 +540,10 @@ namespace curf::sim {
   /**
    * A table antenna's field on an azimuth-elevation grid (coordinate system az_el, field unit
    * sqrt(gain), phase center at the body origin). The Simulator copies the grid at setup() and
-   * hands it to the antenna model as arrays, not through the pipeline tree. A table of N
-   * azimuth and M elevation nodes takes 8 (N + M) + 16 N M bytes of
-   * Advanced::device_memory_budget_bytes for each antenna that uses it.
+   * update_antenna() (32 N M bytes of host memory per pattern) and hands it to the antenna
+   * model as arrays, not through the pipeline tree. A table of N azimuth and M elevation nodes
+   * takes 8 (N + M) + 16 N M bytes of Advanced::device_memory_budget_bytes for each antenna
+   * that uses it.
    */
   struct AntennaTable {
     double reference_frequency_hz = 0;    ///< frequency of the table, Hz, in [1, 1e12]
@@ -560,6 +561,13 @@ namespace curf::sim {
   };
 
   /** One antenna pattern (the scenario's `radar.tx_antenna` or `radar.rx_antenna`). */
+  /**
+   * One antenna pattern (the scenario's `radar.tx_antenna` or `radar.rx_antenna`). The
+   * pipeline reads only the fields `type` names (and, for analytic and polarized patterns,
+   * those of `family` and the polarization `kind`), and only those are checked, apart from an
+   * isotropic pattern's pattern_to_body, which must be the identity. The Simulator keeps the
+   * other fields at their defaults, so a change to one of them is no change.
+   */
   struct AntennaPattern {
     AntennaType type = AntennaType::isotropic;       ///< the model type
     PatternFamily family = PatternFamily::gaussian;  ///< analytic and polarized: the family
@@ -798,8 +806,12 @@ namespace curf::sim {
     /// Logical CUDA device; only 0 is supported (choose the GPU with CUDA_VISIBLE_DEVICES).
     std::int32_t device_index = 0;
     /**
-     * Pulses per block, 0 to 512; 0 lets the memory planner choose. With history_pulses the
-     * blocks are not planned and 0 means min(pulses, 512).
+     * Pulses per block, 0 to 512 and at most setup()'s timing.pulses; 0 lets the memory
+     * planner choose. With history_pulses the blocks are not planned and 0 means min(pulses,
+     * 512). It is an upper bound: a later dwell shorter than it runs as one block of its
+     * pulses (with a sea, whose clutter reads the block size as given, a dwell with fewer
+     * pulses is refused instead); a pipeline rebuilt for such a dwell keeps blocks of at most
+     * its pulses for later, longer dwells applied in place (the same bytes, in more blocks).
      */
     std::int64_t pulses_per_block = 0;
     std::int64_t radar_id = 7;  ///< receiver and transmitter ID, 0 to 2^32-1
@@ -1394,7 +1406,8 @@ namespace curf::sim {
 
   /**
    * A mesh's geometry and materials (the scenario's `meshes.<name>.mesh`; the params `mesh` of
-   * curf.complex_scene.mesh): exactly one of an OBJ file and a procedural shape. The files
+   * curf.complex_scene.mesh): exactly one of an OBJ file, a procedural shape and a
+   * scattering-center table file (scattered by MeshMethod::table only; no materials). The files
    * are paths (a relative path resolves against the working directory at setup()); setup() reads
    * them with the model's own loaders and refuses one it cannot read or parse at its field, and
    * every execute() refuses, before anything runs, a file whose size, modification time or
@@ -1404,6 +1417,9 @@ namespace curf::sim {
   struct MeshSource {
     std::string_view obj;                      ///< Wavefront OBJ file, or empty
     std::optional<ProceduralMesh> procedural;  ///< a procedural shape, exclusive with obj
+    /// Scattering-center table file, or empty; exclusive with obj and procedural, and the
+    /// source of exactly the meshes with MeshMethod::table.
+    std::string_view table;
     /// Materials file, or empty (every face is a perfect conductor).
     std::string_view materials;
     /// Material map file (OBJ labels to catalog names), or empty; needs materials.
@@ -1423,10 +1439,13 @@ namespace curf::sim {
 
   /** How a mesh scatters (the scenario's `meshes.<name>.scattering.method`). */
   enum class MeshMethod : std::uint8_t {
-    none,  ///< it does not scatter: a sea hull, a terrain shadow or a wake vessel only
-    po,    ///< single-bounce physical optics (curf.complex_scene.po)
-    sbr,   ///< physical optics plus ray-traced bounces (curf.complex_scene.sbr)
-    scene  ///< scattered with the other scene meshes by SimulatorConfig::mesh_scene
+    none,   ///< it does not scatter: a sea hull, a terrain shadow or a wake vessel only
+    po,     ///< single-bounce physical optics (curf.complex_scene.po)
+    sbr,    ///< physical optics plus ray-traced bounces (curf.complex_scene.sbr)
+    scene,  ///< scattered with the other scene meshes by SimulatorConfig::mesh_scene
+    /// a scattering-center table's centers for the dwell's mid-dwell look direction
+    /// (curf.complex_scene.table; MeshSource::table); takes no solver controls
+    table
   };
 
   /** Diffuse scattering of the mesh's materials (the solver key `diffuse`), written when set. */
@@ -1626,6 +1645,52 @@ namespace curf::sim {
   };
 
   /**
+   * Sizes set at setup() for in-place pulse-count and code-length changes. Only setup() sets
+   * them; an update beyond max_pulses raises it, as targets raise scene.max_targets.
+   */
+  struct Capacity {
+    /**
+     * Pulses per dwell, from timing.pulses to 2^31-2 - timing.history_pulses (so that pulses
+     * plus history_pulses plus 1 stays within 2^31-1); 0: timing.pulses. Where the pipeline
+     * re-arms (see "Applying updates" at curf::Simulator) and without history pulses, a later
+     * timing.pulses up to max_pulses is applied in place: the prepared pipeline runs the dwell
+     * as more or fewer blocks of the shape it was prepared with (sized for its own pulse
+     * count), so a dwell longer than the prepared one costs more blocks than a pipeline built
+     * for it. It reserves no device memory in the pipeline: only the library-owned output
+     * buffer, and the pinned host copy, are sized for max_pulses pulses (channels * max_pulses
+     * * samples * 8 bytes), so a longer dwell within it does not allocate them again. That
+     * sizing is best-effort: when the device (or pinned host memory) cannot hold max_pulses
+     * pulses, the buffer is sized for the dwell, and a longer dwell allocates it again; only a
+     * dwell that does not fit by itself fails. A timing.pulses above it rebuilds the pipeline
+     * once, with max_pulses raised to the larger of timing.pulses and twice the old value (at
+     * most 2^31-2 - timing.history_pulses). The raised value decides only when a later pulse
+     * count rebuilds: the buffers stay sized for the max_pulses setup() was given, and a dwell
+     * longer than that gets a buffer of its own size, allocated again for each dwell longer
+     * than any before it.
+     */
+    std::int64_t max_pulses = 0;
+    /**
+     * Chips of the waveform's code, at least the configured code's length (phase_code: the
+     * chips; barker and polyphase: chip_count; barker13: 13) and at most what the family
+     * allows (phase_code and polyphase: 2^31-1; barker and barker13: 13); 0: the configured
+     * length. In the time domain outside Mode::fmcw the waveform model's device table holds
+     * max_chips chips (and max_chips + 1 chip boundaries, 24 bytes per chip, charged to the
+     * device budget and the memory plan; a table the budget cannot hold is refused by setup()
+     * with work_limit), so a later code of up to max_chips chips is applied in place where the
+     * pipeline re-arms: phase_code chips of another count, a barker chip_count, a polyphase
+     * code and chip_count. A longer code rebuilds the pipeline once, with max_chips raised to
+     * the larger of the code's length and twice the old value (at most 2^31-1); when the
+     * device budget cannot hold that table, the rebuild is tried again with max_chips at the
+     * code's length. With a Barker family max_chips is at most 13: a larger one, raised for
+     * another family, is lowered to 13 by the switch to Barker. Reserving changes no output: a
+     * dwell is the same, byte for byte, with any max_chips. A family without chips (lfm,
+     * gaussian, rectangular, stepped_fm, ideal_fd) and Mode::fmcw do not read it: setup()
+     * neither checks it nor keeps it (0).
+     */
+    std::int64_t max_chips = 0;
+  };
+
+  /**
    * Everything setup() needs. The mode and the domain are fixed by setup(): no update call
    * changes them, and a new setup() is the way to change either.
    */
@@ -1723,6 +1788,27 @@ namespace curf::sim {
      * analytic pattern, not_supported) refuse it at setup(). A later update_beam() replaces it.
      */
     Beams beam{};
+    Capacity capacity;  ///< reserved pulse count and code length
+  };
+
+  /** How the last execute() applied its changes (Simulator::last_dwell). */
+  enum class DwellRoute : std::uint8_t {
+    as_prepared,  ///< the first dwell after setup(), run on the pipeline setup() built, as built
+    /// The changes were applied to the prepared pipeline (no pipeline was built): a re-arm, or
+    /// a restage of the first dwell of the pipeline setup() built.
+    in_place,
+    rebuilt  ///< a new pipeline was built and prepared for the dwell
+  };
+
+  /** What the last execute() did, as Simulator::last_dwell reports it. */
+  struct DwellReport {
+    DwellRoute route = DwellRoute::as_prepared;  ///< the route
+    /**
+     * Why it rebuilt: one of a fixed set of static strings (see "Applying updates" at
+     * curf::Simulator); "" unless `route` is DwellRoute::rebuilt. Valid for the life of the
+     * program.
+     */
+    const char* reason = "";
   };
 
   /**
@@ -1947,40 +2033,81 @@ namespace curf {
    * one process. Every call needs logical CUDA device 0 to be usable.
    *
    * Applying updates: execute() applies the pending updates to the prepared pipeline in place
-   * when the pipeline can take them (Session::rearm): a new dwell start, targets and their
-   * knots within scene.max_targets and scene.max_knots whose forward-scatter list is unchanged,
-   * a platform trajectory within scene.max_knots when the prepared platform already has one
-   * (each platform on its own: in the bistatic geometry the transmitter's, the receiver's or
-   * both in one re-arm), and new chips of the same count for a phase_code waveform whose other
-   * fields are unchanged. Values are compared field by field over the whole part, bit for bit,
-   * equal values counting as unchanged; a target update is applied (re-armed) even with equal
-   * values; after the first dwell, a timing that differs only in collection_id stays in place and
-   * that value is ignored. Anything else rebuilds the pipeline:
-   * - another timing, waveform, receiver or beam (of either antenna side), in any field,
-   *   including one the selected waveform family or receiver mode does not read;
-   * - a capacity exceeded;
-   * - a platform (any of them) that gains or loses its trajectory, or that moves by a motion
-   *   model and is given knots (or none);
-   * - any target update of a scene with a plain target (TargetUpdate::plain), or one that
-   *   switches between that scene and one of trajectory targets only;
-   * - a target update whose forward-scatter list differs from the prepared pipeline's: the ID
-   *   and silhouette area of each target that has a silhouette area, in target order, with the
-   *   areas compared bit for bit (another ID, area, count or order differs);
-   * - a receive chain with a phase error, which cannot be re-armed (every dwell);
-   * - the fmcw mode, whose dechirped timeline cannot restart (every dwell after the first);
-   * - the sar mode in the frequency domain, whose stepped-frequency timeline cannot restart
-   *   (every dwell after the first);
-   * - terrain, whose models cannot restart for a next collection (every dwell after the first);
-   * - the sea, whose models cannot restart for a next collection (every dwell after the first);
-   * - meshes, whose complex-scene models cannot restart for a next collection (every dwell after
-   *   the first);
-   * - the first dwell after setup() when anything is pending or when execute(start) starts it
-   *   anywhere but config.epoch;
-   * - no prepared pipeline, after a refusal at the pipeline's prepare released it (see setup()
-   *   and execute()).
-   * So does an in-place update the Session's re-arm check refuses (once; a refusal of the
-   * rebuilt pipeline is returned). The dwells are the same, byte for byte, either way. A
-   * phase-error effect is configured for each dwell's transmission IDs: its table or
+   * when the pipeline can take them (Session::rearm; for the first dwell after setup(),
+   * Session::restage of the dwell the pipeline was built for): a new dwell start, targets and
+   * their knots within scene.max_targets and scene.max_knots whose forward-scatter list is
+   * unchanged, a platform trajectory within scene.max_knots when the prepared platform already
+   * has one (each platform on its own: in the bistatic geometry the transmitter's, the
+   * receiver's or both in one update), a new carrier_hz, peak_power_w or tx_loss, any other
+   * waveform field of the same family (LFM duration and bandwidth, Gaussian sigma and support,
+   * rectangular duration and support origin, a code's chip duration, support origin and chips,
+   * a barker chip_count, a polyphase code, chip_count and sequence_index, a code of up to
+   * capacity.max_chips chips, stepped-FM fields other than num_steps), a new beam of either side
+   * (update_beam), a new receiver gain whose receiver is otherwise unchanged (an ADC whose step
+   * follows the noise still rebuilds it), and, without history pulses or explicit pulse times, a
+   * new timing.prf_hz or pri_pattern_s, jitter_bound_s or jitter_seed, sample_delay_s, pulses
+   * within capacity.max_pulses and transmission_ids (the pulse count and the IDs only without a
+   * receiver phase error). That holds where the pipeline can run another dwell: the
+   * pulse-Doppler mode (monostatic and bistatic), the sar mode in the time domain, and land
+   * clutter (without a carrier, range gate or waveform change, see below). Values are compared
+   * field by field, bit for bit, equal values counting as unchanged; a target update is applied
+   * (re-armed) even with equal values; after the first dwell, a timing that differs only in
+   * collection_id stays in place and that value is ignored. Only the fields the pipeline reads
+   * are compared: a waveform field its family does not read, a noise or phase-error field its
+   * mode does not read (sim::Noise::mode, sim::PhaseError::mode), timing.jitter_seed while
+   * timing.jitter_bound_s is 0, waveform.sequence_index of a polyphase code other than
+   * zadoff_chu, an antenna pattern's field its type, family or polarization kind does not read
+   * (sim::AntennaPattern), and a side's beam while its pattern is isotropic count as unchanged;
+   * so does -0.0 against 0.0 in the beam angles and timing.jitter_bound_s. A table's grid counts
+   * as unchanged when update_antenna() was given one equal, bit for bit, to the applied one.
+   * Anything else rebuilds the pipeline, and last_dwell() gives the reason, one of:
+   * - "the samples or sample rate changed", "timing.history_pulses changed", "the timing
+   *   changed with history pulses", "timing.first_window changed", "the timing changed with
+   *   explicit pulse times", "timing.pulses exceeded capacity.max_pulses", "the pulse count or
+   *   transmission IDs changed with a receiver phase error" (its table follows the configured
+   *   IDs);
+   * - "the receiver changed": any receiver field the pipeline reads but the gain's value (a
+   *   phase error's parameters among them);
+   * - "the antenna patterns changed", "the receive array changed", "antenna.nominal_rx_jones
+   *   changed" (update_antenna());
+   * - "waveform.family changed", "waveform.num_steps changed" (stepped FM), "the code length
+   *   exceeded capacity.max_chips";
+   * - with land clutter, whose patch lattice and tables follow them: "timing.sample_delay_s
+   *   changed with land clutter", "waveform.carrier_hz changed with land clutter", "the waveform
+   *   changed with land clutter" (any waveform field but the transmit power and loss, and chips
+   *   of the same count);
+   * - "a scene capacity was raised" (scene.max_targets, scene.max_knots);
+   * - "the platform gained or lost its trajectory" ("the transmitter platform ...", "the
+   *   receiver platform ..." in the bistatic geometry), "a platform's motion model was replaced
+   *   by its trajectory";
+   * - "the target update has or replaces plain targets": any target update of a scene with a
+   *   plain target (TargetUpdate::plain), or one that switches between that scene and one of
+   *   trajectory targets only;
+   * - "the forward-scatter targets changed": a target update whose forward-scatter list differs
+   *   from the prepared pipeline's (the ID and silhouette area of each target that has a
+   *   silhouette area, in target order, with the areas compared bit for bit), or "out of memory
+   *   comparing the forward-scatter targets";
+   * - a pipeline that cannot run another dwell (every dwell after the first, and the first when
+   *   anything is pending or execute(start) starts it elsewhere than config.epoch): "a
+   *   dechirped timeline cannot restart for a next collection" (the fmcw mode), "a stepped-FD
+   *   timeline cannot restart for a next collection" (the sar mode in the frequency domain),
+   *   "the terrain models cannot restart for a next collection", "the ocean surface and sea
+   *   clutter cannot restart for a next collection", "the complex-scene models of a mesh other
+   *   than a scatterer table cannot restart for a next collection" (a mesh of another method than
+   *   MeshMethod::table, or a mesh_scene), "the vessel wakes cannot restart for a next
+   *   collection";
+   * - for the first dwell after setup(): "timing.collection_id changed before the first dwell"
+   *   (a restage keeps the collection ID the pipeline was built with), and "the first dwell
+   *   starts away from setup()'s epoch with motion clocks pinned there" (execute(start)
+   *   elsewhere than config.epoch with land clutter, motion models, plain targets or meshes, whose
+   *   clocks the pipeline pins to the first dwell's start);
+   * - "no prepared pipeline (a refusal released it)", after a refusal at the pipeline's prepare
+   *   (see setup() and execute());
+   * - "the pipeline refused the in-place update": an in-place update the Session's re-arm or
+   *   restage check refused (once; a refusal of the rebuilt pipeline is returned).
+   * A rebuilt pipeline that can restage takes its trajectory targets as arrays after prepare,
+   * with one restage of its dwell. The dwells are the same, byte for byte, either way. A
+   * phase-error effect follows each dwell's transmission IDs, in place or rebuilt: its table or
    * polynomial runs over that dwell's pulses in order.
    *
    * Targets and beam in the config: SimulatorConfig::targets and SimulatorConfig::beam carry the
@@ -2000,14 +2127,14 @@ namespace curf {
    * configuration's beams at setup(). update_targets() replaces the configuration's whole list and
    * update_beam() a side's beam (each beam steers the configured mounting; angles do not add up);
    * anything pending before the first dwell, or a first execute(start) elsewhere than config.epoch,
-   * rebuilds it as above, with the configuration's targets and beams as the base the updates
-   * replace. The first dwell equals, byte for byte, setup() without them followed by those update
-   * calls. Consequences: with targets on a seakeeping model setup() computes its response table; in
-   * the frequency domain the first dwell declares the real delay support (not [0, 0]); with targets
-   * the generated pipeline has no placeholder target; plain targets select the plain form from the
-   * start (so every later target update rebuilds); the knot times are relative to
-   * TargetUpdate::times.reference and a plain target is at its position_m at the motion reference,
-   * as in an update.
+   * is applied as above (a restage of the prepared dwell, or a rebuild), with the configuration's
+   * targets and beams as the base the updates replace. The first dwell equals, byte for byte,
+   * setup() without them followed by those update calls. Consequences: with targets on a seakeeping
+   * model setup() computes its response table; in the frequency domain the first dwell declares the
+   * real delay support (not [0, 0]); with targets the generated pipeline has no placeholder target;
+   * plain targets select the plain form from the start (so every later target update rebuilds); the
+   * knot times are relative to TargetUpdate::times.reference and a plain target is at its
+   * position_m at the motion reference, as in an update.
    *
    * Dwell identity: the Simulator keeps a running transmission-ID offset O and collection
    * counter C. The first dwell after setup() has O_0 = 0 and C_0 = the collection_id of its
@@ -2188,17 +2315,28 @@ namespace curf {
    * scene and a hull with not_supported, at "meshes", "mesh_scene" and "sea.hulls"; terrain
    * objects run in every build). The mesh mechanisms run in the scatter stage when it binds
    * nothing else, and otherwise in a second scatter stage whose carriers reach synthesis on
-   * carrier_1, as the scenario builds them. Set by setup() only. No complex-scene model can
-   * restart for a next collection, so every dwell after the first is a pipeline built for that
-   * dwell, which reads the mesh files again, tiles the meshes, builds the ray tracer and, for
-   * SBR, discovers the paths from that dwell's pulses (so with a moving geometry N dwells are not
-   * one N-dwell collection); a mesh's own linear motion is referenced to the first dwell's start,
-   * so it continues. Requirements, refused with the Simulator unchanged (invalid_argument): no
-   * history pulses or ramps ("timing.history_pulses", "ramp.history_ramps"); the files a mesh
+   * carrier_1, as the scenario builds them. Set by setup() only. When every mesh is a
+   * scatterer table (MeshMethod::table) and there is no mesh_scene, later dwells re-arm the
+   * pipeline in place like any other (the other routing rules decide): the table mechanism
+   * selects each dwell's bin at its start, from that dwell's mid-dwell look, as a pipeline built
+   * for the dwell would; a look outside the table's coverage is refused as at setup(). Any other
+   * mesh method or a mesh_scene cannot restart for a next collection, so every dwell after the
+   * first is a pipeline built for that dwell, which reads the OBJ and material files again,
+   * tiles the meshes, builds the ray tracer and,
+   * for SBR, discovers the paths from that dwell's pulses (so with a moving geometry N dwells are
+   * not one N-dwell collection); a mesh's own linear motion is referenced to the first dwell's
+   * start, so it continues. setup() reads each table file once and keeps its host and device
+   * copies for as long as the configuration is in use (until the next setup() or the
+   * Simulator's destruction), so neither an in-place nor a rebuilt dwell reads or uploads a table
+   * again; the device copy is the same storage the table mechanisms declare. Requirements, refused
+   * with the Simulator unchanged (invalid_argument): no history pulses or ramps with a mesh of
+   * another method than MeshMethod::table
+   * ("timing.history_pulses", "ramp.history_ramps"); the files a mesh
    * reads (sim::MeshSource) as setup() found them (size, modification time and inode), at every
-   * execute() ("meshes[i].mesh.obj", ...); with a mesh of MeshMethod::sbr or a mesh_scene, whose
-   * discovery reads the poses when the pipeline is prepared, platform knots and the knots of
-   * every motion model the dwell evaluates that cover the first dwell already at setup()
+   * execute() ("meshes[i].mesh.obj", ...); with a mesh of MeshMethod::sbr or table or a mesh_scene,
+   * whose discovery or bin selection reads the poses when the pipeline is prepared, platform knots
+   * and the knots of every motion model the dwell evaluates that cover the first dwell already at
+   * setup()
    * ("platform.times", "motions[i].trajectory.times"). Every motion model that poses a mesh is
    * evaluated by the dwell, so its knots' coverage and its bounds are checked before each dwell.
    * In the bistatic geometry meshes are refused with not_supported ("meshes", or "mesh_scene")
@@ -2322,9 +2460,11 @@ namespace curf {
      * Refusals, which leave the Simulator as it was (working, empty or broken):
      * - invalid_argument for a value outside its range (last_error() names the field, as
      *   "timing.prf_hz"), including a non-identity pattern_to_body on an isotropic antenna, an
-     *   epoch below 0, a mode or domain that is not one of the enumerators, the frequency
-     *   domain with a mode other than sar ("domain"), and a rule between parts, among them the
-     *   scenario's rules for sar: no receive array ("antenna.array") and no history pulses
+     *   epoch below 0, a capacity outside the range sim::Capacity gives ("capacity.max_pulses",
+     *   "capacity.max_chips"), advanced.pulses_per_block above timing.pulses, a mode or domain that
+     * is not one of the enumerators, the frequency domain with a mode other than sar ("domain"),
+     * and a rule between parts, among them the scenario's rules for sar: no receive array
+     * ("antenna.array") and no history pulses
      *   ("timing.history_pulses"), and those of fmcw: the ramp law and schedule the FMCW
      *   models accept (a sawtooth ramp interval 1 / timing.prf_hz of at least the ramp,
      *   "timing.prf_hz"; an even ramp count for a triangle, "timing.pulses"), no transmission
@@ -2416,7 +2556,8 @@ namespace curf {
      * and copied now, under the rules of the mode set up; a refusal (as for setup) leaves the
      * pending state unchanged. Rules that relate two parts are checked by execute():
      * invalid_argument for a phase-error table without one phase per pulse, jitter not below
-     * half of every PRI, pulses_per_block above the pulses and history pulses in the sar mode,
+     * half of every PRI, with a sea pulses_per_block above the pulses, history pulses in the sar
+     * mode,
      * and in the fmcw mode a ramp schedule the timing breaks (see setup()); not_supported for
      * a staggered PRI or jitter with history pulses, and in the fmcw mode STC or history ramps
      * beyond one block (as at setup()); in the bistatic geometry not_supported for STC
@@ -2442,6 +2583,39 @@ namespace curf {
      * it pending. invalid_argument before setup.
      */
     Status update_beam(sim::AntennaSide side, const sim::Beam& beam) noexcept;
+
+    /**
+     * Replace the antennas, everything sim::SimulatorConfig::antenna holds (both patterns, a
+     * table's grid, the receive array and nominal_rx_jones), from the next execute() on. The
+     * value is checked as setup() checks config.antenna, with the same refusals and paths
+     * ("antenna.transmit.power_gain", ...), and copied now: the caller's spans are read only
+     * during the call. A table's grid is copied into new storage, unless it equals, bit for
+     * bit, the applied or the pending grid of the same pattern, whose storage it then shares.
+     * A refusal leaves the pending state unchanged; a later update_antenna() before execute()
+     * replaces this one; a successful setup() discards it; invalid_argument before setup.
+     *
+     * An antenna that differs from the applied one in a field the pipeline reads always
+     * rebuilds the pipeline (last_dwell() gives the reason); an equal one changes nothing. The
+     * rules that relate the antennas to other parts are checked by that execute(), against
+     * the configuration the dwell uses, with the refusals setup() gives for them and the update
+     * left pending (in the bistatic geometry scalar patterns only; the terrain's and the sea's
+     * polarization rules; nominal_rx_jones absent with a table antenna or given with two scalar
+     * ones; synthesis.direct_path with a pattern that is not scalar; several transmit antennas
+     * outside Mode::fmcw), a table or a channel count that the device budget or the memory plan
+     * cannot hold (a refusal at the new pipeline's prepare, which has released the prepared one;
+     * see execute()), and caller storage smaller than the dwell with the new channel count
+     * ("storage"). From that dwell on, the output has one channel per receive-array row (1
+     * without an array).
+     *
+     * Memory: while an update with a table is pending, the Simulator holds the applied and the
+     * pending grid, 32 N M bytes each per table pattern of N by M nodes (and, during an
+     * update_antenna() that replaces a pending table by another one, the earlier pending grid
+     * until the call returns); while the rebuild runs, the antenna models of the previous and
+     * the new pipeline also hold their host copies, 16 N M bytes each. The previous pipeline is
+     * released before the new one is prepared, so device memory holds one table per pattern at
+     * a time. The previously applied grid is released once the new pipeline is prepared.
+     */
+    Status update_antenna(const sim::Antenna& antenna) noexcept;
 
     /**
      * Replace every target from the next execute() on, those of SimulatorConfig::targets included
@@ -2545,8 +2719,9 @@ namespace curf {
      * or "targets.plain[i]"); not_supported for a staggered PRI or jitter with history pulses;
      * work_limit when the dwell's IDs, collection ID or size overflow; and the pipeline's refusals
      * of a rebuilt configuration. A refusal of the rebuilt pipeline's configuration keeps the
-     * prepared pipeline; one at its prepare (budgets it does not fit) has released it, so the next
-     * execute() rebuilds, and is refused the same way until the updates change. A runtime failure
+     * prepared pipeline; one at its prepare (budgets it does not fit) or of its targets loaded
+     * after prepare has released it, so the next execute() rebuilds, and is refused the same way
+     * until the updates change. A runtime failure
      * leaves the Simulator broken (except one in the input checks, before anything changed; see the
      * file comment); no part of the dwell is exposed, and no copy of it writes into the output
      * storage after execute() returns.
@@ -2607,12 +2782,25 @@ namespace curf {
 
     /**
      * The collection of the last dwell of the sar mode, for image formation outside the
-     * Simulator (see sim::SarDescription, which also states how long its spans stay valid).
+     * Simulator (see sim::SarDescription, which also states how long its spans stay valid). It
+     * describes that dwell as it ran, with the timing and waveform its updates gave it, whether
+     * they were applied in place or by a rebuild.
      * invalid_argument before setup, before the first dwell (path ""), and when the mode set
      * up is not sar (path "mode"), checked in that order: before the first dwell of another
      * mode the path is "". A refusal leaves `description` unchanged.
      */
     Status collection(sim::SarDescription& description) const noexcept;
+
+    /**
+     * How the last dwell applied its changes: as prepared (the first dwell after setup(), with
+     * nothing to change), in place, or rebuilt, with the reason when it rebuilt (a static
+     * string; see sim::DwellReport and "Applying updates"). Optional and read-only: execute()
+     * chooses the route whether or not this is called. A refused execute() leaves the report of
+     * the last dwell that ran (after a runtime failure the call returns that failure, as every
+     * call of a broken Simulator does); a successful setup() clears it. invalid_argument before
+     * the first dwell after setup().
+     */
+    Status last_dwell(sim::DwellReport& report) const noexcept;
 
     /**
      * Path and message of the last refusal or failure of a call that ran (an overlapping

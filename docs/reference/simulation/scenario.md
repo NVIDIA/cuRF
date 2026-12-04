@@ -823,19 +823,20 @@ own pipeline: equal but for the work limits and the matched reference's setup li
 
 `meshes` (every mode, monostatic) is a non-empty mapping of names to meshes, the
 complex-scene models of the [complex_scene](plugins/complex_scene.md) plug-in
-([physics](../../explanation/simulation/physics/complex-scene-scattering.md)). It needs an SDK built with the OptiX headers,
-which builds that plug-in; the expansion itself does not.
+([physics](../../explanation/simulation/physics/complex-scene-scattering.md)). Every method but `table` needs an SDK built with
+the OptiX headers, which builds the plug-in's ray tracer and solvers; `method: table` (scatterer
+tables) runs in any build, and the expansion itself needs neither.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `mesh` | mapping | required | The params `mesh` of `curf.complex_scene.mesh`, passed through: `obj` (an OBJ file) or `procedural` (`{shape: plate \| box \| dihedral \| trihedral \| sphere, ...}`), `materials`, `material_map`, `material_frequency_hz`, `id`. Relative paths resolve against the working directory when the pipeline is built. |
+| `mesh` | mapping | required | The params `mesh` of `curf.complex_scene.mesh`, passed through: `obj` (an OBJ file), `procedural` (`{shape: plate \| box \| dihedral \| trihedral \| sphere, ...}`) or `table` (a scattering-center table, for `method: table`), `materials`, `material_map`, `material_frequency_hz`, `id`. Relative paths resolve against the working directory when the pipeline is built. |
 | `mesh.material_frequency_hz` | number, Hz | `radar.carrier_hz` with `materials` | Derived from the carrier when `materials` is given without it; authored, it is kept. Not written without `materials` (the model refuses it there). |
 | `body` | mapping | identity | The params `body` of the mesh model (`rotation_center_m`, `attitude`), passed through. |
 | `position_m`, `velocity_m_s`, `attitude` | as on `platform` | `[0, 0, 0]`, `[0, 0, 0]`, `[1, 0, 0, 0]` | The mesh's own linear motion: the model `mesh_<name>_motion` (`curf.simulation.platform.linear`, `reference_epoch_gps_ns` the scenario's epoch). Exclusive with `kinematics` and `placement`. |
 | `kinematics` | string | none | A [`kinematics`](#kinematics) model the mesh rides (any type, `sampled` included): its body `kinematics_<model>`, built when the scene did not build it. |
 | `placement` | string | none | A [`terrain.objects`](#clutter-and-terrain) entry the mesh stands on: its placement `terrain_object_<object>` (so `sar` with `terrain` only). |
 | `terrain_shadow` | boolean | `false` | With `placement` on an object with `shadow: true`: the terrain clutter's `meshes` slot binds the mesh, which then shades the clutter. |
-| `scattering` | mapping | none | How the mesh scatters: `method` (required: `po`, `sbr` or `scene`) and, for `po` and `sbr`, the params of `curf.complex_scene.po` or `.sbr` passed through (`max_tile_m`, `shadowing`, `max_chunk_entries`, `diffuse`; for `sbr` also `max_bounces`, `max_paths_per_row`, `discovery`). The solver's `polarization` is derived from the radar antennas (`hh` for scalar or H/H antennas, `vv` for V/V) and authoring it is refused; any other antenna pair is refused when a mesh scatters. `scene` takes its controls from `mesh_scene` (another key is refused). Absent: the mesh does not scatter; it must then be a sea hull (`sea.hulls`), shade the terrain (`terrain_shadow`) or be a wake vessel ([`wakes.vessels`](#wakes)). |
+| `scattering` | mapping | none | How the mesh scatters: `method` (required: `po`, `sbr`, `table` or `scene`) and, for `po` and `sbr`, the params of `curf.complex_scene.po` or `.sbr` passed through (`max_tile_m`, `shadowing`, `max_chunk_entries`, `diffuse`; for `sbr` also `max_bounces`, `max_paths_per_row`, `discovery`). The solver's `polarization` is derived from the radar antennas (`hh` for scalar or H/H antennas, `vv` for V/V) and authoring it is refused; any other antenna pair is refused when a mesh scatters. `scene` takes its controls from `mesh_scene` (another key is refused). `table` needs `mesh.table` (a scattering-center table; [curf.complex_scene.table](plugins/complex_scene.md#curfcomplex_scenetable)) and takes no other key, and a mesh with `mesh.table` must use `table`. Absent: the mesh does not scatter; it must then be a sea hull (`sea.hulls`), shade the terrain (`terrain_shadow`) or be a wake vessel ([`wakes.vessels`](#wakes)). |
 
 `mesh_scene` (optional) is one `curf.complex_scene.scene_sbr` over every mesh with
 `method: scene`: its params passed through (the `sbr` controls, `surface_patch`, `anchor_max_s`,
@@ -849,7 +850,8 @@ The expander builds, per mesh `<name>` in authored order: `mesh_<name>_motion` (
 form), the mesh model `mesh_<name>` (`epoch_gps_ns` the scenario's epoch, `mesh` and `body` as
 above, its `kinematics` slot bound to the pose model), and for `po` and `sbr` the mechanism
 `mesh_<name>_po` or `mesh_<name>_sbr` (`scene: mesh_<name>`; `sbr` also binds `timeline` and
-`platform`); then `mesh_scene` (`meshes`, `surface` when not `none`, `timeline`, `platform`).
+`platform`), for `table` the mechanism `mesh_<name>_table` (`scene`, `timeline`, `platform` and
+`waveform`); then `mesh_scene` (`meshes`, `surface` when not `none`, `timeline`, `platform`).
 Entity IDs: the mesh motions' come after the terrain objects', which come after the
 `kinematics` models'. The scatter stages:
 
@@ -869,8 +871,9 @@ mesh carrier is: tiles, diffuse points and path slots, 127,480 per pulse for the
 with diffuse scattering (`max_paths_per_row` 65,536), which the example's own pipeline writes the same way.
 `curf::Simulator` has no writer.
 
-Rules: with meshes, `radar.history_pulses` and `radar.ramp.history_ramps` must be 0 (the
-mechanisms refuse look-back rows: `must be 0 with meshes`), and blocks hold at most 512 pulses
+Rules: with meshes of a method other than `table`, `radar.history_pulses` and
+`radar.ramp.history_ramps` must be 0 (the po, sbr and scene mechanisms refuse look-back rows:
+`must be 0 with meshes other than method table`), and blocks hold at most 512 pulses
 (the default `execution.pulses_per_block` is the smaller of the pulses and 512 in every mode, or
 16 with sea clutter). The work limits count the int32 carrier capacity per transmit row for the stage
 that binds the mesh mechanisms, unless authored. The device budget is the author's: the default
@@ -884,13 +887,14 @@ Refused at the scenario, each at its path: an empty `meshes` (`expected a mappin
 to meshes`), a mesh without `mesh`, `kinematics` and `placement` together (`not by both`), either
 with the linear keys (`exclusive with it`), a `kinematics` that names no model, a `placement`
 without `terrain.objects` or naming no object, `terrain_shadow` without `placement` or on an
-object with `shadow: false`, a `method` other than `po`, `sbr` and `scene`, a `scattering` without
+object with `shadow: false`, a `method` other than `po`, `sbr`, `table` and `scene`, a `scattering` without
 `method`, a key besides `method` with `method: scene`, `method: scene` without `mesh_scene`,
 `mesh_scene` without a scene mesh, a `surface` other than the three or without its section, a
 mesh that neither scatters nor is a hull, a terrain shadow or a wake vessel, history pulses or
-ramps, a block above 512 pulses, `meshes` or `mesh_scene` in a bistatic scenario (`bistatic does
+ramps with a mesh of another method than `table`, `method: table` without `mesh.table` or
+`mesh.table` with another method, a block above 512 pulses, `meshes` or `mesh_scene` in a bistatic scenario (`bistatic does
 not support meshes yet`), and a mesh whose derived model names (`mesh_<name>`, and
-`mesh_<name>_motion`, `mesh_<name>_po` or `mesh_<name>_sbr`) are another mesh's or `mesh_scene`
+`mesh_<name>_motion`, `mesh_<name>_po`, `mesh_<name>_sbr` or `mesh_<name>_table`) are another mesh's or `mesh_scene`
 (at the later mesh: `its model mesh_a_motion is also a model of mesh a: rename the mesh`), since
 one model would replace the other.
 
@@ -1053,7 +1057,7 @@ graph and the execution section. These are the names it writes.
 
 | Part | Names |
 |---|---|
-| Models, all modes | `scene` and `rcs` (or `rcs_swerling` plus `rcs` for forward scatter), `platform` (and `receiver_platform`), `kinematics_<name>`, `timeline`, `waveform`, `tx_antenna`, `rx_antenna`, `array`, `points`, `clutter`, `terrain`, `terrain_object_<name>`, `terrain_clutter`, `sea`, `wake`, `ocean`, `mesh_<name>_motion`, `mesh_<name>`, `mesh_<name>_po` or `mesh_<name>_sbr`, `mesh_scene`, `propagation`, `receiver_<effect>` |
+| Models, all modes | `scene` and `rcs` (or `rcs_swerling` plus `rcs` for forward scatter), `platform` (and `receiver_platform`), `kinematics_<name>`, `timeline`, `waveform`, `tx_antenna`, `rx_antenna`, `array`, `points`, `clutter`, `terrain`, `terrain_object_<name>`, `terrain_clutter`, `sea`, `wake`, `ocean`, `mesh_<name>_motion`, `mesh_<name>`, `mesh_<name>_po`, `mesh_<name>_sbr` or `mesh_<name>_table`, `mesh_scene`, `propagation`, `receiver_<effect>` |
 | Simulation stages | `schedule` (`curf.simulation.stage.schedule`), `scatter` (`curf.simulation.stage.scatter`; with the sea clutter only when it binds something), `sea_scatter` (`curf.simulation.stage.scatter`) with the sea clutter, `mesh_scatter` (`curf.simulation.stage.scatter`) when meshes scatter beside another mechanism, `synthesize` (`curf.simulation.stage.synthesize`), `receive` (`curf.simulation.stage.receive`), and `incident` (`curf.signal_io.signal_writer`) when `output.incident` is true |
 | `pd` processing | `raw` (`curf.signal_io.signal_writer`), `compress`, `beam` (with `radar.array`), `doppler`, `cfar`, `detections` (`curf.signal_io.detection_writer`) |
 | `fmcw` processing | `raw`, `range`, `beam` (with `radar.array`), `doppler`, `cfar`, `detections`; with several transmit antennas in `radar.array` only `raw` and `range` |

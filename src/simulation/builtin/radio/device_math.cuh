@@ -42,6 +42,22 @@ namespace curf::scene::detail {
     return {values[0], values[1], values[2]};
   }
 
+  // A receive position of window `window` moved back to transmission `tx`'s
+  // transmit instant by the window's cached receive velocity: the intra-pulse
+  // velocity model starts every position at the transmit instant.
+  __device__ inline DVec receiver_at_transmit(const PulseBlockDevice& device,
+                                              DVec receiver,
+                                              std::size_t tx,
+                                              std::size_t window) {
+    const double elapsed_s = device_pointer<double>(device.rcv_time)[window] -
+                             device_pointer<double>(device.tx_time)[tx];
+    if (elapsed_s == 0) return receiver;
+    const float* velocity = device_pointer<float>(device.rcv_vel) + 3 * window;
+    return {receiver.x - static_cast<double>(velocity[0]) * elapsed_s,
+            receiver.y - static_cast<double>(velocity[1]) * elapsed_s,
+            receiver.z - static_cast<double>(velocity[2]) * elapsed_s};
+  }
+
   // ---------------------------------------------------------------------------
   // Received amplitude
   // ---------------------------------------------------------------------------

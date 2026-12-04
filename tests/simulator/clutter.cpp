@@ -20,12 +20,12 @@
  * - clutter.dwells_pd: a surveillance-like radar with wind (6,062 patches), two moving
  *   targets and receiver noise on a moving platform, six dwells: dwell 0 started with
  *   execute(start) 5 ms after config.epoch (rebuilt), dwell 1 in place, dwell 2 with new
- *   targets in place, dwell 3 with new platform knots in place, dwell 4 rebuilt by a beam
- *   change, dwell 5 in place. Each dwell equals, byte for byte, the scenario configured for it
- *   (epoch, collection ID, transmission_id_offset, its targets and the platform's knots) with
- *   the clutter's motion_reference_epoch_gps_ns at dwell 0's start; the same calls with every
- *   dwell rebuilt (test probe) give the same bytes; dwell 1's reference without the motion
- *   reference must differ (negative control).
+ *   targets in place, dwell 3 with new platform knots in place, dwell 4 with a beam change
+ *   (the isotropic antennas ignore it) in place, dwell 5 in place. Each dwell equals, byte for
+ * byte, the scenario configured for it (epoch, collection ID, transmission_id_offset, its targets
+ * and the platform's knots) with the clutter's motion_reference_epoch_gps_ns at dwell 0's start;
+ * the same calls with every dwell rebuilt (test probe) give the same bytes; dwell 1's reference
+ * without the motion reference must differ (negative control).
  * - clutter.dwells_fmcw: an X-band FMCW radar with wind (the 77 GHz example cannot have wind),
  *   two moving targets and noise on a static platform on knots, three dwells, each rebuilt;
  *   each equals, byte for byte, the scenario configured for it with the motion reference at
@@ -504,12 +504,13 @@ namespace {
          detail::Route::in_place,
          true,
          true},
+        // Isotropic antennas ignore the beam: no change.
         {"a beam change",
          [&](Simulator& s) { ok(s.update_beam(sim::Beam{0.1, 0.0}), s, "update_beam"); },
-         detail::Route::rebuilt,
+         detail::Route::in_place,
          true,
          true},
-        {"in place after the rebuild", nullptr, detail::Route::in_place, true, true}};
+        {"in place after the beam", nullptr, detail::Route::in_place, true, true}};
     const std::vector<Dwell> dwells = run_pd(radar, steps, first, false);
     const std::vector<Dwell> rebuilt = run_pd(radar, steps, first, true);
     for (std::size_t k = 0; k < steps.size(); ++k) {
@@ -737,6 +738,8 @@ namespace {
       sim::Waveform weaker = config.waveform;
       weaker.peak_power_w = 900.0;
       ok(simulator.update_waveform(weaker), simulator, "a weaker waveform");
+      // A peak power alone is applied in place; the retry is to be a rebuild.
+      require(detail::set_probe(simulator, {.force_rebuild = true}), "set_probe");
       ok(simulator.execute(), simulator, "the retried dwell");
       detail::DwellRecord record;
       require(detail::dwell_record(simulator, record) && record.route == detail::Route::rebuilt,

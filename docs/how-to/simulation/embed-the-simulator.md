@@ -44,6 +44,14 @@ fails. Finish reading the borrowed IQ before the next successful execution
 or setup. See [embedded dwell contracts](../../reference/simulation/embedded-dwells.md)
 for output lifetime, failures, and pipeline rebuilds.
 
+The beam, the PRF, the pulse count, the range gate start, the waveform within
+its family, the carrier, the transmit power and the receiver gain change in
+place between pulse-Doppler and time-domain SAR dwells. Reserve the longest
+dwell and code with `config.capacity` at setup. `update_antenna()` replaces
+the antennas with a pipeline rebuild. Call `last_dwell()` after `execute()` to
+see whether the dwell took its changes in place or rebuilt, and why
+([in place or rebuilt](../../reference/simulation/embedded-dwells.md#in-place-or-rebuilt)).
+
 ```cpp
 #include <curf/simulator/simulator.hpp>
 

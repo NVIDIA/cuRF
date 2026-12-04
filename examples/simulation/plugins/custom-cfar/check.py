@@ -7,7 +7,7 @@ Usage: check.py RUN_ROOT [--all]
 
 RUN_ROOT holds one directory per run (baseline, swap, swap-gate, swap-planned, override,
 noise-only, swap-gate-split), each with the detection writer's output in `detections/`
-(`frames.jsonl` plus raw `block-<n>-<role>.<dtype>` files). A check is skipped
+(`frames.jsonl` plus raw `block-<n>-<role>.c64` and `.f32` files). A check is skipped
 only when its run directories are absent, and --all turns an absent run into a
 failure; the exit status is nonzero when any check that ran fails. Only numpy is needed.
 

@@ -27,5 +27,10 @@ Expect two complex images and two successful case entries in `status.txt`.
 The case records identify the plain-sea reference and the enabled wake terms. Outputs are under the example's
 `data/output/` directory. Use a fresh run name for another execution.
 
+The run time depends on the GPU. The catalog time is for one H100. On a
+smaller or slower GPU, a case can exceed the review script's 900 s per-case
+limit and exit with status 124. Set `CASE_TIMEOUT_S` to a larger value to allow
+more time.
+
 See the [study instructions](study/full-review.md) for the case matrix,
 additional comparisons, and how to interpret the review results.

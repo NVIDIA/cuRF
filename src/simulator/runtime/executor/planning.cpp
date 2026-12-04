@@ -1894,6 +1894,80 @@ namespace curf {
       return success();
     }
 
+    // Whether the prepared plan runs a collection of `windows` windows from its first window
+    // as blocks of the selected shape (the last one shorter), and with `apply` admit those
+    // blocks from now on. Only the plan's collection count changes: the shape, the slots, the
+    // workspaces and every allocation stay.
+    Status plan_collection(const std::shared_ptr<executor_detail::State>& state,
+                           std::int64_t windows,
+                           bool apply) noexcept {
+      using namespace executor_detail;
+      if (!state) return invalid("executor is not prepared");
+      Operation operation(state);
+      if (!operation.acquired) return work_limit("executor operation is active");
+      if (state->closed) return invalid("executor is closed");
+      if (!is_ok(state->fault)) return state->fault;
+      if (!state->planning)
+        return failure(StatusCode::not_supported,
+                       "a collection of another window count needs an automatic memory plan");
+      bool idle = (state->queue_count == 0u) && (state->dispatched == nullptr);
+      for (const Slot& slot : state->slots) idle = idle && !(slot.active && slot.unread);
+      if (!idle) return invalid("the collection's window count changes on a quiescent executor");
+      PlanningData& plan = *state->planning;
+      const std::int32_t shape = plan.report.shape.windows;
+      const std::int64_t first = plan.options.first_window;
+      if (shape <= 0 || windows < 1 || first > std::numeric_limits<std::int64_t>::max() - windows)
+        return invalid("the collection's window span is not representable");
+      for (const PlannedStage& stage : plan.stages)
+        if (!stage.cold.partitions)
+          return failure(StatusCode::not_supported,
+                         "a stage that cannot be repartitioned keeps the planned window count");
+      // Blocks that hear earlier transmissions were sized for the transmit rows of the
+      // prepared partition, which another count changes.
+      if (plan.report.shape.transmissions != shape)
+        return failure(StatusCode::not_supported,
+                       "a plan whose blocks hear earlier transmissions keeps its window count");
+      const auto blocks = static_cast<std::uint64_t>(
+          windows / shape + static_cast<std::int64_t>(windows % shape != 0));
+      if (blocks > plan.options.maximum_blocks ||
+          blocks - 1 > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() -
+                                                  plan.options.first_block_index))
+        return failure(StatusCode::not_supported,
+                       "the collection needs more blocks than the plan allows");
+      // The declared natural unit holds for the new count as prepare checked it (read_units):
+      // without a timeline the collection is whole units; with one, the declaration equals
+      // the timeline's unit, which is taken to be the whole collection, as the shipped
+      // timeline declares it. A timeline of another unit is refused here and rebuilt.
+      if (const std::int64_t declared = plan.options.natural_unit_windows; declared > 0) {
+        bool timeline = false;
+        for (const OwnedModel* model : state->models)
+          timeline = timeline || dynamic_cast<ITimeline*>(model->handle.object) != nullptr;
+        if (timeline ? windows != declared : windows % declared != 0)
+          return failure(StatusCode::not_supported,
+                         "the declared natural unit does not fit the collection");
+      }
+      // A final shorter block runs in each model's selected workspace.
+      const std::int64_t remainder = windows % shape;
+      if (remainder)
+        for (const PlannedModel& model : plan.models) {
+          if (static_cast<std::size_t>(remainder) >= model.requirements.size())
+            return failure(StatusCode::not_supported,
+                           "a model has no workspace requirement for the final block");
+          const WorkspaceRequirements& tail =
+              model.requirements[static_cast<std::size_t>(remainder)];
+          if (tail.policy != model.selected.policy ||
+              tail.persistent_bytes != model.selected.persistent_bytes ||
+              tail.minimum_bytes > model.chosen_bytes)
+            return failure(StatusCode::not_supported,
+                           "a model's workspace does not fit the collection's final block");
+        }
+      if (apply) {
+        plan.collection_windows = windows;
+        plan.options.window_count = windows;
+      }
+      return success();
+    }
+
     Status read_contribution(const std::shared_ptr<executor_detail::State>& state,
                              std::size_t index,
                              PlanContribution& output) noexcept {
@@ -1909,6 +1983,14 @@ namespace curf {
 
   Status QueuedExecutor::plan_report(PlanReport& output) const noexcept {
     return read_plan(state_, output);
+  }
+
+  Status QueuedExecutor::check_collection_windows(std::int64_t windows) noexcept {
+    return plan_collection(state_, windows, false);
+  }
+
+  Status QueuedExecutor::set_collection_windows(std::int64_t windows) noexcept {
+    return plan_collection(state_, windows, true);
   }
 
   Status OneSlotExecutor::plan_report(PlanReport& output) const noexcept {

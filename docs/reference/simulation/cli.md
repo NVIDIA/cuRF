@@ -14,6 +14,9 @@ runs, validates or introspects one input file. The input is a pipeline config
 libraries. The CUDA runtime libraries and the dependency libraries must be
 resolvable by the dynamic loader.
 
+A build with OptiX also installs [`curf-bake-scatterers`](curf-bake-scatterers.md), which
+bakes a mesh into a scatterer table.
+
 In the examples, `curf-run` stands for `<install-prefix>/bin/curf-run`
 and `$PLUGINS` for `<install-prefix>/lib/curf/plugins`. Paths in the
 examples are relative to `<repo>`, the repository root, which is the working
@@ -313,8 +316,9 @@ $.plugins: plug-in basename was not found in an explicitly authorized search dir
 
 Prints every registered type, in registration order, as a JSON array of
 `{"name": ..., "kind": "stage" | "model"}`. With the 15 plug-ins of a full
-build loaded it prints 64 entries: 19 stages and 45 models. A build without
-the OptiX headers has no `complex_scene` plug-in, and one with
+build loaded it prints 65 entries: 19 stages and 46 models. A build without
+the OptiX headers lists the same `complex_scene` types, of which only the mesh model and
+`curf.complex_scene.table` can be created; one with
 `CURF_BUILD_RECEIVER_HW=OFF` has no `receiver_hw` plug-in
 ([build reference](../build-options.md#optional-components)).
 

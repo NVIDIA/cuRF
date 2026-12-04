@@ -136,7 +136,8 @@ After a session re-arm (a new dwell), both writers close the current
 dwell's files, `frames.jsonl` and `manifest.partial` into a subdirectory
 `collection-<collection_id>/` of `output_dir`; dwell 0 stays in `output_dir`.
 Each collection directory gets its own completion record. The re-arm is
-refused if that subdirectory exists.
+refused if that subdirectory exists. A `Session::restage` of dwell 0 is
+refused (`not_supported`), so dwell 0 always stays in `output_dir`.
 
 ## Parameters
 

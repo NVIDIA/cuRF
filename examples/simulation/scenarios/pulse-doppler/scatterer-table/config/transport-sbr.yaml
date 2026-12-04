@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# The generic transport 3 km abeam of a ground X-band pulse-Doppler radar, 1 km up, flying +x
+# at 150 m/s, traced with SBR (three bounces). scripts/compare.py moves it along the pass with
+# --set meshes.transport.position_m and compares each dwell with config/transport-table.yaml.
+curf: {scenario: 1}
+mode: pd
+domain: td
+epoch_gps_ns: 1400000000000000000
+platform: {position_m: [0, 0, 0]}
+radar:
+  carrier_hz: 1.0e10
+  pulses: 16
+  prf_hz: 20000
+  samples: 1024
+  sample_rate_hz: 5.0e7
+  sample_delay_s: 1.9e-5
+  waveform: {family: lfm, duration: 1.0e-6, bandwidth: 2.0e7}
+meshes:
+  transport:
+    mesh: {obj: examples/simulation/assets/generic-transport/generic-transport.obj, id: 1}
+    position_m: [0, 3000, 1000]
+    velocity_m_s: [150, 0, 0]
+    scattering: {method: sbr, max_tile_m: 0.25, max_bounces: 3, max_paths_per_row: 65536}
+# Budgets for the memory planner: SBR over this 33,776-triangle mesh needs several GB of device
+# memory for its tracer and path slots (about 7 GB in 64-pulse blocks), more than the defaults.
+# Both configs carry the same budgets, so the two methods run under one plan.
+execution: {device_budget_bytes: 17179869184, host_budget_bytes: 8589934592, pinned_budget_bytes: 1073741824}
+output: {dir: examples/simulation/scenarios/pulse-doppler/scatterer-table/data/output/transport-sbr}

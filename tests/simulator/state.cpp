@@ -8,12 +8,11 @@
  * - capacity.growth: updates beyond max_targets and max_knots raise the capacities to the
  *   larger of the need and twice the old value, each dwell equal to the reference configured
  *   with those capacities and carrying the targets' signal: targets beyond both capacities at
- *   the first dwell (rebuilt because the first dwell after setup() cannot be re-armed); after
- *   a dwell, targets beyond max_targets (no slot at setup), target knots beyond max_knots
- *   (no platform trajectory, max_knots 2, then five knots) and platform knots beyond
- *   max_knots (ten knots over eight), each rebuilt because a scene capacity was raised (route
- *   and reason from the test record); 300 targets exceed the composer's default model and
- *   slot limits, rebuild for the raised capacity and lift the mean sample power above
+ *   the first dwell; after a dwell, targets beyond max_targets (no slot at setup), target
+ *   knots beyond max_knots (no platform trajectory, max_knots 2, then five knots) and platform
+ *   knots beyond max_knots (ten knots over eight); each rebuilt because a scene capacity was
+ *   raised (route and reason from the test record); 300 targets exceed the composer's default
+ *   model and slot limits, rebuild for the raised capacity and lift the mean sample power above
  *   kSignalFactor times the noise power.
  * - refusal.coverage: knots that do not cover the dwell are refused with nothing changed; a
  *   later covering update runs and equals the reference. Then knots placed at the instants
@@ -49,14 +48,17 @@
  *   working (the next dwells equal the reference); a refused setup() leaves a broken object
  *   broken, a valid one recovers it.
  * - state.reentrancy: reading and mutating calls that overlap a running execute() return
- *   work_limit (at least one of each in each of the two dwells) and change nothing (the dwells
- *   equal a run without them).
+ *   work_limit (at least one of each in each of the two dwells; update_antenna() among the
+ *   mutating calls, last_dwell() among the reading calls, from the executing thread and from
+ *   another one) and change nothing (the dwells equal
+ *   a run without them).
  * - state.concurrent: two Simulators on two threads give the dwells each gives alone.
  * - state.device: every call leaves the caller's current CUDA device as it found it.
  * - state.move: a moved-to Simulator continues the dwells; the moved-from one is empty and
  *   can be set up again.
- * - yaml.none: setup, updates, execute (built and in place) and the outputs make no call into
- *   the YAML reader.
+ * - yaml.none: setup, updates, execute (built and in place, a beam and a receiver gain among
+ *   the in-place updates, an antenna update rebuilt) and the outputs make no call into the
+ *   YAML reader.
  * - state.pending_error: a non-sticky CUDA error the caller left pending does not turn a budget
  *   refusal at setup() or at a rebuild in execute() into a runtime failure, and
  *   set_output_storage() leaves it pending.
@@ -77,19 +79,26 @@
  *   SAR at "domain" (invalid_argument), unknown enumerators with invalid_argument, and the FMCW
  *   waveform family with a message that points to the mode; the Simulator keeps working. SAR in
  *   the frequency domain has the pulse timing of the time domain; the dwell rules refuse a mode
- *   that is no enumerator, and the re-arm rule reports a phase error, FMCW and SAR in the
- *   frequency domain.
+ *   that is no enumerator, and the re-arm rule reports FMCW and SAR in the frequency domain
+ *   but not a receiver phase error.
  * - refusal.plausibility: setup() runs the scenario's plausibility checks on its own build only:
  *   a carrier below 1 MHz, a receive window past the next pulse (the fixed PRF, or the shortest
  *   staggered interval without the history-pulse hint) and a plain target's echo outside the
  *   window warn, naming typed fields; a window gated to the PRI does not; a plain target moving
  *   with its platform is refused at "targets.plain[0]"; knot platforms and trajectory targets
  *   (placeholders in the build) do not warn; an update that execute() applies does not warn.
+ * - refusal.capacity: capacity.max_pulses and capacity.max_chips resolve 0 to the configured
+ *   pulse count and code length (0 for a family without chips, whatever is given); values
+ *   below them or beyond what the timeline and the family allow are refused by setup() with
+ *   invalid_argument at their path, and change nothing; the bounds themselves are accepted.
+ *   A configuration with both set runs the same dwells, byte for byte, as one without, and
+ *   its pipeline tree differs only by the waveform's chip_capacity.
  */
 #include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -178,11 +187,10 @@ namespace {
     ok(simulator.setup(config), simulator, "setup");
     ok(simulator.update_targets(base.targets()), simulator, "update_targets beyond capacity");
     ok(simulator.execute(), simulator, "execute");
-    // The first dwell after setup() with an update pending is rebuilt for that reason, with
-    // capacities max(3, 2 * 1) = 3 targets and max(5, 2 * 2) = 5 knots (the platform's five
-    // knots raised it at setup).
+    // The first dwell after setup() is rebuilt for the raised capacities, max(3, 2 * 1) = 3
+    // targets and max(5, 2 * 2) = 5 knots (the platform's five knots raised it at setup).
     rebuilt_because(simulator,
-                    "the first dwell after setup() cannot be re-armed",
+                    "a scene capacity was raised",
                     "targets beyond capacity at the first dwell");
     const Dwell grown = typed_dwell(simulator);
     signal_present(grown, "grown capacity");
@@ -419,7 +427,8 @@ namespace {
     require(detail::rearm_blocker(data) == nullptr, "pulse-Doppler reports a re-arm blocker");
     detail::ConfigData phase = data;
     phase.receiver.value.phase_error = sim::PhaseError{};
-    require(detail::rearm_blocker(phase) != nullptr, "a phase error does not block re-arm");
+    // The phase error follows each dwell's transmission IDs: it re-arms.
+    require(detail::rearm_blocker(phase) == nullptr, "a phase error blocks re-arm");
     detail::DwellTiming timing;
     require(is_ok(detail::dwell_timing(data, data.timing, timing)) && timing.step == 64,
             "the pulse-Doppler dwell timing differs");
@@ -1057,7 +1066,13 @@ namespace {
                  const Status status = state.simulator->update_targets(
                      {{Epoch{kEpoch}, *state.times}, {state.other, 1}});
                  const Status timing = state.simulator->update_timing(sim::Timing{});
-                 if (status.code == StatusCode::work_limit && timing.code == StatusCode::work_limit)
+                 const Status antenna = state.simulator->update_antenna(sim::Antenna{});
+                 sim::DwellReport report;
+                 const Status reported = state.simulator->last_dwell(report);
+                 if (status.code == StatusCode::work_limit &&
+                     timing.code == StatusCode::work_limit &&
+                     antenna.code == StatusCode::work_limit &&
+                     reported.code == StatusCode::work_limit)
                    ++state.refused;
                  const int seen = state.busy->load();
                  state.started->store(true);
@@ -1086,6 +1101,12 @@ namespace {
           if (status.code == StatusCode::work_limit)
             ++busy;
           else if (!is_ok(status))
+            ++other_status;
+          // last_dwell() too, which before the first dwell is refused as no dwell has run.
+          sim::DwellReport report;
+          const Status reported = simulator.last_dwell(report);
+          if (reported.code != StatusCode::work_limit &&
+              !(is_ok(reported) || (dwell == 0 && reported.code == StatusCode::invalid_argument)))
             ++other_status;
         }
       });
@@ -1467,6 +1488,7 @@ namespace {
       ok(simulator.update_waveform(base.waveform()), simulator, "update_waveform");
       ok(simulator.update_receiver({}), simulator, "update_receiver");
       ok(simulator.update_beam({}), simulator, "update_beam");
+      ok(simulator.update_antenna(base.config().antenna), simulator, "update_antenna");
       ok(simulator.update_platform(base.platforms.front().trajectory), simulator, "platform");
       ok(simulator.execute(), simulator, "execute");
       ok(simulator.execute(), simulator, "execute again");
@@ -1484,11 +1506,233 @@ namespace {
       double power = 0;
       ok(simulator.noise_power(power), simulator, "noise_power");
     }
+    {
+      // In place: a beam (analytic antennas) and a receiver gain.
+      sim::SimulatorConfig config = base.config();
+      config.antenna.transmit = {.type = sim::AntennaType::analytic,
+                                 .family = sim::PatternFamily::gaussian,
+                                 .az_beamwidth_rad = 0.9,
+                                 .el_beamwidth_rad = 0.9,
+                                 .power_gain = 1000.0};
+      config.antenna.receive = config.antenna.transmit;
+      config.receiver.gain = 2.0;
+      Simulator simulator;
+      ok(simulator.setup(config), simulator, "setup with a beam and a gain");
+      ok(simulator.update_beam({0.1, 0.05}), simulator, "update_beam before the first dwell");
+      ok(simulator.execute(), simulator, "execute with a beam");
+      sim::Receiver receiver = config.receiver;
+      receiver.gain = 3.0;
+      ok(simulator.update_receiver(receiver), simulator, "update_receiver with a gain");
+      ok(simulator.update_beam({-0.1, 0.0}), simulator, "update_beam");
+      ok(simulator.execute(), simulator, "execute with a beam and a gain");
+      require(record_of(simulator).route == detail::Route::in_place,
+              "the beam and gain were rebuilt");
+      // Rebuilt: another antenna (a receive array).
+      static const std::vector<std::array<double, 3>> kRows{{0.0, -0.01, 0.0}, {0.0, 0.01, 0.0}};
+      sim::Antenna antenna = config.antenna;
+      antenna.array = sim::ReceiveArray{kRows, std::nullopt};
+      ok(simulator.update_antenna(antenna), simulator, "update_antenna with an array");
+      ok(simulator.execute(), simulator, "execute with another antenna");
+      require(record_of(simulator).route == detail::Route::rebuilt, "the antenna was not rebuilt");
+    }
     require(config::detail::yaml_use_count() == before,
             "the Simulator called into the YAML reader");
     // The counter does see YAML work.
     run_reference({}, 64, 1, 256);
     require(config::detail::yaml_use_count() > before, "the YAML reader was not counted");
+  }
+
+  // `tree` as text, every value exact (reals by their bits), entries in order.
+  std::string tree_text(const ParamTree& tree) {
+    switch (tree.kind()) {
+      case ParamKind::null:
+        return "null";
+      case ParamKind::boolean:
+        return tree.boolean() ? "true" : "false";
+      case ParamKind::integer:
+        return std::to_string(tree.integer());
+      case ParamKind::real:
+        return "r" + std::to_string(std::bit_cast<std::uint64_t>(tree.real()));
+      case ParamKind::string:
+        return "'" + std::string(tree.string()) + "'";
+      case ParamKind::list: {
+        std::string text = "[";
+        for (const ParamTree& item : tree.items()) text += tree_text(item) + ",";
+        return text + "]";
+      }
+      case ParamKind::object: {
+        std::string text = "{";
+        for (const auto& [key, value] : tree.entries()) text += key + ":" + tree_text(value) + ",";
+        return text + "}";
+      }
+    }
+    return "?";
+  }
+
+  // The capacity of `config` as setup() resolves it; `label` names a refusal.
+  sim::Capacity resolved(const sim::SimulatorConfig& config, const std::string& label) {
+    detail::ConfigData data;
+    config::Error error{};
+    require(is_ok(detail::own_config(config, data, error)),
+            label + ": own_config refused at " + error.path + ": " + error.message);
+    return data.capacity;
+  }
+
+  void capacity() {
+    Base base;
+    // Defaults: the configured pulse count and code length.
+    sim::SimulatorConfig config = base.config();
+    sim::Capacity value = resolved(config, "defaults");
+    require(value.max_pulses == 64 && value.max_chips == 13, "the defaults do not resolve");
+    const auto chips_of = [&](const std::function<void(sim::Waveform&)>& set,
+                              std::int64_t max_chips) {
+      sim::SimulatorConfig c = base.config();
+      set(c.waveform);
+      c.capacity.max_chips = max_chips;
+      return resolved(c, "a waveform's code length").max_chips;
+    };
+    const auto barker13 = [](sim::Waveform& w) {
+      w.family = sim::WaveformFamily::barker13;
+      w.chip_duration_s = 1e-7;
+    };
+    const auto barker7 = [](sim::Waveform& w) {
+      w.family = sim::WaveformFamily::barker;
+      w.chip_count = 7;
+      w.chip_duration_s = 1e-7;
+    };
+    const auto frank16 = [](sim::Waveform& w) {
+      w.family = sim::WaveformFamily::polyphase;
+      w.chip_count = 16;
+      w.chip_duration_s = 1e-7;
+    };
+    const auto lfm = [](sim::Waveform& w) {
+      w.family = sim::WaveformFamily::lfm;
+      w.duration_s = 1e-6;
+      w.bandwidth_hz = 5e6;
+    };
+    require(chips_of(barker13, 0) == 13 && chips_of(barker7, 0) == 7 &&
+                chips_of(frank16, 0) == 16 && chips_of(lfm, 0) == 0,
+            "a code length does not resolve");
+    // A family without chips does not read max_chips: any value is kept as 0.
+    require(chips_of(lfm, -5) == 0 && chips_of(lfm, 99) == 0, "an LFM pulse kept max_chips");
+    // The bounds are accepted.
+    require(chips_of(barker7, 13) == 13 && chips_of(barker13, 13) == 13 &&
+                chips_of(frank16, 2147483647) == 2147483647 &&
+                chips_of([](sim::Waveform&) {}, 2147483647) == 2147483647,
+            "a bound of max_chips was refused");
+    config.capacity.max_pulses = 2147483646;
+    require(resolved(config, "max_pulses at its bound").max_pulses == 2147483646,
+            "max_pulses at its bound");
+    config.timing.history_pulses = 2;
+    config.capacity.max_pulses = 2147483644;
+    require(
+        resolved(config, "max_pulses at its bound with history pulses").max_pulses == 2147483644,
+        "max_pulses at its bound with history pulses");
+
+    // Refusals by setup(), at their path, with nothing changed: a working Simulator stays.
+    Simulator simulator;
+    ok(simulator.setup(base.config()), simulator, "setup");
+    ok(simulator.update_targets(base.targets()), simulator, "update_targets");
+    ok(simulator.execute(), simulator, "dwell 0");
+    const auto refused = [&](const std::function<void(sim::SimulatorConfig&)>& set,
+                             const char* path,
+                             const std::string& label) {
+      sim::SimulatorConfig c = base.config();
+      set(c);
+      expect(simulator.setup(c), StatusCode::invalid_argument, simulator, path, label);
+      std::printf("%s: refused at %s (%s)\n", label.c_str(), path, simulator.last_error().message);
+    };
+    refused([](sim::SimulatorConfig& c) { c.capacity.max_pulses = -1; },
+            "capacity.max_pulses",
+            "max_pulses -1");
+    refused([](sim::SimulatorConfig& c) { c.capacity.max_pulses = 63; },
+            "capacity.max_pulses",
+            "max_pulses below the pulses");
+    refused([](sim::SimulatorConfig& c) { c.capacity.max_pulses = 2147483647; },
+            "capacity.max_pulses",
+            "max_pulses 2^31-1");
+    refused(
+        [](sim::SimulatorConfig& c) {
+          c.timing.history_pulses = 2;
+          c.capacity.max_pulses = 2147483645;
+        },
+        "capacity.max_pulses",
+        "max_pulses beyond the bound with history pulses");
+    refused([](sim::SimulatorConfig& c) { c.capacity.max_chips = -1; },
+            "capacity.max_chips",
+            "max_chips -1");
+    refused([](sim::SimulatorConfig& c) { c.capacity.max_chips = 12; },
+            "capacity.max_chips",
+            "max_chips below the chips");
+    refused([](sim::SimulatorConfig& c) { c.capacity.max_chips = 2147483648; },
+            "capacity.max_chips",
+            "max_chips 2^31");
+    refused(
+        [&](sim::SimulatorConfig& c) {
+          barker7(c.waveform);
+          c.capacity.max_chips = 14;
+        },
+        "capacity.max_chips",
+        "max_chips above 13 for a Barker code");
+    refused(
+        [&](sim::SimulatorConfig& c) {
+          barker13(c.waveform);
+          c.capacity.max_chips = 12;
+        },
+        "capacity.max_chips",
+        "max_chips below 13 for barker13");
+    refused(
+        [&](sim::SimulatorConfig& c) {
+          frank16(c.waveform);
+          c.capacity.max_chips = 15;
+        },
+        "capacity.max_chips",
+        "max_chips below a polyphase chip_count");
+    ok(simulator.update_targets(base.targets()), simulator, "update_targets after the refusals");
+    ok(simulator.execute(), simulator, "dwell 1 after the refusals");
+    same(typed_dwell(simulator),
+         run_reference(dwell_overrides(1, kEpoch + 6400000, 64), 64, 1, 256).front(),
+         "dwell 1 after the refused setups");
+
+    // Set, they change no dwell, and the pipeline only by the waveform's chip_capacity.
+    sim::SimulatorConfig reserved = base.config();
+    reserved.capacity = {.max_pulses = 512, .max_chips = 64};
+    const auto dwells = [&](const sim::SimulatorConfig& c) {
+      Simulator s;
+      ok(s.setup(c), s, "setup");
+      ok(s.update_targets(base.targets()), s, "update_targets");
+      std::vector<Dwell> out;
+      for (int k = 0; k < 2; ++k) {
+        ok(s.execute(), s, "execute");
+        out.push_back(typed_dwell(s));
+      }
+      return out;
+    };
+    const std::vector<Dwell> reserved_dwells = dwells(reserved),
+                             plain_dwells = dwells(base.config());
+    for (std::size_t k = 0; k < plain_dwells.size(); ++k)
+      same(reserved_dwells[k], plain_dwells[k], "dwell " + std::to_string(k) + " with a capacity");
+    same(reserved_dwells[0], run_reference({}, 64, 1, 256).front(), "dwell 0 with a capacity");
+    detail::ConfigData reserved_data, plain_data;
+    config::Error error{};
+    require(is_ok(detail::own_config(reserved, reserved_data, error)) &&
+                is_ok(detail::own_config(base.config(), plain_data, error)),
+            "own_config");
+    detail::PipelineBuild reserved_build, plain_build;
+    require(
+        is_ok(
+            detail::build_pipeline(reserved_data, {Epoch{kEpoch}, 1, 0}, reserved_build, error)) &&
+            is_ok(detail::build_pipeline(plain_data, {Epoch{kEpoch}, 1, 0}, plain_build, error)),
+        "build_pipeline");
+    // max_chips 64 above the 13 chips adds the waveform's chip_capacity, and nothing else.
+    plain_build.pipeline.find("models")
+        ->find("waveform")
+        ->find("params")
+        ->set("chip_capacity", std::int64_t{64});
+    require(reserved_build.nodes == plain_build.nodes + 1 &&
+                reserved_build.models == plain_build.models &&
+                tree_text(reserved_build.pipeline) == tree_text(plain_build.pipeline),
+            "a capacity changed the pipeline tree other than the waveform's chip_capacity");
   }
 
   // The plausibility warnings in `text` (plausibility.cpp's phrases).
@@ -1620,31 +1864,31 @@ namespace {
     require(plausibility_warnings(text) == 0, "execute() ran the plausibility checks: " + text);
   }
 
-  const std::map<std::string, std::function<void()>> kChecks{
-      {"capacity.growth", growth},
-      {"refusal.coverage",
-       [] {
-         coverage();
-         coverage_from_next_dwell();
-       }},
-      {"refusal.unsupported", unsupported},
-      {"output.storage", storage},
-      {"state.broken", broken},
-      {"state.midway", midway},
-      {"state.prepare", prepare},
-      {"state.setup", setup_state},
-      {"state.reentrancy", reentrancy},
-      {"state.concurrent", concurrent},
-      {"state.device", device},
-      {"state.move", move},
-      {"yaml.none", yaml_none},
-      {"state.pending_error", pending_error},
-      {"state.late_writes", late_writes},
-      {"state.move_broken", move_broken},
-      {"refusal.identity", identity_limits},
-      {"refusal.updates", update_rules},
-      {"refusal.mode", mode_refusals},
-      {"refusal.plausibility", plausibility}};
+  const std::map<std::string, std::function<void()>> kChecks{{"capacity.growth", growth},
+                                                             {"refusal.coverage",
+                                                              [] {
+                                                                coverage();
+                                                                coverage_from_next_dwell();
+                                                              }},
+                                                             {"refusal.unsupported", unsupported},
+                                                             {"output.storage", storage},
+                                                             {"state.broken", broken},
+                                                             {"state.midway", midway},
+                                                             {"state.prepare", prepare},
+                                                             {"state.setup", setup_state},
+                                                             {"state.reentrancy", reentrancy},
+                                                             {"state.concurrent", concurrent},
+                                                             {"state.device", device},
+                                                             {"state.move", move},
+                                                             {"yaml.none", yaml_none},
+                                                             {"state.pending_error", pending_error},
+                                                             {"state.late_writes", late_writes},
+                                                             {"state.move_broken", move_broken},
+                                                             {"refusal.identity", identity_limits},
+                                                             {"refusal.updates", update_rules},
+                                                             {"refusal.mode", mode_refusals},
+                                                             {"refusal.plausibility", plausibility},
+                                                             {"refusal.capacity", capacity}};
 }  // namespace
 
 int main(int argc, char** argv) { return simtest::run_checks(argc, argv, kChecks); }

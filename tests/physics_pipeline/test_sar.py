@@ -686,14 +686,28 @@ def many_target_velocity_m_s(k: int) -> tuple[float, float, float]:
 
 
 def many_target_config(
-    name: str, first: int, count: int, source: str = FD, moving: bool = False
+    name: str,
+    first: int,
+    count: int,
+    source: str = FD,
+    moving: bool = False,
+    planned: bool = True,
 ) -> str:
     """`source` with targets first..first+count-1, at rest or moving.
 
     Too many targets for one --set argument, so the config is written beneath
-    the example's data/output and regenerated on every run.
+    the example's data/output and regenerated on every run. `planned=False`
+    drops execution.memory_plan: synthesis then has no scratch and keeps the
+    direct sum at any carrier count (the example has no look-back), while the
+    config's explicit blocks keep the same windows.
     """
     text = (ROOT / source).read_text()
+    if not planned:
+        plan = text.index("\n  memory_plan:\n") + 1
+        plan_end = plan + len("  memory_plan:\n")
+        while text.startswith("    ", plan_end):
+            plan_end = text.index("\n", plan_end) + 1
+        text = text[:plan] + text[plan_end:]
     start = text.index("      target_capacity: 1\n      targets:\n")
     end = text.index("  rcs:\n", start)
     targets = []
@@ -806,9 +820,12 @@ TD_PULSES = {
 def test_large_td_batch_matches_sum_of_direct_batches(run_pipeline, pulse, moving):
     """TD signal of 1100 targets (recurrence) equals targets 0..549 plus 550..1099 (direct).
 
-    The bound is the FD test's: three c64 roundings and RECURRENCE_ALLOWANCE of
-    sum_j A_j at that pulse. Every target's echo lies inside the window, so
-    every tile edge, chip edge and pulse edge is crossed.
+    A fast-time batch sums by recurrence from 64 carriers (kTdRecurrenceCarriers)
+    when the stage has scratch, so the halves run without the memory plan,
+    which keeps the direct sum. The bound is the FD test's: three c64 roundings
+    and RECURRENCE_ALLOWANCE of sum_j A_j at that pulse. Every target's echo
+    lies inside the window, so every tile edge, chip edge and pulse edge is
+    crossed.
     """
     overrides = [
         o for o in scene_overrides(1.0) if not o.startswith("models.scene.params.targets=")
@@ -825,13 +842,13 @@ def test_large_td_batch_matches_sum_of_direct_batches(run_pipeline, pulse, movin
     whole, first, second = (
         np.stack(
             run_pipeline(
-                many_target_config(name, begin, count, TD, moving), name, overrides
+                many_target_config(name, begin, count, TD, moving, planned), name, overrides
             ).blocks("signal-data.c64le")
         ).astype(np.complex128)
-        for name, begin, count in (
-            (f"sar-td-many-{tag}-all", 0, MANY_TARGETS),
-            (f"sar-td-many-{tag}-first", 0, half),
-            (f"sar-td-many-{tag}-second", half, MANY_TARGETS - half),
+        for name, begin, count, planned in (
+            (f"sar-td-many-{tag}-all", 0, MANY_TARGETS, True),
+            (f"sar-td-many-{tag}-first", 0, half, False),
+            (f"sar-td-many-{tag}-second", half, MANY_TARGETS - half, False),
         )
     )
     samples = load_models(TD)["timing"]["params"]["sample_count"]
@@ -840,5 +857,49 @@ def test_large_td_batch_matches_sum_of_direct_batches(run_pipeline, pulse, movin
     sums = amplitude_sums_sqrt_w(load_models(TD))[:, None]
     bound = 1.01 * (2.0**-23 * (np.abs(first) + np.abs(second)) + RECURRENCE_ALLOWANCE * sums)
     error = np.abs(whole - (first + second))
+    print(f"max error / bound {np.max(error / bound):.3e}")
+    assert np.all(error <= bound)
+
+
+# A fast-time batch below kLargeBatchCarriers sums by recurrence from 64
+# carriers (kTdRecurrenceCarriers), with only the carrier groups it fills
+# (td_recurrence_groups: 2 for 200 carriers).
+SMALL_TD_TARGETS = 200
+
+
+@pytest.mark.parametrize("pulse", list(TD_PULSES))
+def test_small_td_batch_recurrence_matches_direct(run_pipeline, pulse):
+    """TD signal of 200 targets: planned (recurrence) equals unplanned (direct sum).
+
+    The bound is the large-batch test's with one c64 rounding on each side;
+    sum_j A_j over all 1100 targets bounds the 200 targets' sum.
+    """
+    overrides = [
+        o for o in scene_overrides(1.0) if not o.startswith("models.scene.params.targets=")
+    ]
+    overrides += [
+        "execution.work_limits.max_carriers=1048576",
+        "execution.work_limits.max_paths=1048576000",
+    ]
+    overrides += TD_PULSES[pulse]
+    recurrence, direct = (
+        np.stack(
+            run_pipeline(
+                many_target_config(name, 0, SMALL_TD_TARGETS, TD, False, planned),
+                name,
+                overrides,
+            ).blocks("signal-data.c64le")
+        ).astype(np.complex128)
+        for name, planned in (
+            (f"sar-td-small-{pulse}-planned", True),
+            (f"sar-td-small-{pulse}-unplanned", False),
+        )
+    )
+    samples = load_models(TD)["timing"]["params"]["sample_count"]
+    recurrence, direct = (v.reshape(-1, samples) for v in (recurrence, direct))
+    assert np.count_nonzero(np.abs(direct) > 0) > 0.05 * direct.size  # Barker-13 fills 9%
+    sums = amplitude_sums_sqrt_w(load_models(TD))[:, None]
+    bound = 1.01 * (2.0**-23 * np.abs(direct) + RECURRENCE_ALLOWANCE * sums)
+    error = np.abs(recurrence - direct)
     print(f"max error / bound {np.max(error / bound):.3e}")
     assert np.all(error <= bound)

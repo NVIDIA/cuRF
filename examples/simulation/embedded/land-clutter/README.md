@@ -62,7 +62,9 @@ How to read it:
 
 - **`execute_ms`.** Dwell 0 runs the pipeline `setup()` prepared with the configuration's knots
   and beam; dwell 1 changes only the platform's knots and is applied to the prepared pipeline in
-  place; dwell 2 is a pipeline built for it (a beam change), the slowest of the three.
+  place; dwell 2 also turns the beam and is applied in place as well. The times shown were
+  measured when a beam change still rebuilt the pipeline, so dwell 2 now runs about as fast as
+  dwell 1.
 - **Power.** The noise is k T F B = 1.2e-13 W; the clutter stands about 24 dB above it.
 - **Centroid.** 30° ahead of broadside the ground approaches at v cos(60°) = 30 m/s along the
   beam, about 1.8 kHz; at broadside the centroid is 0 Hz.

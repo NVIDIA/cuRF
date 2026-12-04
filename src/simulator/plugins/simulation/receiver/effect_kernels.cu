@@ -137,10 +137,24 @@ namespace curf::scene::detail {
 
     WindowPhasors phasors{};
     bool identity = true;
+    // Consecutive IDs (the generated map, and a listed one that counts up by one) sit at their
+    // distance from the first, so each is found at once, in any block. Otherwise the search
+    // starts after the previous match and wraps: IDs in the map's order cost one comparison
+    // each after the block's first, and any order is found within one pass.
+    const std::size_t size = ids_.size();
+    std::size_t next = 0;
     for (std::size_t i = 0; i < rows.count; ++i) {
-      std::size_t index = 0;
-      while (index < ids_.size() && ids_[index] != rows.ids[i]) ++index;
-      if (index == ids_.size()) return invalid("receiver nominal ID is absent from phase map");
+      std::size_t tried = 0;
+      std::size_t index = next < size ? next : 0;
+      if (size != 0 && rows.ids[i] - shift_ >= ids_[0] &&
+          static_cast<std::uint64_t>(rows.ids[i] - shift_ - ids_[0]) < size)
+        index = static_cast<std::size_t>(rows.ids[i] - shift_ - ids_[0]);
+      while (tried < size && ids_[index] + shift_ != rows.ids[i]) {
+        index = index + 1 < size ? index + 1 : 0;
+        ++tried;
+      }
+      if (tried == size) return invalid("receiver nominal ID is absent from phase map");
+      next = index + 1;
       phasors.phasors[i] = phasors_[index];
       identity &= phasors_[index].real() == 1 && phasors_[index].imag() == 0;
     }

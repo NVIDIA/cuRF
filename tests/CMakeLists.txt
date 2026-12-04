@@ -32,6 +32,7 @@ set(_curf_test_directories
   schema_bounds
   conformance_acceptance
   complex_scene
+  scatterer_table
   kinematics
   point_legs
   ocean_surface
@@ -54,6 +55,7 @@ endforeach()
 # - `slow` when it is listed here: a typical run takes more than about two minutes.
 set(_curf_slow_tests
   physics.pipeline.complex_scene
+  physics.pipeline.scatterer_table_validation
   sea_clutter.mechanism.doppler_centroid_cdop
   sea_clutter.mechanism.doppler_spectrum
   sea_clutter.wake_film.axis

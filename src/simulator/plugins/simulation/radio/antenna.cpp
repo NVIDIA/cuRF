@@ -11,12 +11,14 @@
  */
 #include "radio/antenna.hpp"
 
+#include <algorithm>
 #include <curf/simulator/config/schema.hpp>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <numbers>
 #include <string>
+#include <string_view>
 
 namespace curf::scene::detail {
   namespace {
@@ -242,7 +244,10 @@ namespace curf::scene::detail {
   }  // namespace
 
   Antenna::Antenna(const Params& params, bool analytic, bool polarized, bool table)
-      : gain_(real(params, "power_gain", 1)), table_type_(table) {
+      : gain_(real(params, "power_gain", 1)),
+        table_type_(table),
+        analytic_type_(analytic),
+        polarized_type_(polarized) {
     require(gain_ >= 0, "antenna gain is negative");
     profile_.peak = std::sqrt(gain_);
     profile_.polarized = polarized || table;
@@ -282,7 +287,9 @@ namespace curf::scene::detail {
                   "table antenna table_path excludes inline azimuth_rad, elevation_rad, "
                   "field_h and field_v");
         const ParamString name = text(*path);
-        const DocumentPointer document = read_table_file({name.data, name.size});
+        table_path_.assign(name.data, name.size);
+        table_file_ = true;
+        const DocumentPointer document = read_table_file(table_path_);
         read_table(params, config::params(*document), profile_, table_axes_, table_field_);
       } else {
         for (const char* key : kTableKeys)
@@ -421,5 +428,138 @@ namespace curf::scene::detail {
                         const ExecCtx& ctx) const noexcept {
     if (!prepared_) return invalid("antenna is not prepared");
     return antenna_field(profile_, directions, frequency, beam, out, ctx);
+  }
+}  // namespace curf::scene::detail
+
+namespace curf::scene::detail {
+  bool Antenna::same_but_mounting(const Antenna& other) const noexcept {
+    const AntennaProfile &a = profile_, &b = other.profile_;
+    const auto same_field = [](c64 x, c64 y) { return x == y; };
+    return gain_ == other.gain_ && a.family == b.family && a.peak == b.peak && a.az == b.az &&
+           a.el == b.el && a.polarized == b.polarized &&
+           std::equal(std::begin(a.jones), std::end(a.jones), std::begin(b.jones)) &&
+           same_field(a.outside[0], b.outside[0]) && same_field(a.outside[1], b.outside[1]);
+  }
+
+  bool Antenna::same_inline_grid(const Params& params) const {
+    const ParamList azimuth = list(get(params, "azimuth_rad"), 2, kMaximumAntennaAxis);
+    const ParamList elevation = list(get(params, "elevation_rad"), 2, kMaximumAntennaAxis);
+    if (azimuth.size != static_cast<std::size_t>(profile_.azimuth_count) ||
+        elevation.size != static_cast<std::size_t>(profile_.elevation_count))
+      return false;
+    for (std::size_t i = 0; i < azimuth.size; ++i)
+      if (!(number(azimuth.data[i]) == table_axes_[i])) return false;
+    for (std::size_t i = 0; i < elevation.size; ++i)
+      if (!(number(elevation.data[i]) == table_axes_[azimuth.size + i])) return false;
+    const std::size_t nodes = azimuth.size * elevation.size;
+    for (std::size_t polarization = 0; polarization < 2; ++polarization) {
+      const ParamList rows = list(get(params, polarization == 0 ? "field_h" : "field_v"),
+                                  elevation.size,
+                                  elevation.size);
+      for (std::size_t row = 0; row < rows.size; ++row) {
+        const ParamList values = list(rows.data[row], azimuth.size, azimuth.size);
+        for (std::size_t column = 0; column < values.size; ++column)
+          if (!(read_field(values.data[column]) ==
+                table_field_[polarization * nodes + row * azimuth.size + column]))
+            return false;
+      }
+    }
+    return true;
+  }
+
+  // The constructor's checks of a table, in the same order, without building the grid: the
+  // node counts and the table_path string are compared with this antenna's, an inline grid
+  // value by value with the stored one.
+  bool Antenna::same_table_but_mounting(const Params& params, AntennaProfile& mounted) const {
+    const double gain = real(params, "power_gain", 1);
+    require(gain >= 0, "antenna gain is negative");
+    require(gain <= 1e12, "table antenna gain exceeds the finite bound");
+    const double reference = number(get(params, "reference_frequency_hz"));
+    require(reference >= 1 && reference <= 1e12,
+            "table antenna reference frequency exceeds the finite bounds");
+    bool same_grid = false;
+    const bool counts =
+        find(params, kTableCountKeys[0]) != nullptr || find(params, kTableCountKeys[1]) != nullptr;
+    if (counts) {
+      require(find(params, "table_path") == nullptr,
+              "table antenna azimuth_count and elevation_count exclude table_path");
+      for (const char* key : kTableKeys)
+        require(find(params, key) == nullptr,
+                "table antenna azimuth_count and elevation_count exclude inline "
+                "azimuth_rad, elevation_rad, field_h and field_v");
+      const std::int64_t azimuth = integer(get(params, kTableCountKeys[0]));
+      const std::int64_t elevation = integer(get(params, kTableCountKeys[1]));
+      const auto maximum = static_cast<std::int64_t>(kMaximumAntennaAxis);
+      require(azimuth >= 2 && azimuth <= maximum && elevation >= 2 && elevation <= maximum,
+              "table antenna node counts must be 2 to 4096");
+      same_grid = table_counts_ && azimuth == profile_.azimuth_count &&
+                  elevation == profile_.elevation_count;
+    } else if (const Params* path = find(params, "table_path")) {
+      for (const char* key : kTableKeys)
+        require(find(params, key) == nullptr,
+                "table antenna table_path excludes inline azimuth_rad, elevation_rad, "
+                "field_h and field_v");
+      const ParamString name = text(*path);
+      same_grid = table_file_ && std::string_view(name.data, name.size) == table_path_;
+    } else {
+      for (const char* key : kTableKeys)
+        require(find(params, key) != nullptr,
+                "table antenna needs table_path or inline azimuth_rad, elevation_rad, "
+                "field_h and field_v");
+      same_grid = !table_counts_ && !table_file_ && same_inline_grid(params);
+    }
+    AntennaProfile candidate{};
+    read_table_settings(params, candidate);
+    read_mounting(params, candidate);
+    if (!(same_grid && gain == gain_ && reference == reference_frequency_hz_ &&
+          candidate.outside[0] == profile_.outside[0] &&
+          candidate.outside[1] == profile_.outside[1]))
+      return false;
+    mounted = profile_;
+    std::copy(std::begin(candidate.pattern_to_body),
+              std::end(candidate.pattern_to_body),
+              std::begin(mounted.pattern_to_body));
+    mounted.mounted = candidate.mounted;
+    return true;
+  }
+
+  // A scalar or analytic candidate is constructed on the host, as the factory would construct
+  // it (it holds no table), and compared with this antenna; a table is compared in place.
+  Status Antenna::mounted_profile(const Params& params, AntennaProfile& out) const noexcept {
+    return guarded_setup([&]() -> Status {
+      AntennaProfile mounted = profile_;
+      bool same = false;
+      if (table_type_) {
+        same = same_table_but_mounting(params, mounted);
+      } else {
+        const Antenna candidate(params, analytic_type_, polarized_type_, false);
+        same = same_but_mounting(candidate);
+        std::copy(std::begin(candidate.profile_.pattern_to_body),
+                  std::end(candidate.profile_.pattern_to_body),
+                  std::begin(mounted.pattern_to_body));
+        mounted.mounted = candidate.profile_.mounted;
+      }
+      if (!same)
+        return unsupported("antenna parameters other than pattern_to_body change by a rebuild");
+      out = mounted;
+      return success();
+    });
+  }
+
+  Status Antenna::check_params(const Params& params) const noexcept {
+    AntennaProfile mounted{};
+    return mounted_profile(params, mounted);
+  }
+
+  // Only the mounting changes (check_params refuses everything else), read as the
+  // constructor reads it. The field kernel takes the profile by value at each call. Nothing
+  // here allocates for a table, so a restore to the previous parameters cannot fail.
+  Status Antenna::replace_params(const Params& params) noexcept {
+    AntennaProfile mounted{};
+    const Status status = mounted_profile(params, mounted);
+    if (!is_ok(status)) return status;
+    profile_ = mounted;
+    ++revision_;
+    return success();
   }
 }  // namespace curf::scene::detail

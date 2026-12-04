@@ -22,6 +22,10 @@
 //   rearm_check refused_dwell PIPELINE CONTEXT TEXT --plugin LIB ...
 //     Prepare and run dwell 0; re-arm must then fail with invalid_argument and TEXT, twice,
 //     leave the block headers unchanged, and the Session must close cleanly.
+//   rearm_check refused_restage PIPELINE CONTEXT TEXT --plugin LIB ...
+//     Prepare; Session::restage at 1 ms after the configured epoch must fail with not_supported
+//     and TEXT, twice (a writer refuses it after the timeline has staged it), and leave the
+//     block headers unchanged. Then run dwell 0, re-arm with no change and run dwell 1.
 //   rearm_check refused_chips PIPELINE CONTEXT TEXT --plugin LIB ...
 //     Prepare and run dwell 0; a re-arm with 13 unit chips for `waveform` must fail with
 //     not_supported and TEXT. Then re-arm with no change and run dwell 1.
@@ -52,6 +56,13 @@
 //     Run dwell 0, make the writer directory READONLY unwritable, and re-arm for PLAN's first
 //     dwell: the writer's apply fails with io_error, which is latched, so push, step and a
 //     second re-arm then return io_error too.
+//   rearm_check params PIPELINE CONTEXT CASES --plugin LIB ...
+//     Prepare and run dwell 0, then try each re-arm of CASES in order: one line per case,
+//       case LABEL EXPECT ENTRIES TEXT...
+//     where ENTRIES is a YAML (or JSON) file mapping model names to their whole parameter
+//     objects (DwellUpdate::params; - for none) and EXPECT is ok, not_supported or
+//     invalid_argument. An accepted re-arm runs its dwell; a refused one must have that code
+//     and a message containing TEXT (the rest of the line).
 //
 // PLAN is text, one group per dwell after dwell 0:
 //   dwell START_NS|default SCENE|- ANCHOR_NS COUNT
@@ -68,11 +79,13 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <curf/simulator/config/schema.hpp>
 #include <curf/simulator/runtime/run_context.hpp>
 #include <curf/simulator/runtime/session.hpp>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -305,6 +318,54 @@ namespace {
     return pass ? 0 : 1;
   }
 
+  // One re-arm of `rearm_check params`: its parameter entries, viewing `documents`.
+  struct ParamsCase {
+    std::string label, expect, text;
+    std::vector<std::string> names;
+    std::vector<DwellParams> entries;
+  };
+
+  struct DocumentFree {
+    void operator()(config::Document* document) const noexcept {
+      config::destroy_document(document);
+    }
+  };
+  using DocumentPointer = std::unique_ptr<config::Document, DocumentFree>;
+
+  // The cases of `rearm_check params`; the parsed entry files stay in `documents`.
+  std::vector<ParamsCase> read_cases(const std::string& path,
+                                     std::vector<DocumentPointer>& documents) {
+    std::istringstream text(read(path));
+    std::vector<ParamsCase> cases;
+    std::string line;
+    while (std::getline(text, line)) {
+      if (line.empty()) continue;
+      std::istringstream words(line);
+      std::string word, entries;
+      ParamsCase item;
+      if (!(words >> word >> item.label >> item.expect >> entries) || word != "case")
+        die("cases: bad line " + line);
+      std::getline(words >> std::ws, item.text);
+      if (entries != "-") {
+        const std::string yaml = read(entries);
+        config::Document* document = nullptr;
+        config::Error error{};
+        const Status status = config::parse_yaml_tree({yaml.data(), yaml.size()}, document, error);
+        if (!is_ok(status)) die("cases: " + entries + ": " + error.message, status);
+        documents.emplace_back(document);
+        const Params& root = config::params(*document);
+        if (root.kind != ParamKind::object) die("cases: " + entries + " is not a map");
+        for (std::size_t i = 0; i < root.value.object.size; ++i) {
+          const ParamEntry& entry = root.value.object.data[i];
+          item.names.emplace_back(entry.name.data, entry.name.size);
+          item.entries.push_back({entry.name, entry.value});
+        }
+      }
+      cases.push_back(std::move(item));
+    }
+    return cases;
+  }
+
   struct Setup {
     RunContextOwner context;  // outlives the session
     Session session;
@@ -361,10 +422,11 @@ int main(int argc, char** argv) {
   if (argc < 5) {
     std::fprintf(
         stderr,
-        "usage: rearm_check run|refusals|refused|refused_dwell|refused_chips|stray|"
-        "motion_refusals|trajectory_refusals|combined_refusals|refused_trajectory|apply_fault "
-        "PIPELINE "
-        "CONTEXT PLAN|TEXT [CAPACITY "
+        "usage: rearm_check run|refusals|refused|refused_dwell|refused_restage|refused_chips|"
+        "stray|"
+        "motion_refusals|trajectory_refusals|combined_refusals|refused_trajectory|apply_fault|"
+        "params PIPELINE "
+        "CONTEXT PLAN|TEXT|CASES [CAPACITY "
         "BLOCKER|READONLY] --plugin LIB "
         "...\n");
     return 2;
@@ -392,6 +454,35 @@ int main(int argc, char** argv) {
   Setup setup;
   Session& session = setup.session;
   configure(setup, pipeline, context, plugins);
+
+  if (mode == "params") {
+    std::vector<DocumentPointer> documents;
+    const std::vector<ParamsCase> cases = read_cases(fourth, documents);
+    prepare(setup);
+    run_dwell(session);
+    int failures = 0;
+    for (const ParamsCase& item : cases) {
+      DwellUpdate update{};
+      update.params = item.entries;
+      const Status status = session.rearm(update);
+      if (item.expect == "ok") {
+        if (!is_ok(status)) die("re-arm " + item.label, status);
+        run_dwell(session);
+        std::printf("PASS %s: accepted\n", item.label.c_str());
+        continue;
+      }
+      StatusCode code = StatusCode::not_supported;
+      if (item.expect == "invalid_argument")
+        code = StatusCode::invalid_argument;
+      else if (item.expect != "not_supported")
+        die("cases: unknown EXPECT " + item.expect);
+      failures += expect_refusal(item.label.c_str(), status, code, item.text.c_str());
+    }
+    const Status closed = session.close();
+    if (!is_ok(closed)) die("close", closed);
+    std::printf("%d parameter re-arm checks failed\n", failures);
+    return failures ? 1 : 0;
+  }
 
   if (mode == "refused") {
     prepare(setup);
@@ -438,6 +529,32 @@ int main(int argc, char** argv) {
                                         fourth.c_str());
     Status status = session.rearm({});
     if (!is_ok(status)) die("valid rearm after the refused chips", status);
+    run_dwell(session);
+    status = session.close();
+    if (!is_ok(status)) die("close", status);
+    return failures ? 1 : 0;
+  }
+
+  if (mode == "refused_restage") {
+    prepare(setup);
+    BlockHeader before{}, after{};
+    Status status = session.block_at(0, before);
+    if (!is_ok(status)) die("block_at", status);
+    DwellUpdate update{};
+    update.start = Epoch{before.epoch.gps_ns + 1000000};
+    int failures = 0;
+    for (const char* label : {"restage of a pipeline with writers", "repeated restage"})
+      failures +=
+          expect_refusal(label, session.restage(update), StatusCode::not_supported, fourth.c_str());
+    status = session.block_at(0, after);
+    if (!is_ok(status)) die("block_at", status);
+    if (after.epoch.gps_ns != before.epoch.gps_ns) {
+      std::printf("FAIL the refused restage moved the block epochs\n");
+      ++failures;
+    }
+    run_dwell(session);
+    status = session.rearm({});
+    if (!is_ok(status)) die("valid rearm after the refused restage", status);
     run_dwell(session);
     status = session.close();
     if (!is_ok(status)) die("close", status);

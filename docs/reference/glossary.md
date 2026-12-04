@@ -24,6 +24,8 @@ SPDX-License-Identifier: Apache-2.0
 | PGA | Phase-gradient autofocus for estimating phase error in SAR data. |
 | PVP | CPHD per-vector parameters, such as sampling and antenna positions. |
 | Re-arm | Prepare an already configured pipeline for another collection by updating state under the stage and model re-arm contracts. |
+| Restage | Apply an update to a prepared pipeline's configured collection before its first block runs, without starting the next collection. |
+| Scatterer table | A file of scattering centers baked from a mesh over a grid of look directions, which a table mesh reads in place of ray tracing. |
 | SICD | Sensor Independent Complex Data, an image format that carries complex SAR samples and product geometry. |
 | Slot | A named stage or model input that binds a model implementing a particular interface. |
 | SRP | Scene reference point used to describe collection geometry. |

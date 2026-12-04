@@ -30,8 +30,11 @@ namespace curf {
   ICollectionStart::~ICollectionStart() = default;
   ICollectionTimeline::~ICollectionTimeline() = default;
   IDdmTimeline::~IDdmTimeline() = default;
+  ICollectionRestage::~ICollectionRestage() = default;
   IKinematics::~IKinematics() = default;
   IKnotMotion::~IKnotMotion() = default;
+  IParamUpdate::~IParamUpdate() = default;
+  IParamUpdateModel::~IParamUpdateModel() = default;
   IAntennaTable::~IAntennaTable() = default;
   IRotationCenter::~IRotationCenter() = default;
   IBaseKinematics::~IBaseKinematics() = default;

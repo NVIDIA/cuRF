@@ -16,11 +16,13 @@
 #include "synthesis/kernel_parameters.hpp"
 
 namespace curf::scene::detail {
-  // Device scratch the synthesize stage lends to large batches. rows holds
-  // f64 words for c128[window, channel, carrier] amplitudes followed by
-  // f64[window, 3, carrier] delay terms; partials holds the recurrence's
-  // c128[window, channel, kCarrierGroups, sample] sums (stepped FD and
-  // fast-time LFM, rectangular and phase codes). A null rows view keeps the direct sums.
+  // Device scratch the synthesize stage lends to batches that form rows
+  // (Synthesizer::forms_rows). rows holds f64 words for c128[window, channel,
+  // carrier] amplitudes followed by f64[window, 3, carrier] delay terms;
+  // partials holds the recurrence's c128[window, channel, group, sample] sums
+  // over kCarrierGroups groups for stepped FD, and over
+  // td_recurrence_groups(carriers) for fast-time LFM, rectangular and phase
+  // codes. A null rows view keeps the direct sums.
   struct SynthesisScratch {
     TensorView rows, partials;
     // Fast-time recurrence bins, u32 per window: sort keys and carrier
@@ -29,12 +31,15 @@ namespace curf::scene::detail {
     TensorView bins, sort_temp;
 
     // f64 words of rows per window for `carriers` carriers and `channels`
-    // channels, and c128 partials per window for `samples` samples.
+    // channels, and c128 partials per window for `samples` samples in
+    // `groups` carrier groups.
     static std::size_t row_words(std::size_t carriers, std::size_t channels) noexcept {
       return carriers * (2 * channels + 3);
     }
-    static std::size_t partial_values(std::size_t samples, std::size_t channels) noexcept {
-      return channels * kCarrierGroups * samples;
+    static std::size_t partial_values(std::size_t samples,
+                                      std::size_t channels,
+                                      std::size_t groups) noexcept {
+      return channels * groups * samples;
     }
     // c128 per window after the partials, with receive history: the FP64 sum
     // of the source passes, c128[window, channel, sample].
@@ -149,7 +154,15 @@ namespace curf::scene::detail {
 
     // Bind the waveform before prepare; keeps its checked form (scalars
     // only) or, for dechirped synthesis, every waveform ID's FMCW ramp law.
+    // A collection start takes the form again (next_form, then `form`).
     Status bind_waveform(const IWaveform&) noexcept;
+    // The bound waveform's form at a collection start, after a re-arm may
+    // have replaced its parameters, checked against what composition and
+    // prepare derived from the bound one: the same family; outside fast time
+    // the same form (prepare derives the FD tables, the noise bandwidth, the
+    // quadrature panels and the spectrum work from it); with receive history,
+    // a support origin that changed must stay causal. `out` is set on success.
+    Status next_form(WaveformForm& out) const noexcept;
     // Bind the timeline before prepare; keeps its description (with the TX
     // loss) and sizes the history check's host rows.
     Status bind_timeline(const ITimeline&) noexcept;
@@ -157,15 +170,47 @@ namespace curf::scene::detail {
     Status device_form(WaveformForm& out) const noexcept;
     // Echoes from earlier transmissions reach later windows.
     bool receive_history() const noexcept { return timing.lookback_s > 0; }
-    // A large batch sums by recurrence over the samples, into
+    // A batch with scratch rows sums by recurrence over the samples, into
     // SynthesisScratch::partials: stepped FD, and fast time with an LFM,
     // rectangular or phase-coded pulse without integer hold (with receive
     // history only fast time, see history_passes). Valid after bind_waveform.
     bool sums_by_recurrence() const noexcept {
-      return domain == Domain::fd_stepped ||
-             (domain == Domain::fast_time && !integer_sample_hold &&
-              (form.family == WaveformFamily::lfm || form.family == WaveformFamily::rectangular ||
-               form.family == WaveformFamily::phase_code));
+      return domain == Domain::fd_stepped || sums_by_sample_recurrence();
+    }
+    // Fast time that sums by recurrence (td_recurrence). Valid after bind_waveform.
+    bool sums_by_sample_recurrence() const noexcept {
+      return domain == Domain::fast_time && !integer_sample_hold &&
+             (form.family == WaveformFamily::lfm || form.family == WaveformFamily::rectangular ||
+              form.family == WaveformFamily::phase_code);
+    }
+    // Whether a batch of `carriers` forms its carrier terms once into the
+    // stage's scratch rows when the stage has them: a fast-time batch that sums
+    // by recurrence from kTdRecurrenceCarriers (the direct sum costs carriers x
+    // samples per window, the recurrence about carriers x its tile plus the
+    // binning), the others from kLargeBatchCarriers. Valid after bind_waveform.
+    // A form that sums by recurrence forms rows only when its sample tiles fit
+    // the launch grid (recurrence_tiles_fit); a longer window keeps the direct
+    // sum.
+    bool forms_rows(std::int64_t carriers) const noexcept {
+      if (sums_by_recurrence() && !recurrence_tiles_fit()) return false;
+      return carriers >= kLargeBatchCarriers ||
+             (carriers >= kTdRecurrenceCarriers && sums_by_sample_recurrence());
+    }
+    // Whether the recurrence's sample tiles (kTdTile samples in fast time,
+    // kRecurrenceTile in stepped FD) fit its launch grid: at most
+    // kMaximumRecurrenceTiles, about 1.05M fast-time samples per window.
+    // Valid after bind_timeline.
+    bool recurrence_tiles_fit() const noexcept {
+      const long long tile = domain == Domain::fd_stepped ? kRecurrenceTile : kTdTile;
+      return (static_cast<long long>(timing.sample_count) + tile - 1) / tile <=
+             kMaximumRecurrenceTiles;
+    }
+    // Carrier groups of the recurrence's partial sums for a batch of
+    // `carriers`: all kCarrierGroups for stepped FD, the ones the batch can
+    // fill for fast time. Valid after bind_timeline.
+    std::size_t recurrence_groups(std::size_t carriers) const noexcept {
+      return domain == Domain::fast_time ? td_recurrence_groups(carriers)
+                                         : static_cast<std::size_t>(kCarrierGroups);
     }
     // With receive history, a large fast-time batch that sums by recurrence
     // runs one recurrence pass per look-back source a window can hear; this
@@ -175,19 +220,24 @@ namespace curf::scene::detail {
     // (a later one reaches no sample), so with nominal transmissions pri_s
     // apart at most floor(L / pri_s) + 1 of them. Needs uniform_pri. Valid
     // after bind_waveform.
-    int history_passes() const noexcept {
-      if (!receive_history() || domain != Domain::fast_time || !sums_by_recurrence() ||
-          !timing.uniform_pri || !(timing.pri_s > 0))
+    int history_passes() const noexcept { return history_passes(form, timing); }
+    // history_passes() for the waveform form `value` (its support origin) and
+    // the timeline description `when` (look-back, PRI and receive axis).
+    int history_passes(const WaveformForm& value, const TimelineDescription& when) const noexcept {
+      if (!(when.lookback_s > 0) || domain != Domain::fast_time || !sums_by_recurrence() ||
+          !when.uniform_pri || !(when.pri_s > 0))
         return 0;
-      const double span_s = timing.lookback_s + history_after_s();
-      const double count = std::floor(span_s / timing.pri_s * (1 + kHistorySlack)) + 1;
+      const double span_s = when.lookback_s + history_after_s(value, when);
+      const double count = std::floor(span_s / when.pri_s * (1 + kHistorySlack)) + 1;
       return count >= 1 && count <= kMaximumHistoryPasses ? static_cast<int>(count) : 0;
     }
     // The last sample a window can hear a source at, as its offset after the
     // window's receive time: axis0 + (samples - 1) step - pulse origin.
-    double history_after_s() const noexcept {
-      return timing.axis0 + static_cast<double>(timing.sample_count - 1) * timing.axis_step -
-             form.sample_origin_s;
+    double history_after_s() const noexcept { return history_after_s(form, timing); }
+    static double history_after_s(const WaveformForm& value,
+                                  const TimelineDescription& when) noexcept {
+      return when.axis0 + static_cast<double>(when.sample_count - 1) * when.axis_step -
+             value.sample_origin_s;
     }
     // Whether no window of the block hears more than history_passes()
     // sources, on its host clocks; the count assumes nominal transmissions
@@ -210,7 +260,8 @@ namespace curf::scene::detail {
     // Host rows of the timeline's transmit history, re-read to check blocks.
     mutable radio::TransmitRows history_rows;
     Domain domain;
-    double tx_loss = 1;  // The timeline's L_tx, copied at bind_timeline.
+    // The timeline's L_tx, copied at bind_timeline and at each collection start.
+    double tx_loss = 1;
     bool integer_sample_hold = false, prepared = false, intra_pulse_velocity = false,
          direct_path = false;
     // Scene anchor the schedule subtracts before f64 conversion; the host uses

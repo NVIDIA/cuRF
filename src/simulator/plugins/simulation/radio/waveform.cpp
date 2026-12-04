@@ -7,7 +7,8 @@
  * One Waveform model covers LFM, Gaussian, rectangular, phase-coded,
  * stepped-FM and ideal-FD pulses. The constructor resolves the authored
  * family into a WaveformForm (support, energy, law) plus any chip or
- * frequency tables; prepare uploads those tables to the GPU once.
+ * frequency tables; prepare uploads those tables to the GPU, and a
+ * collection start after a parameter replacement uploads them again.
  * Times are transmit-local seconds; energy_s is the power integral in seconds.
  */
 #include <curf/simulation/radio/phase_codes.hpp>
@@ -149,7 +150,10 @@ namespace curf::scene::detail {
     // Chips keep the helper's raw cos/sin values without renormalizing.
     // `maximum_setup_bytes` limits the host chip and edge storage
     // (N complex chips + N+1 edges); larger requests fail with work_limit.
-    void read_named_code(const Params& params, bool polyphase, Waveform& waveform) {
+    void read_named_code(const Params& params,
+                         bool polyphase,
+                         const Waveform* reuse,
+                         Waveform& waveform) {
       WaveformForm& law = waveform.law;
       const WaveformInfo& info = waveform.description;
       law.family = WaveformFamily::phase_code;
@@ -198,12 +202,24 @@ namespace curf::scene::detail {
       if (setup_bytes > static_cast<std::uint64_t>(maximum_bytes))
         throw failure(StatusCode::work_limit, "named code storage exceeds the setup byte budget");
 
-      const Status status = radio::generate_phase_code_chips(family,
-                                                             chip_count,
-                                                             sequence_index,
-                                                             chip_bytes,
-                                                             waveform.chip_storage);
-      if (!is_ok(status)) throw status;
+      // Equal generator inputs give equal chips: a candidate for a replacement copies the
+      // chips of the model it would replace instead of generating them again.
+      const Waveform::NamedCode key{
+          true,
+          static_cast<std::uint8_t>(family),
+          chip_count,
+          family == radio::PhaseCodeFamily::zadoff_chu ? sequence_index : 1};
+      if (reuse && reuse->named == key) {
+        waveform.chip_storage = reuse->overridden ? reuse->param_chips : reuse->chip_storage;
+      } else {
+        const Status status = radio::generate_phase_code_chips(family,
+                                                               chip_count,
+                                                               sequence_index,
+                                                               chip_bytes,
+                                                               waveform.chip_storage);
+        if (!is_ok(status)) throw status;
+      }
+      waveform.named = key;
 
       // Echoes use these exact boundaries, not a rounded sample-grid index.
       build_chip_edges(waveform);
@@ -301,25 +317,32 @@ namespace curf::scene::detail {
     }
   }  // namespace
 
-  Waveform::Waveform(const Params& params) {
+  Waveform::Waveform(const Params& params, const Waveform* reuse) {
     const ParamString family = text(get(params, "family"));
     description.kind = WaveformKind::pulsed;
     description.phase_policy = WaveformPhasePolicy::reset;
 
-    if (equal(family, "lfm"))
+    if (equal(family, "lfm")) {
+      variant = Variant::lfm;
       read_lfm(params, *this);
-    else if (equal(family, "gaussian"))
+    } else if (equal(family, "gaussian")) {
+      variant = Variant::gaussian;
       read_gaussian(params, *this);
-    else if (equal(family, "rectangular"))
+    } else if (equal(family, "rectangular")) {
+      variant = Variant::rectangular;
       read_rectangular(params, *this);
-    else if (equal(family, "barker13") || equal(family, "phase_code"))
-      read_authored_code(params, equal(family, "barker13"), *this);
-    else if (equal(family, "barker") || equal(family, "polyphase"))
-      read_named_code(params, equal(family, "polyphase"), *this);
-    else if (equal(family, "stepped_fm"))
+    } else if (equal(family, "barker13") || equal(family, "phase_code")) {
+      variant = equal(family, "barker13") ? Variant::barker13 : Variant::phase_code;
+      read_authored_code(params, variant == Variant::barker13, *this);
+    } else if (equal(family, "barker") || equal(family, "polyphase")) {
+      variant = equal(family, "polyphase") ? Variant::polyphase : Variant::barker;
+      read_named_code(params, variant == Variant::polyphase, reuse, *this);
+    } else if (equal(family, "stepped_fm")) {
+      variant = Variant::stepped_fm;
       read_stepped_fm(params, *this);
-    else {
+    } else {
       require(equal(family, "ideal_fd"), "waveform family is unsupported");
+      variant = Variant::ideal_fd;
       read_ideal_fd(params, *this);
     }
 
@@ -327,13 +350,25 @@ namespace curf::scene::detail {
                 std::isfinite(description.chirp_slope_hz_per_s),
             "waveform profile is nonfinite or empty");
     law.bandwidth_hz = description.bandwidth_hz;
+
+    // A phase code's device table holds chip_capacity chips (absent: the code's count), so
+    // that a replacement of up to that many chips is written in place.
+    if (law.family == WaveformFamily::phase_code) {
+      authored_capacity = integer(params, "chip_capacity", 0);
+      chip_capacity = authored_capacity != 0 ? authored_capacity : law.phase_code.count;
+      require(chip_capacity >= law.phase_code.count &&
+                  chip_capacity <= std::numeric_limits<std::int32_t>::max(),
+              "waveform chip_capacity must hold the code's chips and fit int32");
+    }
   }
 
   ModelInfo Waveform::info() const noexcept {
     return model_info("curf.simulation.waveform.pulsed", "IWaveform");
   }
 
-  // Upload the stepped-FM frequency/edge table or the chip/edge table once.
+  // Upload the stepped-FM frequency/edge table or the chip/edge table, into
+  // storage sized for the configured steps or chip_capacity chips; a
+  // collection start after a replacement rewrites it (apply_collection_start).
   // Other envelopes have nothing to upload.
   Status Waveform::prepare(const RunContext& run) noexcept {
     if (law.family == WaveformFamily::stepped_fm) {
@@ -352,9 +387,11 @@ namespace curf::scene::detail {
                            storage);
       if (!is_ok(status)) return status;
 
+      // The collection start rewrites the table in place on this stream.
+      status = prepare_stream(run, upload_stream);
+      if (!is_ok(status)) return status;
       step_storage = std::move(storage);
-      law.stepped_fm.frequencies_hz = static_cast<double*>(step_storage.data());
-      law.stepped_fm.edges_s = law.stepped_fm.frequencies_hz + step_frequencies_hz.size();
+      point_law();
       prepared = true;
       return success();
     }
@@ -364,25 +401,28 @@ namespace curf::scene::detail {
     Status status = check_run_context(run);
     if (!is_ok(status)) return status;
 
-    // Layout: c128 chips[N] then f64 edges[N+1]; the c128 size keeps the
-    // edges aligned for double access.
-    const std::size_t chip_bytes = chip_storage.size() * sizeof(c128);
+    // Layout: c128 chips[C] then f64 edges[C+1] for C = chip_capacity; the
+    // c128 size keeps the edges aligned for double access. The first count
+    // chips and count + 1 edges are the code; the rest is reserved for a
+    // longer replacement. The executor's setup pool charges it to the device
+    // budget, and the memory plan counts it as this model's resident storage.
+    const auto capacity = static_cast<std::size_t>(chip_capacity);
+    const std::array<std::int64_t, 1> shape{
+        static_cast<std::int64_t>(capacity * sizeof(c128) + (capacity + 1) * sizeof(double))};
     Tensor storage;
-    status = upload_pair(run,
-                         chip_storage.data(),
-                         chip_bytes,
-                         edge_storage.data(),
-                         edge_storage.size() * sizeof(double),
-                         storage);
+    status = prepare_tensor(run, DType::u8, Device::cuda, shape, storage);
+    // replace_chips and the collection start rewrite the tables in place on this stream.
+    if (is_ok(status)) status = prepare_stream(run, upload_stream);
     if (!is_ok(status)) return status;
-
-    // replace_chips rewrites the chips in place on this stream.
-    status = prepare_stream(run, upload_stream);
-    if (!is_ok(status)) return status;
+    try {
+      param_chips.reserve(chip_storage.size());
+    } catch (const std::bad_alloc&) {
+      return failure(StatusCode::out_of_memory, "coded waveform host allocation failed");
+    }
     code_storage = std::move(storage);
-    auto* base = static_cast<unsigned char*>(code_storage.data());
-    law.phase_code.chips = reinterpret_cast<c128*>(base);
-    law.phase_code.edges_s = reinterpret_cast<double*>(base + chip_bytes);
+    point_law();
+    status = upload_tables();
+    if (!is_ok(status)) return status;
     prepared = true;
     return success();
   }
@@ -409,10 +449,18 @@ namespace curf::scene::detail {
 
   // Overwrite the chip half of the device table in place (the edges and the
   // pointers stay) and wait, so later work on any stream reads the new chips.
-  // The caller guarantees no earlier work still reads the table.
+  // The caller guarantees no earlier work still reads the table. The chips of
+  // the parameters are kept (in storage reserved for them), so that a later
+  // replacement can tell what its parameters describe.
   Status Waveform::replace_chips(std::uint32_t id, std::span<const c128> chips) noexcept {
     Status status = check_chips(id, chips);
     if (!is_ok(status)) return status;
+    if (!overridden) {
+      if (param_chips.capacity() < chip_storage.size())
+        return failure(StatusCode::internal, "coded waveform chip storage was not reserved");
+      param_chips.assign(chip_storage.begin(), chip_storage.end());
+      overridden = true;
+    }
     // The host chips can differ from the device table only after a failed
     // copy, which the Session latches as the run fault.
     for (std::size_t j = 0; j < chips.size(); ++j)

@@ -60,7 +60,7 @@ The release checks include the example READMEs listed in
 
 - Link with relative paths, to pages and to source files alike (a header under `include/`, an
   example's configuration).
-- Math uses GitLab's syntax: ` ```math ` fences for display math, `` $`...`$ `` or `$...$`
+- Math uses ` ```math ` fences for display math and `` $`...`$ `` or `$...$`
   inline.
 - Diagrams use ` ```mermaid ` fences.
 - Keep index navigation in ordinary Markdown links.

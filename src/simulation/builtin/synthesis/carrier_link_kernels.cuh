@@ -176,11 +176,15 @@ namespace curf::scene::detail {
 
     // One thread per [TX row, receive channel]: the direct leg's TX and RX
     // body-frame directions. The channel's phase center is the receive
-    // reference plus its cached scene-frame offset.
+    // reference plus its cached scene-frame offset. With `at_transmit`
+    // (intra-pulse velocity) that center is moved back to the row's transmit
+    // instant, as direct_kernel moves every window hearing the row, so the
+    // direction does not depend on which window `rows` paired with the row.
     __global__ void direct_direction_kernel(const __grid_constant__ PulseBlockDevice pulse,
                                             std::size_t channel_count,
                                             std::size_t count,
                                             const __grid_constant__ ReceiveRows rows,
+                                            bool at_transmit,
                                             double* tx_directions,
                                             double* rx_directions,
                                             double* frequency_hz,
@@ -197,6 +201,8 @@ namespace curf::scene::detail {
                               3 * (channel * pulse.rx_phase_center.shape[1] + window);
         element = {element.x + offset[0], element.y + offset[1], element.z + offset[2]};
       }
+      if (window >= 0 && at_transmit)
+        element = receiver_at_transmit(pulse, element, tx, static_cast<std::size_t>(window));
       const DQuat tx_body = attitude(pulse.tx_att, tx);
       const DQuat rx_body = window >= 0 ? attitude(pulse.rcv_att, window) : tx_body;
       const DVec tx_direction = body_direction(tx_body, subtract(element, transmitter));

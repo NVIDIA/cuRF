@@ -44,6 +44,8 @@ Modes:
   matched-filter rebuild covers the taper.
 - ``refusals``: every refused re-arm rearm_check tries fails with its message (rearm_check
   refusals), and that run's two dwells equal, byte for byte, a run without the refused calls.
+  A restage of the configured dwell is refused by a writer after the timeline has staged it
+  (rearm_check refused_restage), and the two dwells after it equal a run without it.
   The valid re-arm also replaces the code; the chip refusals (wrong count, non-unit, zero,
   NaN or infinite chips, an unknown model, a model that is not a waveform, a repeated
   waveform) carry the rest of that update, and none of it may apply. Before dwell 2, which
@@ -54,8 +56,9 @@ Modes:
   One refusal comes after the timeline has staged its restart (a writer's collection
   directory already exists). A writer that cannot create its directory fails in apply, which
   latches the run fault for push, step and re-arm. A block pushed twice is refused. A
-  sea-clutter pipeline and a receiver phase-error effect are refused up front, naming the
-  component.
+  sea-clutter pipeline is refused up front, naming the component. A receiver phase-error
+  effect is re-armed: each of its dwells equals, byte for byte, a fresh run whose effect lists
+  that dwell's transmission IDs (T + k max(T)).
 
 - ``motions``: no clutter, receiver noise on. The platform is curf.simulation.platform.sampled
   and the three targets ride bodies (kinematics_entity): two sampled bodies (one with
@@ -105,6 +108,18 @@ Modes:
   re-arm equals the IDs moved by 100 + M with collection_id + 1, and it differs from offset
   0. The same with history pulses (fills) through the whole chain, and with jittered pulse
   times through the simulation stages and the raw writer.
+
+- ``params``: parameter entries (``DwellUpdate::params``), with wide analytic Gaussian
+  antennas, the receive reference H and a receiver gain after the noise. On the closed-loop
+  pipeline, whose processing and writer stages do not follow parameter replacement
+  (``IParamUpdateStage``), a re-arm carrying a new timeline carrier, a new antenna mounting, a
+  new gain or a new peak power is each refused with not_supported, naming the raw writer; the
+  re-arm without entries that follows and its dwell equal, byte for byte (raw IQ and
+  detections), a run without the refused calls. On the same pipeline with only the simulation
+  stages, land clutter refuses the new carrier, a new range gate start (axis0) and a waveform
+  of another support or bandwidth (not_supported, from the clutter model), while re-arms
+  without entries, with a new peak power that keeps the carrier, and with the new mounting and
+  gain are accepted and their dwells run.
 
 - ``trajectory_bodies``: the sampled-body comparison of ``trajectories`` alone, followed by
   controls: one raw IQ sample moved by 2e-6 of the peak must be reported as a mismatch, and
@@ -716,7 +731,7 @@ def codes_taper(rearm):
 
 
 def refused(rearm, pipeline, name, text, mode="refused"):
-    """Run rearm_check `mode` (refused, refused_dwell or stray) on `pipeline`.
+    """Run rearm_check `mode` (refused, refused_dwell, refused_restage or stray) on `pipeline`.
 
     rearm_check checks that rearm is refused with a message containing `text`. Return the
     output directory.
@@ -729,6 +744,158 @@ def refused(rearm, pipeline, name, text, mode="refused"):
     check(code == 0, f"{name}: exit {code}\n{stdout}\n{stderr[-3000:]}")
     print(stdout.strip())
     return out
+
+
+# Stage types that are not simulation stages: processing and writers.
+PROCESSING_STAGES = (
+    "curf.dsp_pc_rd.",
+    "curf.dsp_cfar.",
+    "curf.dsp_mti.",
+    "curf.dsp_beamforming.",
+    "curf.dsp_cluster.",
+    "curf.signal_io.",
+    "curf.simulation.io.",
+)
+
+
+def param_cases(rearm, pipeline, name, cases):
+    """Run rearm_check params on `pipeline` with `cases`; return the output directory.
+
+    Each case is (label, expect, entries, text): entries maps model names to their whole
+    parameter objects (None for a re-arm without entries); expect is ok, not_supported or
+    invalid_argument, and a refusal's message must contain text.
+    """
+    out = rearm.work / name
+    document = writers_to(copy.deepcopy(pipeline), out)
+    config = rearm.work / f"{name}.yaml"
+    config.write_text(json.dumps(document))
+    lines = []
+    for index, (label, expect, entries, text) in enumerate(cases):
+        path = "-"
+        if entries is not None:
+            path = rearm.work / f"{name}-entries-{index}.json"
+            path.write_text(json.dumps(entries))
+        lines.append(f"case {label} {expect} {path} {text}")
+    cases_path = rearm.work / f"{name}.cases"
+    cases_path.write_text("\n".join(lines) + "\n")
+    code, stdout, stderr = rearm.invoke(["params", config, rearm.context, cases_path], name)
+    check(code == 0, f"{name}: rearm_check exit {code}\n{stdout[-3000:]}\n{stderr[-3000:]}")
+    print(stdout.strip())
+    return out
+
+
+def params(rearm):
+    """Parameter entries: refused past the simulation stages, by land clutter for a carrier."""
+    pipeline = rearm.expand(scenario(rearm.work / "unused"), "params-base")
+    models = pipeline["models"]
+    models["receiver_gain"] = {"type": "curf.simulation.receiver.gain", "params": {"gain": 1.0}}
+    pipeline["stages"]["receive"]["models"]["effects"].append("receiver_gain")
+    # Wide analytic patterns, whose mounting a re-arm can replace, with the receive reference H.
+    for name in ("tx_antenna", "rx_antenna"):
+        models[name] = {
+            "type": "curf.simulation.antenna.analytic",
+            "params": {
+                "family": "gaussian",
+                "az_beamwidth_rad": 2.0,
+                "el_beamwidth_rad": 2.0,
+                "power_gain": 1000.0,
+            },
+        }
+    timeline = models["timeline"]["params"]
+    timeline["nominal_rx_jones"] = [[1.0, 0.0], [0.0, 0.0]]
+    carrier = {"timeline": dict(copy.deepcopy(timeline), carrier_hz=0.95 * CARRIER_HZ)}
+    peak = {"timeline": dict(copy.deepcopy(timeline), peak_power_w=2.0)}
+    gate = {"timeline": dict(copy.deepcopy(timeline), axis0=timeline["axis0"] + 1.0e-7)}
+    half = 0.05  # half the mounting's azimuth turn, rad
+    mounting = {
+        name: dict(
+            copy.deepcopy(models[name]["params"]),
+            pattern_to_body=[math.cos(half), 0.0, 0.0, math.sin(half)],
+        )
+        for name in ("tx_antenna", "rx_antenna")
+    }
+    gain = {"receiver_gain": {"gain": 2.0}}
+    # The waveform with a longer support (and, for a chirp, a wider bandwidth).
+    waveform = copy.deepcopy(models["waveform"]["params"])
+    for key in ("duration", "chip_duration", "bandwidth", "sigma", "step_duration_s"):
+        if isinstance(waveform.get(key), (int, float)):
+            waveform[key] = 1.25 * waveform[key]
+    check(waveform != models["waveform"]["params"], "the waveform has no support to change")
+    longer = {"waveform": waveform}
+
+    # The closed loop: the raw writer is the first stage that does not follow parameter
+    # replacement, so every entry is refused before any model takes it.
+    first = next(
+        n for n, st in pipeline["stages"].items() if st["type"].startswith(PROCESSING_STAGES)
+    )
+    check(first == "raw", f"the first processing or writer stage is {first}")
+    text = "raw: re-arm params need a stage that follows parameter replacement"
+    out = param_cases(
+        rearm,
+        pipeline,
+        "params-refused",
+        [
+            ("carrier", "not_supported", carrier, text),
+            ("mounting", "not_supported", mounting, text),
+            ("gain", "not_supported", gain, text),
+            ("peak_power", "not_supported", peak, text),
+            ("without_entries", "ok", None, ""),
+        ],
+    )
+    plain = rearm.run(pipeline, [{"start": None, "targets": None, "anchor": 0}], "params-plain")
+    collection = timeline["collection_id"]
+    for k in range(2):
+        for writer in ("raw", "detections"):
+            same_directory(
+                dwell_directory(out, writer, collection, k),
+                dwell_directory(plain, writer, collection, k),
+                f"params dwell {k} {writer}",
+            )
+    print("parameter entries past the simulation stages are refused and change no output")
+
+    # The simulation stages alone follow parameter replacement; land clutter refuses a new
+    # carrier itself, and takes a re-arm that keeps it.
+    simulation = without_stages(copy.deepcopy(pipeline), PROCESSING_STAGES)
+    kept = [st["type"] for st in simulation["stages"].values()]
+    check(
+        all(kind.startswith("curf.simulation.stage.") for kind in kept),
+        f"the simulation pipeline keeps other stages: {kept}",
+    )
+    param_cases(
+        rearm,
+        simulation,
+        "params-land-clutter",
+        [
+            ("without_entries", "ok", None, ""),
+            (
+                "carrier",
+                "not_supported",
+                carrier,
+                "clutter: land clutter is built for the carrier it was prepared with",
+            ),
+            (
+                "range_gate",
+                "not_supported",
+                gate,
+                "clutter: land clutter's receive span is built for the range gate it was "
+                "prepared with",
+            ),
+            (
+                "waveform_support",
+                "not_supported",
+                longer,
+                "clutter: land clutter is built for the waveform support and bandwidth it was "
+                "prepared with",
+            ),
+            ("peak_power", "ok", peak, ""),
+            ("mounting_and_gain", "ok", dict(mounting, **gain), ""),
+            ("without_entries_again", "ok", None, ""),
+        ],
+    )
+    print(
+        "land clutter refuses a new carrier, range gate or waveform support and re-arms with "
+        "them kept"
+    )
 
 
 def sea_clutter_pipeline(rearm):
@@ -754,7 +921,7 @@ def sea_clutter_pipeline(rearm):
 
 
 def refusals(rearm):
-    """Every refusal changes nothing; sea clutter and phase error are refused up front."""
+    """Every refusal changes nothing; sea clutter is refused up front; a phase error re-arms."""
     pipeline = rearm.expand(scenario(rearm.work / "unused"), "base")
     plan = closed_loop_plan(pipeline)[:2]
     plan[0]["chips"] = CUSTOM13
@@ -794,6 +961,22 @@ def refusals(rearm):
             )
     print("the refused LFM chips changed no output")
 
+    # A restage (the configured dwell staged again) of a pipeline with the raw and detection
+    # writers: a writer refuses it after the timeline has staged it, and the two dwells after
+    # it equal a run without that call.
+    out = refused(
+        rearm, pipeline, "restage-writers", "does not support restage", mode="refused_restage"
+    )
+    plain = rearm.run(pipeline, [{"start": None, "targets": None, "anchor": 0}], "restage-plain")
+    for k in range(2):
+        for writer in ("raw", "detections"):
+            same_directory(
+                dwell_directory(out, writer, collection, k),
+                dwell_directory(plain, writer, collection, k),
+                f"refused restage dwell {k} {writer}",
+            )
+    print("the refused restage changed no output")
+
     # A writer that cannot create its collection directory fails in apply: the fault is
     # latched, so push, step and re-arm all return it.
     out = rearm.run(
@@ -816,9 +999,13 @@ def refusals(rearm):
     )
     refused(rearm, stray, "stray", "pushed exactly once", mode="stray")
 
-    # A receiver phase-error effect keyed by the configured transmission IDs.
+    # A receiver phase-error effect keyed by the configured transmission IDs follows the
+    # timeline's IDs: each dwell equals a fresh run whose effect lists that dwell's IDs.
     phase = copy.deepcopy(pipeline)
     timing = phase["models"]["timeline"]["params"]["timing"]
+    largest = (
+        timing["first_transmission_id"] + timing["pulse_count"] + timing.get("fill_count", 0) - 1
+    )
     phase["models"]["phase_error"] = {
         "type": "curf.simulation.receiver.phase_error",
         "params": {
@@ -829,7 +1016,21 @@ def refusals(rearm):
         },
     }
     phase["stages"]["receive"]["models"]["effects"].append("phase_error")
-    refused(rearm, phase, "phase-error", "phase_error does not support re-arm")
+
+    def phase_reference(document, steps, k):
+        fresh = reference_pipeline(document, steps, k)
+        fresh["models"]["phase_error"]["params"]["first_transmission_id"] += k * largest
+        return fresh
+
+    compare_loop(
+        rearm,
+        phase,
+        closed_loop_plan(phase)[:2],
+        ("raw", "detections"),
+        "phase-error",
+        repeat=False,
+        reference=phase_reference,
+    )
 
     document, context = sea_clutter_pipeline(rearm)
     names = [
@@ -1538,6 +1739,7 @@ def main():
         "codes": codes,
         "codes_taper": codes_taper,
         "refusals": refusals,
+        "params": params,
         "motions": motions,
         "trajectories": trajectories,
         "trajectory_bodies": trajectory_bodies,

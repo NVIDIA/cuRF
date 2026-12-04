@@ -272,8 +272,9 @@ under a meter. Across the row the image is flat. Eight pulses at 50 m/s cover on
 flight, much too short a synthetic aperture to separate points 1 m apart along the track; a
 real SAR collection uses hundreds or thousands of pulses.
 
-The earlier blocks hold partial images: block 0 has 2 contributing pulses, block 1 has 4 and
-block 2 has 6. [SAR imaging](../../explanation/simulation/physics/sar-imaging.md) explains how the
+The earlier blocks are partial: their product metadata records 2, 4 and 6 contributing pulses
+for blocks 0, 1 and 2, and the image data file is written only for block 3, which completes the
+image. [SAR imaging](../../explanation/simulation/physics/sar-imaging.md) explains how the
 image is formed and normalized.
 
 ## What you did

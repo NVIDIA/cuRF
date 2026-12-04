@@ -10,7 +10,7 @@
 #   examples/simulation/tools/ocean-surface/study/realizations.sh RUN_NAME
 set -euo pipefail
 
-cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+cd "$(cd "$(dirname "$0")/../../../../.." && pwd)"
 run_name="${1:?usage: realizations.sh RUN_NAME}"
 output_dir="examples/simulation/tools/ocean-surface/data/output/${run_name}"
 ocean_dump="${OCEAN_DUMP:-build/ocean-surface/tools/ocean_surface/ocean_dump}"

@@ -19,6 +19,7 @@
  */
 #pragma once
 
+#include <bit>
 #include <curf/simulation/radio/receiver_effect.hpp>
 #include <vector>
 
@@ -63,7 +64,9 @@ namespace curf::scene::detail {
 
   // Zero the incident signal outside [begin_s, end_s) on the sample axis. It
   // acts on the incident signal only, so it comes before any noise or DC.
-  class ReceiveGate final : public radio::ReceiverEffectBase, public CollectionIndependent {
+  class ReceiveGate final : public radio::ReceiverEffectBase,
+                            public CollectionIndependent,
+                            public IParamUpdateModel {
    public:
     explicit ReceiveGate(const Params&);
     ModelInfo info() const noexcept override;
@@ -86,7 +89,9 @@ namespace curf::scene::detail {
   // the output description records the bandwidth used. Draws are keyed by (nominal transmission
   // ID, channel, 2 * sample) under the execution RNG key, so block splits
   // never change them. describe() records the resolved coefficient for apply.
-  class ThermalNoise final : public radio::ReceiverEffectBase, public CollectionIndependent {
+  class ThermalNoise final : public radio::ReceiverEffectBase,
+                             public CollectionIndependent,
+                             public IParamUpdateModel {
    public:
     enum class Mode : std::uint8_t { off, hardware, rms };
     explicit ThermalNoise(const Params&);
@@ -117,10 +122,15 @@ namespace curf::scene::detail {
 
   // Residual phase per nominal transmission: a quadratic and cubic
   // polynomial across the complete collection, or a table. The phasor
-  // exp(+i phase) is rounded to f32. It cannot be re-armed (no
-  // ICollectionStart): its table is keyed by the configured transmission IDs,
-  // which a later collection does not reuse.
-  class PhaseError final : public radio::ReceiverEffectBase {
+  // exp(+i phase) is rounded to f32. Its table is keyed by the configured
+  // transmission IDs. A collection start (re-arm or restage) moves every key
+  // by the collection's transmission_id_shift, so each phase stays with the
+  // same transmission of the collection, as in a pipeline configured with the
+  // IDs moved by that amount; a timeline that does not report the shift is
+  // refused.
+  class PhaseError final : public radio::ReceiverEffectBase,
+                           public ICollectionStart,
+                           public IParamUpdateModel {
    public:
     explicit PhaseError(const Params&);
     ModelInfo info() const noexcept override;
@@ -130,18 +140,36 @@ namespace curf::scene::detail {
                  const SignalBlock&,
                  SignalBlock&,
                  const ExecCtx&) const noexcept override;
+    // A known shift that keeps every key representable (positive outside dechirped FMCW).
+    Status check_collection_start(const CollectionStart& start) const noexcept override;
+    Status apply_collection_start(const CollectionStart& start) noexcept override;
 
    private:
     Status warm(cudaStream_t) noexcept override;
-    // Collection-order transmission IDs and their phasors; fixed after construction.
+    // Collection-order transmission IDs as configured and their phasors; fixed after
+    // construction.
     std::vector<std::int64_t> ids_;
     std::vector<c64> phasors_;
+    // The current collection's key of ids_[i] is ids_[i] + shift_; host state only.
+    std::int64_t shift_ = 0;
   };
 
-  // Real voltage gain error applied to signal, noise and DC.
-  class GainError final : public radio::ReceiverEffectBase, public CollectionIndependent {
+  // Real voltage gain error applied to signal, noise and DC. A re-arm can
+  // replace the gain in place (IParamUpdate); the receive stage then describes
+  // the chain again, so the noise power after it follows.
+  class GainError final : public radio::ReceiverEffectBase,
+                          public IParamUpdate,
+                          public CollectionIndependent,
+                          public IParamUpdateModel {
    public:
     explicit GainError(const Params&);
+    // Any gain the constructor accepts.
+    Status check_params(const Params& params) const noexcept override;
+    Status replace_params(const Params& params) noexcept override;
+    // The gain's bits: a restored gain gives its earlier value.
+    std::uint64_t params_revision() const noexcept override {
+      return std::bit_cast<std::uint32_t>(gain_);
+    }
     ModelInfo info() const noexcept override;
     std::uint32_t domains() const noexcept override { return kReceiveDomains; }
     Status describe(const SignalDescription&, SignalDescription&) const noexcept override;
@@ -157,7 +185,9 @@ namespace curf::scene::detail {
 
   // Lower-triangular IQ map I' = gain_i I, Q' = gain_q (sin(e) I + cos(e) Q).
   // Needs time-domain samples and, with noise present, circular input noise.
-  class IqImbalance final : public radio::ReceiverEffectBase, public CollectionIndependent {
+  class IqImbalance final : public radio::ReceiverEffectBase,
+                            public CollectionIndependent,
+                            public IParamUpdateModel {
    public:
     explicit IqImbalance(const Params&);
     ModelInfo info() const noexcept override;
@@ -174,7 +204,9 @@ namespace curf::scene::detail {
   };
 
   // Additive DC offset [I, Q] in sqrt(W); time-domain samples only.
-  class DcOffset final : public radio::ReceiverEffectBase, public CollectionIndependent {
+  class DcOffset final : public radio::ReceiverEffectBase,
+                         public CollectionIndependent,
+                         public IParamUpdateModel {
    public:
     explicit DcOffset(const Params&);
     ModelInfo info() const noexcept override;
@@ -191,7 +223,9 @@ namespace curf::scene::detail {
   };
 
   // Final complex correction coefficient multiplying every sample.
-  class Correction final : public radio::ReceiverEffectBase, public CollectionIndependent {
+  class Correction final : public radio::ReceiverEffectBase,
+                           public CollectionIndependent,
+                           public IParamUpdateModel {
    public:
     explicit Correction(const Params&);
     ModelInfo info() const noexcept override;
@@ -210,7 +244,9 @@ namespace curf::scene::detail {
   // Hard blanking: samples inside sorted, disjoint intervals become exact
   // zero (signal, noise and DC). The intervals are uploaded to runtime-owned
   // persistent device storage at prepare.
-  class ReceiveBlank final : public radio::ReceiverEffectBase, public CollectionIndependent {
+  class ReceiveBlank final : public radio::ReceiverEffectBase,
+                             public CollectionIndependent,
+                             public IParamUpdateModel {
    public:
     explicit ReceiveBlank(const Params&);
     ModelInfo info() const noexcept override;

@@ -162,6 +162,7 @@ namespace curf::complex_scene {
     constexpr ParamField kMeshSourceFields[] = {
         {.name = param_string("obj"), .schema = &kStringSchema},
         {.name = param_string("procedural"), .schema = &kProceduralSchema},
+        {.name = param_string("table"), .schema = &kStringSchema},
         {.name = param_string("materials"), .schema = &kStringSchema},
         {.name = param_string("material_map"), .schema = &kStringSchema},
         {.name = param_string("material_frequency_hz"), .schema = &kRealSchema},
@@ -172,9 +173,11 @@ namespace curf::complex_scene {
     constexpr ParamSchema kMeshSourceSchema{
         .type = ParamType::object,
         .description = param_string(
-            "Exactly one of obj (a Wavefront OBJ path) or procedural. Relative obj and "
-            "materials paths resolve against the process working directory (the repository "
-            "root for curf-run). Without materials every face is PEC; with it, every OBJ "
+            "Exactly one of obj (a Wavefront OBJ path), procedural, or table (a scattering-center "
+            "table file, scattered by curf.complex_scene.table; it takes no materials). Relative "
+            "obj, table and materials paths resolve against the process working directory (the "
+            "repository root for curf-run). Without materials every face is PEC; with it, every "
+            "OBJ "
             "material name must appear in the table, evaluated at material_frequency_hz, which is "
             "required with materials and refused without them. With material_map (a JSON file "
             "{\"material_map\": {label: {\"catalog_material\": name or null}}}), each OBJ label "
@@ -364,6 +367,18 @@ namespace curf::complex_scene {
             "in 256..2^24, default 2^20; results do not depend on it)."),
         .fields = kPoFields,
         .field_count = std::size(kPoFields)};
+    constexpr ParamField kTableFields[] = {
+        {.name = param_string("polarization"), .schema = &kPolarizationSchema, .required = true}};
+    constexpr ParamSchema kTable{
+        .type = ParamType::object,
+        .description = param_string(
+            "Scattering centers of the bound mesh model's table: once per collection, the bin of "
+            "the look direction toward the radar at the collection's middle transmission (mesh "
+            "frame); then, at every TX row, one carrier per center of that bin, posed with the "
+            "mesh, with the co-polarized element (polarization hh or vv, required; it must match "
+            "the antennas) of the center's S in the row's radar H/V basis."),
+        .fields = kTableFields,
+        .field_count = std::size(kTableFields)};
     constexpr ParamField kSbrFields[] = {
         {.name = param_string("polarization"), .schema = &kPolarizationSchema, .required = true},
         {.name = param_string("max_tile_m"), .schema = &kMaxTileSchema, .required = true},
@@ -521,6 +536,8 @@ namespace curf::complex_scene {
   const ParamSchema& po_schema() noexcept { return kPo; }
 
   const ParamSchema& sbr_schema() noexcept { return kSbr; }
+
+  const ParamSchema& table_schema() noexcept { return kTable; }
 
   const ParamSchema& scene_sbr_schema() noexcept { return kSceneSbr; }
 }  // namespace curf::complex_scene

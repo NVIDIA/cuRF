@@ -12,7 +12,10 @@
  *   expansion of a hand-written scenario: the simulation stages (schedule, scatter,
  *   synthesize, receive), their flows and every model they reach, each model's and stage's
  *   params normalized against its registered schema (defaults applied; integers and reals
- *   compared by value). The library's blocks carry the run identity of its run context. A
+ *   compared by value), apart from the one addition of the typed pipeline: with an analytic
+ *   pattern the timeline always has the receive reference H, which the scenario authors only
+ *   for a pattern that is already tilted. The library's blocks carry the run identity of its
+ *   run context. A
  *   SAR configuration (time domain) equals the expansion of the same scenario with mode sar
  *   and its required image section, and the pulse-Doppler pipeline of the same values.
  * - mapping.fmcw_trees: FMCW configurations (up and down sawtooth, triangle (pairs every
@@ -85,7 +88,19 @@
  *   the scenario expansion with the steered mounting, and runs; then, from geometry alone, a
  *   narrow Gaussian beam steered at a static target at a known azimuth and elevation gives the
  *   largest echo, and steering off by delta in azimuth or elevation lowers it by the two-way
- *   Gaussian exp(-8 ln 2 (delta / beamwidth)^2) within 1%.
+ *   Gaussian exp(-8 ln 2 (delta / beamwidth)^2) within 1%; each steer is applied in place.
+ * - mapping.steering: update_beam in place for analytic, polarized and table patterns, with
+ *   and without a mounting: before the first dwell, in azimuth and elevation, and back to
+ *   zero, each dwell reported in place and equal to the same dwell rebuilt; the first equals
+ *   a Simulator configured with the steered mounting, the second (analytic and polarized) the
+ *   YAML reference with it. With the direct path a steer that tilts the patterns is refused
+ *   (not_supported) and the next dwell equals a rebuilt one.
+ * - mapping.gain: update_receiver with a new gain in place for chains of noise and gain; noise,
+ *   gain, IQ and DC; and (receiver hardware build) STC, noise, filter, gain and an ADC of fixed
+ *   full scale: reported in place and equal, noise power included, to the dwell rebuilt and
+ *   the YAML reference; with an ADC scaled to the noise the gain rebuilds ("the pipeline
+ *   refused the in-place update"), and a gain with another receiver field rebuilds ("the
+ *   receiver changed").
  * - mapping.scenario: tests/simulator/scenario_pd.yaml (targets on sampled bodies, static
  *   platform) expanded by scenario::expand, reduced to its simulation stages and run through
  *   Session::configure_yaml with its own execution section: the typed dwell (targets on knots)
@@ -98,9 +113,9 @@
  *   one IQ value moved by 0.5e-6 of the peak must be accepted.
  *
  * Without the receiver hardware effects (CURF_BUILD_RECEIVER_HW=OFF), mapping.trees skips
- * their cases and mapping.receive_chain compares another chain; both print a SKIPPED line
- * naming what was left out, and mapping.trees still requires its minimum count of compared
- * configurations.
+ * their cases, mapping.receive_chain compares another chain and mapping.gain leaves out the
+ * chains with them; each prints a SKIPPED line naming what was left out, and mapping.trees still
+ * requires its minimum count of compared configurations.
  *
  * The pipeline comparisons rewrite the expansion's targets on sampled bodies into the point
  * scene's trajectory form (trajectory_form), the form the Simulator builds.
@@ -843,6 +858,50 @@ radar:
     return list;
   }
 
+  // `config` with another value in every field its waveform family, noise mode and
+  // phase-error mode do not read, the beam turned when both patterns are isotropic (in
+  // `beam`), a -0.0 jitter bound for a zero one, and a capacity of its own: none of it may
+  // change the generated pipeline.
+  sim::SimulatorConfig unread_changed(sim::SimulatorConfig c, sim::Beam& beam) {
+    using F = sim::WaveformFamily;
+    const F f = c.waveform.family;
+    change_unread(c.waveform);
+    change_unread(c.receiver);
+    if (c.timing.jitter_bound_s == 0) c.timing.jitter_bound_s = -0.0;
+    if (c.antenna.transmit.type == sim::AntennaType::isotropic &&
+        c.antenna.receive.type == sim::AntennaType::isotropic)
+      beam = {0.3, -0.1};
+    c.capacity.max_pulses = c.timing.pulses + 100;
+    switch (f) {
+      case F::phase_code:
+        c.capacity.max_chips = static_cast<std::int64_t>(c.waveform.chips.size()) + 3;
+        break;
+      case F::barker:
+      case F::barker13:
+        c.capacity.max_chips = 13;
+        break;
+      case F::polyphase:
+        c.capacity.max_chips = c.waveform.chip_count + 3;
+        break;
+      default:
+        c.capacity.max_chips = -5;  // not read without chips
+    }
+    return c;
+  }
+
+  // The one place the Simulator's pipeline departs from the scenario expansion: with an
+  // analytic pattern, which a beam in elevation tilts, the timeline always has a receive
+  // reference, H, where the scenario authors one only for a pattern already tilted.
+  void with_steering_reference(ParamTree& expanded, const sim::SimulatorConfig& config) {
+    if (config.antenna.transmit.type != sim::AntennaType::analytic &&
+        config.antenna.receive.type != sim::AntennaType::analytic)
+      return;
+    ParamTree* params = expanded.find("models")->find("timeline")->find("params");
+    if (!params->find("nominal_rx_jones"))
+      params->set("nominal_rx_jones",
+                  ParamTree::list({ParamTree::list({1.0, 0.0}), ParamTree::list({0.0, 0.0})}));
+  }
+
   // Configurations mapping.trees compares without the receiver hardware effects: 29 of the
   // 35 cases (their six cases, STC, filter, three ADC scales and the whole chain, come on top).
   constexpr int kMinimumCompared = 29;
@@ -866,9 +925,34 @@ radar:
         text.replace(text.find("  target_capacity: 4"), 20, "  target_capacity: 4\n  rcs_seed: 7");
       const ParamTree typed =
           simulation_part(typed_pipeline(config, {{Epoch{kEpoch}, base.times}, targets}), schemas);
-      const ParamTree expanded = simulation_part(trajectory_form(expand(text)), schemas);
+      ParamTree expanded = simulation_part(trajectory_form(expand(text)), schemas);
+      with_steering_reference(expanded, config);
       const std::string diff = difference(typed, expanded, "$");
       require(diff.empty(), c.name + ": the typed pipeline differs at " + diff);
+      // The fields the pipeline does not read leave the whole pipeline as it is; the capacity
+      // adds only the waveform's chip_capacity, when max_chips is above the code's length.
+      const sim::TargetUpdate update{{Epoch{kEpoch}, base.times}, targets};
+      sim::Beam beam;
+      const sim::SimulatorConfig unread = unread_changed(config, beam);
+      ParamTree expected = typed_pipeline(config, update);
+      detail::WaveformData owned;
+      config::Error owned_error{};
+      require(is_ok(detail::own_waveform(config.waveform,
+                                         config.mode,
+                                         config.domain,
+                                         owned,
+                                         owned_error)),
+              "own_waveform");
+      if (const std::int64_t length = detail::code_length(owned);
+          length > 0 && unread.capacity.max_chips > length)
+        expected.find("models")
+            ->find("waveform")
+            ->find("params")
+            ->set("chip_capacity", unread.capacity.max_chips);
+      const std::string unread_diff =
+          difference(expected, typed_pipeline(unread, update, beam), "$");
+      require(unread_diff.empty(),
+              c.name + ": a field the pipeline does not read changed it at " + unread_diff);
       ++compared;
     }
     // Without the receiver hardware effects their cases are skipped, by name; the others must
@@ -1412,6 +1496,19 @@ radar:
     return sum;
   }
 
+  // The route last_dwell() reports, and its reason.
+  void reported(const Simulator& simulator,
+                sim::DwellRoute route,
+                const std::string& reason,
+                const std::string& label) {
+    sim::DwellReport report;
+    ok(simulator.last_dwell(report), simulator, label + ": last_dwell");
+    require(report.route == route && std::string(report.reason) == reason,
+            label + ": last_dwell reports route " + std::to_string(static_cast<int>(report.route)) +
+                " (\"" + report.reason + "\"), expected " +
+                std::to_string(static_cast<int>(route)) + " (\"" + reason + "\")");
+  }
+
   // Steering with a non-identity mounting on polarized and table patterns: the typed pipeline
   // equals the scenario expansion with the steered mounting R_z(az) R_y(-el) q_m, and both
   // run. Then the convention itself, from geometry alone: a narrow Gaussian beam steered at a
@@ -1515,6 +1612,8 @@ radar:
       ok(simulator.update_targets({{Epoch{kEpoch}, times}, {&target, 1}}), simulator, "target");
       ok(simulator.update_beam({az, el}), simulator, "update_beam");
       ok(simulator.execute(), simulator, "steered dwell");
+      // The steer is applied in place, to the pipeline setup() built.
+      reported(simulator, sim::DwellRoute::in_place, "", "steered dwell");
       return power(typed_dwell(simulator));
     };
     const double ln2 = std::log(2.0);
@@ -3790,6 +3889,323 @@ radar:
     compare_tree("metacentric heights, an ellipse, another step", gm, targets, gm_text);
   }
 
+  void force_rebuilds(Simulator& simulator) {
+    require(detail::set_probe(simulator, {.force_rebuild = true}), "set_probe");
+  }
+
+  // The mounting a beam gives a pattern, as the Simulator forms it: R_z(az) R_y(-el) q_m, with
+  // no factor for a zero angle or an identity mounting.
+  Quat steer(const Quat& mounting, const sim::Beam& beam) {
+    if (beam.azimuth_rad == 0 && beam.elevation_rad == 0) return mounting;
+    const Quat az{std::cos(beam.azimuth_rad / 2), 0, 0, std::sin(beam.azimuth_rad / 2)};
+    const Quat el{std::cos(beam.elevation_rad / 2), 0, -std::sin(beam.elevation_rad / 2), 0};
+    const Quat turn = beam.elevation_rad == 0 ? az : beam.azimuth_rad == 0 ? el : hamilton(az, el);
+    const bool unmounted =
+        mounting[0] == 1 && mounting[1] == 0 && mounting[2] == 0 && mounting[3] == 0;
+    return unmounted ? turn : hamilton(turn, mounting);
+  }
+
+  // update_beam applied in place (antennas that replace their mounting, IParamUpdate) for
+  // analytic, polarized and table patterns, with and without a mounting: a steer before the
+  // first dwell (a restage of the pipeline setup() built), a steer in azimuth and elevation
+  // (which tilts every pattern) and the steer back to zero are each reported in place and
+  // equal the same dwells rebuilt; the first equals a Simulator configured with the steered
+  // mounting, and the second, for the analytic and polarized patterns, the YAML reference with
+  // that mounting. Then the direct path, which needs scalar patterns: a steer in azimuth is in
+  // place, one that tilts the patterns is refused by the pipeline built for it (not_supported),
+  // and the previous pipeline, restored, runs the next dwell as a rebuilt one would.
+  void steering() {
+    Base base;
+    Store store;
+    const Quat identity{1.0, 0.0, 0.0, 0.0};
+    const Quat yaw{0.9950041652780258, 0.0, 0.0, 0.09983341664682815};
+    const Quat pitch{0.9987502603949663, 0.0, 0.04997916927067833, 0.0};
+    const std::string gaussian =
+        "family: gaussian, az_beamwidth_rad: 0.6, el_beamwidth_rad: 0.8, power_gain: 1000.0";
+    struct Pattern {
+      std::string name;
+      std::function<void(sim::AntennaPattern&)> typed;
+      Quat mounting;
+      std::string yaml;  ///< the YAML model with "{q}" for its mounting; empty: no reference
+    };
+    const auto analytic = [](sim::AntennaPattern& p) {
+      p = {.type = sim::AntennaType::analytic,
+           .family = sim::PatternFamily::gaussian,
+           .az_beamwidth_rad = 0.6,
+           .el_beamwidth_rad = 0.8,
+           .power_gain = 1000.0};
+    };
+    const auto table = [&](sim::AntennaPattern& p) {
+      p = {.type = sim::AntennaType::table, .power_gain = 1000.0};
+      p.table = {.reference_frequency_hz = 9.5e9,
+                 .azimuth_rad = store.az,
+                 .elevation_rad = store.el,
+                 .field_h = store.field_h,
+                 .field_v = store.field_v,
+                 .outside_h = {0.01, 0.0},
+                 .outside_v = {0.0, 0.0}};
+    };
+    const auto polarized = [](sim::AntennaPattern& p) {
+      p = {.type = sim::AntennaType::polarized,
+           .family = sim::PatternFamily::gaussian,
+           .az_beamwidth_rad = 0.6,
+           .el_beamwidth_rad = 0.8,
+           .power_gain = 1000.0};
+    };
+    const std::string polarized_yaml = "{type: curf.simulation.antenna.polarized, params: {" +
+                                       gaussian +
+                                       ", polarization: {kind: H}, pattern_to_body: {q}}}";
+    const std::vector<Pattern> patterns{
+        {"analytic gaussian",
+         analytic,
+         identity,
+         "{type: curf.simulation.antenna.analytic, params: {" + gaussian +
+             ", pattern_to_body: {q}}}"},
+        {"analytic gaussian with a yaw mounting",
+         analytic,
+         yaw,
+         "{type: curf.simulation.antenna.analytic, params: {" + gaussian +
+             ", pattern_to_body: {q}}}"},
+        {"analytic cos_n with a pitch mounting",
+         [](sim::AntennaPattern& p) {
+           p = {.type = sim::AntennaType::analytic,
+                .family = sim::PatternFamily::cos_n,
+                .az_exponent = 2.0,
+                .el_exponent = 3.0,
+                .power_gain = 1000.0};
+         },
+         pitch,
+         ""},
+        {"polarized gaussian", polarized, identity, polarized_yaml},
+        {"polarized gaussian with a yaw mounting", polarized, yaw, polarized_yaml},
+        {"table", table, identity, ""},
+        {"table with a yaw mounting", table, yaw, ""}};
+    const std::vector<sim::Beam> beams{{0.1, 0.05}, {-0.15, 0.1}, {0.0, 0.0}};
+    const auto configured = [&](const Pattern& pattern, const Quat& mounting) {
+      sim::SimulatorConfig config = base.config();
+      pattern.typed(config.antenna.transmit);
+      config.antenna.transmit.pattern_to_body = mounting;
+      config.antenna.receive = config.antenna.transmit;
+      if (config.antenna.transmit.type == sim::AntennaType::table)
+        config.antenna.nominal_rx_jones = {{{1.0, 0.0}, {0.0, 0.0}}};
+      return config;
+    };
+    for (const Pattern& pattern : patterns) {
+      const sim::SimulatorConfig config = configured(pattern, pattern.mounting);
+      std::vector<Dwell> in_place, rebuilt;
+      for (const bool forced : {false, true}) {
+        Simulator simulator;
+        ok(simulator.setup(config), simulator, pattern.name + ": setup");
+        if (forced) force_rebuilds(simulator);
+        ok(simulator.update_targets(base.targets()), simulator, pattern.name + ": targets");
+        for (std::size_t k = 0; k < beams.size(); ++k) {
+          const std::string label = pattern.name + ", dwell " + std::to_string(k);
+          ok(simulator.update_beam(beams[k]), simulator, label + ": update_beam");
+          ok(simulator.execute(), simulator, label);
+          if (forced)
+            reported(simulator,
+                     sim::DwellRoute::rebuilt,
+                     "rebuilds forced by the test probe",
+                     label);
+          else
+            reported(simulator, sim::DwellRoute::in_place, "", label);
+          (forced ? rebuilt : in_place).push_back(typed_dwell(simulator));
+        }
+      }
+      for (std::size_t k = 0; k < beams.size(); ++k)
+        same(in_place[k], rebuilt[k], pattern.name + ", dwell " + std::to_string(k) + " rebuilt");
+      require(in_place[1].iq != in_place[0].iq && in_place[2].iq != in_place[1].iq,
+              pattern.name + ": steering changed nothing");
+      // The first dwell against a Simulator configured with the steered mounting.
+      Simulator mounted;
+      ok(mounted.setup(configured(pattern, steer(pattern.mounting, beams[0]))),
+         mounted,
+         pattern.name + ": setup mounted");
+      ok(mounted.update_targets(base.targets()), mounted, pattern.name + ": mounted targets");
+      ok(mounted.execute(), mounted, pattern.name + ": mounted dwell");
+      same(in_place[0], typed_dwell(mounted), pattern.name + ": against the steered mounting");
+      // The second against the YAML reference with that mounting, collection 2, offset 64.
+      if (!pattern.yaml.empty()) {
+        std::string model = pattern.yaml;
+        model.replace(model.find("{q}"), 3, quaternion_text(steer(pattern.mounting, beams[1])));
+        Overrides edits{{"models.tx_antenna", model},
+                        {"models.rx_antenna", model},
+                        {"models.timeline.params.nominal_rx_jones", "[[1.0, 0.0], [0.0, 0.0]]"}};
+        const Overrides moved = identity_overrides(2, 64, kEpoch + 6400000);
+        edits.insert(edits.end(), moved.begin(), moved.end());
+        same(in_place[1], run_reference(edits, 64, 1, 256).front(), pattern.name + ": YAML");
+      }
+      std::printf("%s: steered in place, equal to rebuilt and configured dwells\n",
+                  pattern.name.c_str());
+    }
+
+    // The direct path (from a transmitter 0.1 m from the one receive element) needs scalar
+    // patterns.
+    sim::SimulatorConfig direct = configured(patterns[0], identity);
+    direct.advanced.synthesis.direct_path = true;
+    const std::vector<std::array<double, 3>> element{{0.0, 0.0, 0.0}};
+    direct.antenna.array = sim::ReceiveArray{element, std::array<double, 3>{0.1, 0.0, 0.0}};
+    const auto run_direct = [&](bool forced, bool tilt) {
+      Simulator simulator;
+      ok(simulator.setup(direct), simulator, "direct path: setup");
+      if (forced) force_rebuilds(simulator);
+      ok(simulator.update_targets(base.targets()), simulator, "direct path: targets");
+      ok(simulator.execute(), simulator, "direct path: dwell 0");
+      ok(simulator.update_beam({0.1, 0.0}), simulator, "direct path: azimuth");
+      ok(simulator.execute(), simulator, "direct path: dwell 1");
+      if (!forced) reported(simulator, sim::DwellRoute::in_place, "", "direct path, azimuth");
+      const Dwell before = typed_dwell(simulator);
+      if (tilt) {
+        ok(simulator.update_beam({0.1, 0.05}), simulator, "direct path: elevation");
+        const Status status = simulator.execute();
+        require(status.code == StatusCode::not_supported &&
+                    std::string(simulator.last_error().message).find("direct path") !=
+                        std::string::npos,
+                std::string("direct path: a tilting steer was not refused: ") +
+                    simulator.last_error().message);
+        std::printf("direct path, a tilting steer: refused (%s)\n", simulator.last_error().message);
+        same(typed_dwell(simulator), before, "direct path: the last dwell after the refusal");
+        ok(simulator.update_beam({0.1, 0.0}), simulator, "direct path: azimuth again");
+      }
+      ok(simulator.execute(), simulator, "direct path: dwell 2");
+      if (!forced) reported(simulator, sim::DwellRoute::in_place, "", "direct path, after");
+      return typed_dwell(simulator);
+    };
+    same(run_direct(false, true), run_direct(true, false), "direct path: dwell 2 after a refusal");
+    std::printf("direct path: a tilting steer is refused, and the pipeline is unchanged\n");
+  }
+
+  // The receiver gain applied in place: for chains with noise before the gain and, as the
+  // receiver orders them, each other effect after it (IQ and DC; STC, filter and an ADC of
+  // fixed full scale in the receiver hardware build), a new gain is reported in place and
+  // equals, noise power included, the same dwell rebuilt and the YAML reference configured with
+  // it. An ADC whose step follows the noise at its input (noise_lsb) cannot take another step
+  // in place: the dwell rebuilds ("the pipeline refused the in-place update") and equals its
+  // reference. A gain together with another receiver field rebuilds ("the receiver changed").
+  void gain() {
+    Base base;
+    struct Chain {
+      std::string name;
+      std::function<void(sim::Receiver&)> typed;
+      std::string effects;  ///< the receive stage's effect list in the reference
+      Overrides models;     ///< the reference's other effect models
+      bool hardware = false;
+      bool in_place = true;
+    };
+    const std::string stc =
+        "{type: curf.receiver_hw.stc, params: {range_m: 1000.0, exponent: 4.0, "
+        "max_attenuation_db: 60.0}}";
+    const std::string filter =
+        "{type: curf.receiver_hw.filter, params: {family: butterworth, order: 5, "
+        "compensate_delay: true}}";
+    const std::vector<Chain> chains{
+        {"noise and gain", [](sim::Receiver&) {}, "[receiver_noise, receiver_gain]", {}},
+        {"noise, gain, IQ and DC",
+         [](sim::Receiver& r) {
+           r.iq = sim::IqImbalance{1.1, 0.9, 0.05};
+           r.dc_sqrt_w = {{1e-6, -1e-6}};
+         },
+         "[receiver_noise, receiver_gain, receiver_iq, receiver_dc]",
+         {{"models.receiver_iq",
+           "{type: curf.simulation.receiver.iq_imbalance, params: {gain_i: 1.1, gain_q: 0.9, "
+           "quadrature_error_rad: 0.05}}"},
+          {"models.receiver_dc",
+           "{type: curf.simulation.receiver.dc_offset, params: {dc_sqrt_w: [1.0e-6, "
+           "-1.0e-6]}}"}}},
+        {"STC, noise, filter, gain and a full-scale ADC",
+         [](sim::Receiver& r) {
+           r.stc = sim::Stc{1000.0, 4.0, 60.0};
+           r.filter = sim::Filter{};
+           r.adc = sim::Adc{.bits = 12, .full_scale_sqrt_w = 1e-4};
+         },
+         "[receiver_stc, receiver_noise, receiver_filter, receiver_gain, receiver_adc]",
+         {{"models.receiver_stc", stc},
+          {"models.receiver_filter", filter},
+          {"models.receiver_adc",
+           "{type: curf.receiver_hw.adc, params: {bits: 12, full_scale_sqrt_w: 1.0e-4}}"}},
+         true},
+        {"STC, noise, filter, gain and an ADC scaled to the noise",
+         [](sim::Receiver& r) {
+           r.stc = sim::Stc{1000.0, 4.0, 60.0};
+           r.filter = sim::Filter{};
+           r.adc = sim::Adc{.bits = 12, .noise_lsb = 2.0};
+         },
+         "[receiver_stc, receiver_noise, receiver_filter, receiver_gain, receiver_adc]",
+         {{"models.receiver_stc", stc},
+          {"models.receiver_filter", filter},
+          {"models.receiver_adc",
+           "{type: curf.receiver_hw.adc, params: {bits: 12, noise_lsb: 2.0}}"}},
+         true,
+         false}};
+    const auto reference = [&](const Chain& chain, double gain_value) {
+      Overrides edits{
+          {"models.receiver_gain",
+           "{type: curf.simulation.receiver.gain, params: {gain: " + real(gain_value) + "}}"},
+          {"stages.receive.models.effects", chain.effects}};
+      edits.insert(edits.end(), chain.models.begin(), chain.models.end());
+      const Overrides moved = identity_overrides(2, 64, kEpoch + 6400000);
+      edits.insert(edits.end(), moved.begin(), moved.end());
+      return run_reference(edits, 64, 1, 256).front();
+    };
+    for (const Chain& chain : chains) {
+      if (chain.hardware && !detail::receiver_hardware_available()) {
+        std::printf("SKIPPED (receiver hardware effects not built): %s\n", chain.name.c_str());
+        continue;
+      }
+      sim::SimulatorConfig config = base.config();
+      config.receiver.gain = 2.0;
+      chain.typed(config.receiver);
+      std::vector<Dwell> dwells;
+      for (const bool forced : {false, true}) {
+        Simulator simulator;
+        ok(simulator.setup(config), simulator, chain.name + ": setup");
+        if (forced) force_rebuilds(simulator);
+        ok(simulator.update_targets(base.targets()), simulator, chain.name + ": targets");
+        ok(simulator.execute(), simulator, chain.name + ": dwell 0");
+        const Dwell first = typed_dwell(simulator);
+        sim::Receiver receiver = config.receiver;
+        receiver.gain = 3.0;
+        ok(simulator.update_receiver(receiver), simulator, chain.name + ": gain");
+        ok(simulator.execute(), simulator, chain.name + ": dwell 1");
+        if (forced)
+          reported(simulator,
+                   sim::DwellRoute::rebuilt,
+                   "rebuilds forced by the test probe",
+                   chain.name + ", forced");
+        else if (chain.in_place)
+          reported(simulator, sim::DwellRoute::in_place, "", chain.name + ", a gain");
+        else
+          reported(simulator,
+                   sim::DwellRoute::rebuilt,
+                   "the pipeline refused the in-place update",
+                   chain.name + ", a gain");
+        dwells.push_back(typed_dwell(simulator));
+        require(dwells.back().noise_power != first.noise_power,
+                chain.name + ": the gain left the noise power unchanged");
+      }
+      same(dwells[0], dwells[1], chain.name + ": a gain against the dwell rebuilt");
+      same(dwells[0], reference(chain, 3.0), chain.name + ": a gain against its reference");
+      signal_present(dwells[0], chain.name);
+      std::printf("%s: a new gain %s, equal to rebuilt and configured dwells\n",
+                  chain.name.c_str(),
+                  chain.in_place ? "in place" : "rebuilt");
+    }
+
+    // A gain together with another receiver field.
+    Simulator simulator;
+    sim::SimulatorConfig config = base.config();
+    config.receiver.gain = 2.0;
+    ok(simulator.setup(config), simulator, "gain and noise: setup");
+    ok(simulator.execute(), simulator, "gain and noise: dwell 0");
+    sim::Receiver receiver = config.receiver;
+    receiver.gain = 3.0;
+    receiver.noise->temperature_k = 300.0;
+    ok(simulator.update_receiver(receiver), simulator, "gain and noise");
+    ok(simulator.execute(), simulator, "gain and noise: dwell 1");
+    reported(simulator, sim::DwellRoute::rebuilt, "the receiver changed", "a gain and the noise");
+    std::printf("a gain with another receiver field: rebuilt\n");
+  }
+
   const std::map<std::string, std::function<void()>> kChecks{
       {"mapping.trees", trees},
       {"mapping.sea_trees", sea_trees},
@@ -3801,6 +4217,8 @@ radar:
       {"mapping.bistatic_trees", bistatic_trees},
       {"mapping.fmcw_trees", fmcw_trees},
       {"mapping.sar_fd_trees", sar_fd_trees},
+      {"mapping.steering", steering},
+      {"mapping.gain", gain},
       {"mapping.receive_chain", receive_chain},
       {"mapping.analytic", analytic},
       {"mapping.beam", beam},

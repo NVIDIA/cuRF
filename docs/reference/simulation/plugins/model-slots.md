@@ -49,6 +49,7 @@ Model slots (from `curf-run --describe`; "shipped class only" and the capability
 | `curf.complex_scene.mesh` | `kinematics`: IKinematics (1.0), opt, list |
 | `curf.complex_scene.points`, `curf.complex_scene.po` | `scene`: IComplexSceneMesh (1.0), shipped class only |
 | `curf.complex_scene.sbr` | `scene`: IComplexSceneMesh (1.0), shipped class only; `timeline`: ITimeline (1.0); `platform`: IKinematics (1.0) |
+| `curf.complex_scene.table` | `scene`: IComplexSceneMesh (1.0), shipped class only; `timeline`: ITimeline (1.0); `platform`: IKinematics (1.0); `waveform`: IWaveform (1.0) |
 | `curf.complex_scene.scene_sbr` | `meshes`: IComplexSceneMesh (1.0), list, shipped class only; `surface`: IEnvironmentModel (1.0), opt; `timeline`: ITimeline (1.0); `platform`: IKinematics (1.0) |
 
 `IComplexSceneMesh` is an interface ID with no class of that name. Composition
@@ -79,7 +80,7 @@ class or interface and refuse anything else at setup:
 | --- | --- | --- |
 | `reference` of `curf.simulation.sar.image`, `curf.simulation.sar.image_td` | `curf.simulation.sar.matched_fd`, `curf.simulation.sar.matched_td` | "SAR reference needs the installed reference model" (`bind_sar_reference`, `src/simulator/plugins/simulation/sar/matched_reference.cpp`). `ISarImageReference` has no public interface class. |
 | `reference` of `curf.simulation.io.block_writer` | the same two models | "SAR reference is not sealed" (`match_sar_reference`, same file), on the first block rather than at setup |
-| `scene` of `curf.complex_scene.points`, `.po`, `.sbr` | `curf.complex_scene.mesh` | "complex scene mechanism needs a complex_scene mesh model" (`src/simulator/plugins/complex_scene/stage/mechanism.cpp`) |
+| `scene` of `curf.complex_scene.points`, `.po`, `.sbr`, `.table` | `curf.complex_scene.mesh` | "complex scene mechanism needs a complex_scene mesh model" (`src/simulator/plugins/complex_scene/stage/mechanism.cpp`) |
 | `meshes` of `curf.complex_scene.scene_sbr` | `curf.complex_scene.mesh` | "complex scene scene_sbr meshes must be complex_scene meshes" (`src/simulator/plugins/complex_scene/stage/scene_mechanism.cpp`) |
 | `terrain` of `curf.terrain.clutter` | `curf.terrain.surface` | "terrain clutter needs curf.terrain.surface in its terrain slot" (`src/simulator/plugins/terrain/mechanism/clutter_mechanism.cpp`) |
 | `objects` of `curf.terrain.clutter` | `curf.terrain.placement` on the clutter's terrain | "terrain clutter objects must be curf.terrain.placement models on the clutter's terrain surface" (same file) |

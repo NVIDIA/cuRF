@@ -531,7 +531,16 @@ execution:
       configured(session.prepare(identity, run_context.owner(), error), error, "session prepare");
       require(session.block_count() == 4, "the memory plan did not give four blocks");
       run_dwell(session, record);
+      // The memory plan runs blocks of 8 windows, and the authored block of 32 stays for
+      // authored_block_at. A re-arm bounds only the running blocks by their storage: the
+      // authored header keeps its 32 rows, and all four blocks of the next dwell run.
       configured(session.rearm({}), error, "rearm");
+      require(session.block_count() == 4, "the re-armed dwell did not keep four blocks");
+      BlockHeader authored{};
+      require(session.authored_block_count() == 1 &&
+                  is_ok(session.authored_block_at(0, authored)) && authored.window_count == 32 &&
+                  authored.tx_count == 32,
+              "the re-arm changed the authored block's rows");
       run_dwell(session, record);
       require(is_ok(session.close()), "session close");
       // After close and before the Session's streams are destroyed.

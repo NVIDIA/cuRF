@@ -128,7 +128,7 @@ if(NOT last_stdout MATCHES "\"valid\":true")
   message(FATAL_ERROR "overlap: --validate did not report valid: ${last_stdout}")
 endif()
 # Errors that validating the expansion finds name the scenario key the user wrote, then the
-# pipeline path in parentheses (P044): name|scenario|scenario path|pipeline path|--set...
+# pipeline path in parentheses: name|scenario|scenario path|pipeline path|--set...
 set(clutter_scenario "examples/simulation/scenarios/land-clutter/pulse-doppler/surveillance-pd.yaml")
 set(origin_cases
   "peak power|${pd_scenario}|$.radar.peak_power_w|$.models.timeline.params.peak_power_w|radar.peak_power_w=-5"

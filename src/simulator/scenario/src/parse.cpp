@@ -363,8 +363,9 @@ namespace curf::scenario_detail {
     // with `materials` and no material_frequency_hz the carrier is that frequency. The pose is
     // the linear motion of position_m, velocity_m_s and attitude (as a platform's), a
     // `kinematics` body, or a `terrain.objects` placement (`placement`), one of the three.
-    // `scattering` is {method: po | sbr | scene, ...}: the other keys are the po or sbr
-    // mechanism's params; a scene mesh takes its controls from mesh_scene.
+    // `scattering` is {method: po | sbr | table | scene, ...}: the other keys are the po, sbr or
+    // table mechanism's params; a scene mesh takes its controls from mesh_scene. Method table
+    // needs `mesh.table` (a scattering-center table), and a table is scattered only by it.
     Mesh parse_mesh(const std::string& name, const Params& value, const Scenario& scenario) {
       Reader reader(value, "$.meshes." + name);
       Mesh mesh;
@@ -422,9 +423,16 @@ namespace curf::scenario_detail {
         const Node* method = block.find("method");
         if (method == nullptr) reject(path + ".method", "required key is missing");
         if (method->kind() != Node::Kind::string ||
-            (method->string() != "po" && method->string() != "sbr" && method->string() != "scene"))
-          reject(path + ".method", "expected po, sbr or scene");
+            (method->string() != "po" && method->string() != "sbr" && method->string() != "table" &&
+             method->string() != "scene"))
+          reject(path + ".method", "expected po, sbr, table or scene");
         mesh.method = method->string();
+        const bool table = mesh.mesh.find("table") != nullptr;
+        if (mesh.method == "table" && !table)
+          reject(path + ".method", "method table needs mesh.table, a scattering-center table");
+        if (mesh.method != "table" && table)
+          reject(path + ".method",
+                 "a mesh with mesh.table is scattered by method table, which reads the table");
         if (block.find("polarization")) reject(path + ".polarization", kDerivedMeshPolarization);
         mesh.scattering = without(block, {"method"});
         if (mesh.method == "scene" && !mesh.scattering.entries().empty())
@@ -580,7 +588,7 @@ namespace curf::scenario_detail {
         std::vector<std::string> names{mesh_model(mesh.name)};
         if (mesh.placement == MeshPlacement::linear)
           names.push_back(mesh_model(mesh.name) + "_motion");
-        if (mesh.method == "po" || mesh.method == "sbr")
+        if (mesh.method == "po" || mesh.method == "sbr" || mesh.method == "table")
           names.push_back(mesh_model(mesh.name) + "_" + mesh.method);
         for (const std::string& name : names) {
           for (const auto& [model, owner] : derived)
@@ -635,18 +643,22 @@ namespace curf::scenario_detail {
             reject("$.terrain.objects." + object.name,
                    "an object that does not shadow the clutter (shadow: false) must place a mesh");
         }
-      if (scenario.meshes.empty()) return;
+      // Table targets are per-transmission points, which synthesis's look-back check covers;
+      // the other complex-scene mechanisms refuse look-back transmissions.
+      if (std::ranges::all_of(scenario.meshes,
+                              [](const Mesh& mesh) { return mesh.method == "table"; }))
+        return;
       if (scenario.radar.history_pulses > 0)
         reject("$.radar.history_pulses",
-               "must be 0 with meshes: the complex-scene mechanisms refuse look-back "
-               "transmissions");
+               "must be 0 with meshes other than method table: the complex-scene mechanisms "
+               "po, sbr and scene refuse look-back transmissions");
       if (scenario.mode == Mode::fmcw) {
         const Node* history = scenario.radar.ramp.schedule.find("history_ramps");
         if ((history != nullptr) && history->kind() == Node::Kind::integer &&
             history->integer() > 0)
           reject("$.radar.ramp.history_ramps",
-                 "must be 0 with meshes: the complex-scene mechanisms refuse look-back "
-                 "transmissions");
+                 "must be 0 with meshes other than method table: the complex-scene mechanisms "
+                 "po, sbr and scene refuse look-back transmissions");
       }
     }
 

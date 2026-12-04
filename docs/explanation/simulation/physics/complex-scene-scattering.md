@@ -61,7 +61,8 @@ may also omit a label's faces):
 **Ray tracing** (`src/simulation/complex_scene/trace/`). NVIDIA OptiX 9.0 builds a triangle
 acceleration structure per mesh. Candidate hits are re-evaluated in double precision
 (Möller–Trumbore); a hit counts when its distance is in (0, max]. Without OptiX at build time
-the plug-in is not built.
+the plug-in is built without the ray-traced methods and runs only scatterer tables
+([limits](#limits)).
 
 **Single-bounce PO** (`po`, and the PO part of `sbr` and `scene_sbr`):
 
@@ -492,8 +493,9 @@ Shipped configs that use this plug-in with tracked assets (validate each with
 
 ## Limits
 
-- Requires OptiX 9.0 at build time and a driver that supports it; without it the plug-in is
-  not built.
+- PO, SBR and the scene solver require OptiX 9.0 at build time and a driver that supports
+  it. Without it the plug-in still reads scatterer tables (`method: table`), which need no ray
+  tracing, and refuses the other methods.
 - HH or VV only; no cross-polarization.
 - Up to 512 windows per block, no receive history, transmit and window counts equal; device 0
   and round-to-nearest mode.

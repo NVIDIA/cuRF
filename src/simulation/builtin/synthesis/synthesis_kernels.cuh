@@ -10,6 +10,7 @@
 
 #include "radio/device_math.cuh"
 #include "synthesis/kernel_parameters.hpp"
+#include "synthesis/synthesis_pulse.hpp"
 
 namespace curf::scene::detail {
   using radio::disjoint_views;
@@ -69,7 +70,7 @@ namespace curf::scene::detail {
 
       // Integer hold rounds receive time and floors propagation delay. Outside
       // the pulse the shape is zero and the carrier phase is not evaluated.
-      __device__ Response evaluate(const PulseBlock&,
+      __device__ Response evaluate(const SynthesisPulse&,
                                    const SignalBlockHeader& header,
                                    const Path& path,
                                    PhaseClock clock,
@@ -100,7 +101,7 @@ namespace curf::scene::detail {
                kSpeedOfLight;
       }
 
-      __device__ Response evaluate(const PulseBlock& pulse,
+      __device__ Response evaluate(const SynthesisPulse& pulse,
                                    const SignalBlockHeader& header,
                                    const Path& path,
                                    PhaseClock clock,
@@ -138,7 +139,7 @@ namespace curf::scene::detail {
 
       __device__ c128 coefficient(c128 value) const { return cuda::std::conj(value); }
 
-      __device__ Response evaluate(const PulseBlock& pulse,
+      __device__ Response evaluate(const SynthesisPulse& pulse,
                                    const SignalBlockHeader& header,
                                    const Path& path,
                                    PhaseClock clock,
@@ -188,7 +189,7 @@ namespace curf::scene::detail {
     // With PD receive history, the first source a window at receive_time_s
     // hears: the first whose transmission lies within lookback_s of it.
     // Sources are in time order, so a binary search over the cached clocks.
-    __device__ std::size_t first_history_source(const PulseBlock& pulse,
+    __device__ std::size_t first_history_source(const SynthesisPulse& pulse,
                                                 double receive_time_s,
                                                 double lookback_s) {
       std::size_t left = 0, right = pulse.header.tx_count;
@@ -205,7 +206,7 @@ namespace curf::scene::detail {
     // Choose a contiguous range of source rows. DDM groups are ramp-major,
     // so both ramps of a triangle still have their own source rows.
     template <class Evaluator>
-    __device__ void source_bounds(const PulseBlock& pulse,
+    __device__ void source_bounds(const SynthesisPulse& pulse,
                                   const Evaluator& response,
                                   std::size_t nominal,
                                   bool history,
@@ -243,7 +244,7 @@ namespace curf::scene::detail {
     // transmitter's velocity on the transmit leg, the window receiver's on the
     // receive leg (array elements share it). Transmission-to-transmission
     // motion is already in the geometry; positions and legs stay fixed within it.
-    __device__ void motion_rates(const PulseBlock& pulse,
+    __device__ void motion_rates(const SynthesisPulse& pulse,
                                  const CarrierBatch& batch,
                                  std::size_t row,
                                  const Path& path,
@@ -279,19 +280,13 @@ namespace curf::scene::detail {
     // transmit time. Without receive history that time is zero; with it, an
     // earlier source's echo would otherwise count the receiver's motion twice
     // (once in the pose, once in motion_rates).
-    __device__ DVec receiver_at_source(const PulseBlock& pulse,
+    __device__ DVec receiver_at_source(const SynthesisPulse& pulse,
                                        const Link& link,
                                        DVec receiver,
                                        std::size_t tx,
                                        std::size_t window) {
-      if (!link.intra_pulse_velocity) return receiver;
-      const double elapsed_s = device_pointer<double>(pulse.device.rcv_time)[window] -
-                               device_pointer<double>(pulse.device.tx_time)[tx];
-      if (elapsed_s == 0) return receiver;
-      const float* velocity = device_pointer<float>(pulse.device.rcv_vel) + 3 * window;
-      return {receiver.x - static_cast<double>(velocity[0]) * elapsed_s,
-              receiver.y - static_cast<double>(velocity[1]) * elapsed_s,
-              receiver.z - static_cast<double>(velocity[2]) * elapsed_s};
+      return link.intra_pulse_velocity ? receiver_at_transmit(pulse.device, receiver, tx, window)
+                                       : receiver;
     }
 
     // Combine a split block's compensated per-thread sums in a fixed tree
@@ -370,7 +365,7 @@ namespace curf::scene::detail {
     // before any pointer read.
     template <class Evaluator, bool Split = false>
     __global__ void __launch_bounds__(128, Split ? kSplitBlocksPerSm : 1)
-        sum_kernel(PulseBlock pulse,
+        sum_kernel(SynthesisPulse pulse,
                    CarrierBatch batch,
                    SignalBlock output,
                    Link link,
@@ -528,7 +523,7 @@ namespace curf::scene::detail {
     // The source a window reads in `pass`, or -1 when the window has fewer
     // look-back sources in this block or that source reaches none of its
     // samples.
-    __device__ std::int64_t pass_source(const PulseBlock& pulse,
+    __device__ std::int64_t pass_source(const SynthesisPulse& pulse,
                                         std::size_t window,
                                         SourcePass pass) {
       if (pass.pass < 0) return device_pointer<std::int32_t>(pulse.device.nominal_tx)[window];
@@ -542,19 +537,12 @@ namespace curf::scene::detail {
       return offset_s + pass.last_offset_s < pass.origin_s ? -1 : static_cast<std::int64_t>(source);
     }
 
-    // Stepped-FD frequency recurrence: samples per thread, and threads per
-    // block of the recurrence kernel. On H100 with 284k carriers a tile of 8
-    // (76 registers) took 3.77 ms per block against 3.93 ms for 16; 32 exceeds
-    // the static shared-memory limit of the reduction tree.
-    inline constexpr int kRecurrenceTile = 8;
-    inline constexpr unsigned kRecurrenceThreads = 128;
-
     // One thread per (window, carrier) of a batch without echo history (each
     // window then has its nominal source only): the geometry, scale and delay
     // terms sum_kernel would form for every sample, formed once with the same
     // helpers and the same arithmetic. The warm-up launch has no windows.
     template <class Evaluator>
-    __global__ void prepare_carriers(PulseBlock pulse,
+    __global__ void prepare_carriers(SynthesisPulse pulse,
                                      CarrierBatch batch,
                                      SignalBlock output,
                                      Link link,
@@ -651,7 +639,7 @@ namespace curf::scene::detail {
     // the same fixed tree.
     template <class Evaluator>
     __global__ void __launch_bounds__(kSplitThreads, kSplitBlocksPerSm)
-        sum_rows(PulseBlock pulse,
+        sum_rows(SynthesisPulse pulse,
                  CarrierBatch batch,
                  SignalBlock output,
                  Link link,
@@ -842,20 +830,33 @@ namespace curf::scene::detail {
       std::int32_t tiles, span;
     };
 
+    // The output's sample axis and shape, the header fields the fast-time
+    // recurrence kernels read. They take this instead of the 128-byte,
+    // 64-byte-aligned SignalBlockHeader to keep their parameters clear of the
+    // window that does not load on Ampere (kParamLayoutLimit).
+    struct SampleAxis {
+      double axis0, axis_step;
+      std::int32_t n_win, n_samp;
+    };
+
+    inline SampleAxis sample_axis(const SignalBlockHeader& header) noexcept {
+      return {header.axis0, header.axis_step, header.n_win, header.n_samp};
+    }
+
     // Sample time n from source `tx` as sum_rows and sum_kernel form it:
     // (receive - transmit + axis0) + n dt.
-    __device__ inline double window_offset_s(const PulseBlock& pulse,
-                                             const SignalBlockHeader& header,
+    __device__ inline double window_offset_s(const SynthesisPulse& pulse,
+                                             const SampleAxis& axis,
                                              std::size_t window,
                                              std::size_t tx) {
       return device_pointer<double>(pulse.device.rcv_time)[window] -
-             device_pointer<double>(pulse.device.tx_time)[tx] + header.axis0;
+             device_pointer<double>(pulse.device.tx_time)[tx] + axis.axis0;
     }
 
     // One thread per (window, carrier): its sort key and index. The warm-up
     // launch has no carriers.
-    __global__ void td_bin_keys(PulseBlock pulse,
-                                SignalBlockHeader header,
+    __global__ void td_bin_keys(SynthesisPulse pulse,
+                                SampleAxis axis,
                                 std::size_t carriers,
                                 CarrierRows rows,
                                 PulseLaw law,
@@ -875,13 +876,13 @@ namespace curf::scene::detail {
         values[index] = static_cast<std::uint32_t>(point);
         return;
       }
-      const double offset_s = window_offset_s(pulse, header, window, std::size_t(source));
-      const double step_s = header.axis_step;
+      const double offset_s = window_offset_s(pulse, axis, window, std::size_t(source));
+      const double step_s = axis.axis_step;
       const double delay_s = rows.aux[row_window * 3 * carriers + point];
       bool lit = false;
       for (int slot = 0; slot < rows.slots; ++slot)
         lit = lit || rows.amplitude[(row_window * rows.slots + slot) * carriers + point] != c128{};
-      const double last_s = offset_s + static_cast<double>(header.n_samp - 1) * step_s;
+      const double last_s = offset_s + static_cast<double>(axis.n_samp - 1) * step_s;
       std::int64_t bin = tiles;
       if (lit && last_s - delay_s >= law.origin_s && offset_s - delay_s < law.end_s) {
         const double tile = floor((delay_s + law.origin_s - offset_s) / (kTdTile * step_s));
@@ -932,23 +933,27 @@ namespace curf::scene::detail {
     // the block reads only the binned carriers that can reach its tile
     // (CarrierBins), a warp queues those that do, so its lanes add full
     // batches, and each sample keeps the exact support test. Partials are c128[window, slot,
-    // group, sample] in a fixed tree order, as for stepped FD. The warm-up
-    // launch has no carriers.
+    // group, sample] in a fixed tree order, as for stepped FD, for the first
+    // `groups` = td_recurrence_groups(carriers) groups only: a tile reads at
+    // most `carriers` sorted carriers, so the later groups would be empty, and
+    // td_finish adds them as +0 without storage. The warm-up launch has no
+    // carriers.
     template <bool Coded>
     __global__ void __launch_bounds__(kRecurrenceThreads, kTdBlocksPerSm)
-        td_recurrence(PulseBlock pulse,
-                      SignalBlockHeader header,
+        td_recurrence(SynthesisPulse pulse,
+                      SampleAxis axis,
                       std::size_t carriers,
                       CarrierRows rows,
                       PulseLaw law,
                       CarrierBins bins,
                       SourcePass pass,
+                      unsigned groups,
                       c128* partials) {
       __shared__ double tree[2][kTdTile][kRecurrenceThreads];
       // The plane is the chunk's [window, slot]; `window` is the block's window.
       const std::size_t plane = blockIdx.z, row_window = plane / rows.slots;
       const std::size_t window = static_cast<std::size_t>(pass.window_first) + row_window;
-      const std::size_t samples = static_cast<std::size_t>(header.n_samp);
+      const std::size_t samples = static_cast<std::size_t>(axis.n_samp);
       const std::size_t first = std::size_t(blockIdx.y) * kTdTile;
       // Block-uniform, so no thread waits at the tree's barriers. A window
       // without a source in this pass has no partials; td_finish skips it.
@@ -959,8 +964,8 @@ namespace curf::scene::detail {
       const unsigned thread = threadIdx.x;
       const std::size_t tx = static_cast<std::size_t>(source);
       const double carrier_hz = device_pointer<double>(pulse.device.carrier_hz)[tx];
-      const double offset_s = window_offset_s(pulse, header, window, tx);
-      const double step_s = header.axis_step;
+      const double offset_s = window_offset_s(pulse, axis, window, tx);
+      const double step_s = axis.axis_step;
       const auto sample_time = [&](std::size_t sample) {
         return offset_s + static_cast<double>(sample) * step_s;
       };
@@ -972,14 +977,13 @@ namespace curf::scene::detail {
                         end = bins.offsets[bin_row + tile + 1];
       // Each block runs carrier groups blockIdx.x, blockIdx.x + gridDim.x, ...;
       // each group's sums and partials are those of a block per group.
-      for (unsigned group = blockIdx.x; group < unsigned(kCarrierGroups); group += gridDim.x) {
+      for (unsigned group = blockIdx.x; group < groups; group += gridDim.x) {
         // A group whose first carrier is past the range adds nothing: its tree
         // would sum zeros to +0, so write that directly and skip the tree. With
         // many groups and few carriers per tile (land clutter) most blocks are
         // empty. Block-uniform, so no thread waits at a barrier.
         if (begin + std::size_t(group) * kRecurrenceThreads >= end) {
-          if (thread < count)
-            partials[(plane * kCarrierGroups + group) * samples + first + thread] = {};
+          if (thread < count) partials[(plane * groups + group) * samples + first + thread] = {};
           continue;
         }
         const c128 curvature = phase_value(law.slope_hz_per_s * step_s * step_s);
@@ -1068,30 +1072,34 @@ namespace curf::scene::detail {
           __syncthreads();
         }
         if (thread < count)
-          partials[(plane * kCarrierGroups + group) * samples + first + thread] = {
-              tree[0][thread][0],
-              tree[1][thread][0]};
+          partials[(plane * groups + group) * samples + first + thread] = {tree[0][thread][0],
+                                                                           tree[1][thread][0]};
       }
     }
 
     // Fast-time recurrence: one thread per [window, slot, sample] adds the
     // groups' partials in a fixed compensated order and applies the oscillator
-    // phase at the pass's source carrier. Without history it adds the result
-    // to the output channel (the array element of an array launch). With
-    // history, each pass adds it to the FP64 sums [window, slot, sample]
-    // (pass 0 starts them), and the last pass adds the sums to the output, so
-    // the output is rounded once. The warm-up launch has no samples.
-    __global__ void td_finish(PulseBlock pulse,
-                              SignalBlock output,
+    // phase at the pass's source carrier. Groups from `groups` on did not run
+    // and are added as +0 without a read, so the sum is the one over all
+    // kCarrierGroups (a +0 can still apply the pending correction). Without
+    // history it adds the result to the output channel (the array element of
+    // an array launch). With history, each pass adds it to the FP64 sums
+    // [window, slot, sample] (pass 0 starts them), and the last pass adds the
+    // sums to the output, so the output is rounded once. The warm-up launch
+    // has no samples.
+    __global__ void td_finish(SynthesisPulse pulse,
+                              SampleAxis axis,
+                              c64* output,
                               const c128* partials,
                               int slots,
                               int receive_channel,
                               PhaseClock clock,
                               SourcePass pass,
+                              int groups,
                               c128* history_sums,
                               bool last_pass) {
-      const std::size_t samples = static_cast<std::size_t>(output.header.n_samp),
-                        windows = static_cast<std::size_t>(output.header.n_win);
+      const std::size_t samples = static_cast<std::size_t>(axis.n_samp),
+                        windows = static_cast<std::size_t>(axis.n_win);
       const std::size_t index = std::size_t(blockIdx.x) * blockDim.x + threadIdx.x;
       if (index >= static_cast<std::size_t>(pass.window_count) * slots * samples) return;
       // Partials and sums are the chunk's [window, slot, sample]; `window` is
@@ -1105,7 +1113,8 @@ namespace curf::scene::detail {
       if (source >= 0) {
         double real_sum = 0, imag_sum = 0, real_correction = 0, imag_correction = 0;
         for (int group = 0; group < kCarrierGroups; ++group) {
-          const c128 partial = partials[(plane * kCarrierGroups + group) * samples + sample];
+          const c128 partial =
+              group < groups ? partials[(plane * groups + group) * samples + sample] : c128{};
           compensated(partial.real(), real_sum, real_correction);
           compensated(partial.imag(), imag_sum, imag_correction);
         }
@@ -1118,8 +1127,7 @@ namespace curf::scene::detail {
         if (!last_pass) return;
         value = sum;
       }
-      c64& destination =
-          device_pointer<c64>(output.data)[(channel * windows + window) * samples + sample];
+      c64& destination = output[(channel * windows + window) * samples + sample];
       destination = {static_cast<float>(static_cast<double>(destination.real()) + value.real()),
                      static_cast<float>(static_cast<double>(destination.imag()) + value.imag())};
     }
@@ -1133,16 +1141,15 @@ namespace curf::scene::detail {
     // One thread owns one [element, window, sample] and adds the free-space
     // TX-to-element field from every source that can reach it, in time order.
     // There is no target or RCS; gain[source, element] is the TX x RX antenna
-    // voltage product. The output already holds the target and signal sums;
-    // the warm-up launch returns before any read.
+    // voltage product. With intra-pulse velocity the baseline's range rate
+    // gives the in-pulse Doppler, as for a target echo whose scatterer is the
+    // receiver. The output already holds the target and signal sums; the
+    // warm-up launch returns before any read.
     template <class Evaluator>
-    __global__ void direct_kernel(PulseBlock pulse,
+    __global__ void direct_kernel(SynthesisPulse pulse,
                                   SignalBlock output,
                                   const __grid_constant__ Evaluator response,
-                                  bool history,
-                                  double lookback_s,
-                                  double tx_loss,
-                                  PhaseClock clock,
+                                  Link link,
                                   const c64* gain) {
       const std::size_t index = std::size_t(blockIdx.x) * blockDim.x + threadIdx.x;
       const std::size_t samples = static_cast<std::size_t>(output.header.n_samp),
@@ -1164,23 +1171,47 @@ namespace curf::scene::detail {
       const auto nominal =
           static_cast<std::size_t>(device_pointer<std::int32_t>(pulse.device.nominal_tx)[window]);
       std::size_t first, last;
-      source_bounds(pulse, response, nominal, history, receive_time_s, lookback_s, first, last);
+      source_bounds(pulse,
+                    response,
+                    nominal,
+                    link.history,
+                    receive_time_s,
+                    link.lookback_s,
+                    first,
+                    last);
 
       double real_sum = 0, imag_sum = 0, real_correction = 0, imag_correction = 0;
       for (std::size_t tx = first; tx < last; ++tx) {
         const double sample_time_s =
             receive_time_s - device_pointer<double>(pulse.device.tx_time)[tx] +
             output.header.axis0 + static_cast<double>(sample) * output.header.axis_step;
-        if (history && response.after_sample(sample_time_s, output.header.axis_step)) break;
+        if (link.history && response.after_sample(sample_time_s, output.header.axis_step)) break;
 
         // One leg of length R and delay R/c. Host preflight has already
         // refused zero distance for every source and element.
         const DVec transmitter = vector(pulse.device.tx_pos, tx);
-        const radio::scalar::Vec leg{receiver.x - transmitter.x,
-                                     receiver.y - transmitter.y,
-                                     receiver.z - transmitter.z};
+        const DVec source_receiver = receiver_at_source(pulse, link, receiver, tx, window);
+        const radio::scalar::Vec leg{source_receiver.x - transmitter.x,
+                                     source_receiver.y - transmitter.y,
+                                     source_receiver.z - transmitter.z};
         const double range = sqrt(radio::scalar::dot(leg, leg)), delay_s = range / kSpeedOfLight;
         const double carrier_hz = device_pointer<double>(pulse.device.carrier_hz)[tx];
+
+        // Baseline range rate: the receiver's velocity relative to the
+        // source transmitter's, along the TX-to-RX direction.
+        Motion motion{0, 0};
+        if (link.intra_pulse_velocity) {
+          const float* tx_velocity = device_pointer<float>(pulse.device.tx_vel) + 3 * tx;
+          const float* rx_velocity = device_pointer<float>(pulse.device.rcv_vel) + 3 * window;
+          const double range_rate_mps =
+              ((static_cast<double>(rx_velocity[0]) - tx_velocity[0]) * leg.x +
+               (static_cast<double>(rx_velocity[1]) - tx_velocity[1]) * leg.y +
+               (static_cast<double>(rx_velocity[2]) - tx_velocity[2]) * leg.z) /
+              range;
+          const double doppler_hz = carrier_hz / kSpeedOfLight * range_rate_mps;
+          motion.delay_rate = range_rate_mps / kSpeedOfLight;
+          if (doppler_hz != 0) motion.cycles = reduced_product(doppler_hz, sample_time_s);
+        }
         // With no scatterer, the path's point is the receiver and both leg
         // lengths are the single range.
         const Response value = response.evaluate(pulse,
@@ -1189,21 +1220,22 @@ namespace curf::scene::detail {
                                                   window,
                                                   sample,
                                                   transmitter,
-                                                  receiver,
-                                                  receiver,
+                                                  source_receiver,
+                                                  source_receiver,
                                                   range,
                                                   range,
                                                   delay_s,
                                                   carrier_hz,
                                                   sample_time_s},
-                                                 clock,
-                                                 Motion{0, 0});
+                                                 link.clock,
+                                                 motion);
         if (value.shape.real() == 0 && value.shape.imag() == 0) continue;
 
         const double power =
             static_cast<double>(device_pointer<float>(pulse.device.peak_power_w)[tx]);
         const c64 antenna = gain[tx * output.header.n_ch + channel];
-        const double scale = radio::direct::field_voltage(power, tx_loss, carrier_hz, range, 1);
+        const double scale =
+            radio::direct::field_voltage(power, link.tx_loss, carrier_hz, range, 1);
         const c128 contribution =
             scale * c128{antenna.real(), antenna.imag()} * value.shape * value.phase;
         compensated(contribution.real(), real_sum, real_correction);
@@ -1312,7 +1344,7 @@ namespace curf::scene::detail {
     // Receive phase center `channel` of `window`, relative to the block anchor: the
     // reference pose plus the cached rotated element offset when the cache exists (as
     // receive_position() on the host and sum_kernel on the device).
-    __device__ DVec history_receiver(const PulseBlock& pulse, int window, int channel) {
+    __device__ DVec history_receiver(const SynthesisPulse& pulse, int window, int channel) {
       DVec receiver = vector(pulse.device.rcv_pos, window);
       if (pulse.device.rx_phase_center.rank) {
         const float* offset =
@@ -1328,7 +1360,7 @@ namespace curf::scene::detail {
     // before the source's waveform starts (after_sample). Times as sum_kernel decodes them.
     struct HistoryWindows {
       double lookback_s, last_sample_s, origin_s;
-      __device__ bool reads(const PulseBlock& pulse, std::int64_t source, int window) const {
+      __device__ bool reads(const SynthesisPulse& pulse, std::int64_t source, int window) const {
         const double tx_time = device_pointer<double>(pulse.device.tx_time)[source];
         const double receive_time = device_pointer<double>(pulse.device.rcv_time)[window];
         return !(tx_time < receive_time - lookback_s) &&
@@ -1339,7 +1371,7 @@ namespace curf::scene::detail {
     // One thread per source: the bounding sphere of the receive phase centers of the
     // windows that read it (center relative to the block anchor, radius) into
     // bound[4 * source ..]. A source no window reads gets a negative radius.
-    __global__ void history_bound_kernel(PulseBlock pulse,
+    __global__ void history_bound_kernel(SynthesisPulse pulse,
                                          int channels,
                                          HistoryWindows rule,
                                          double* bound) {
@@ -1379,7 +1411,7 @@ namespace curf::scene::detail {
     // look-back: R_tx + R_rx <= limit_m. The source's sphere settles most carriers; the rest
     // are checked exactly. A violation stores 1 in the mapped fault word; nothing is read
     // back and nothing waits.
-    __global__ void history_check_kernel(PulseBlock pulse,
+    __global__ void history_check_kernel(SynthesisPulse pulse,
                                          CarrierBatch batch,
                                          std::int64_t amplitudes_per_row,
                                          int channels,
@@ -1425,5 +1457,25 @@ namespace curf::scene::detail {
           }
       }
     }
+
+    // The fast-time recurrence kernels once passed a whole PulseBlock and sat in
+    // the window that does not load on Ampere (kParamLayoutLimit). Keep every
+    // kernel that takes a SynthesisPulse out of it, for every response.
+    template <class Evaluator>
+    inline constexpr bool kLoadableEvaluatorKernels =
+        LoadableKernel<std::remove_reference_t<decltype(sum_kernel<Evaluator, false>)>>::value &&
+        LoadableKernel<std::remove_reference_t<decltype(sum_kernel<Evaluator, true>)>>::value &&
+        LoadableKernel<std::remove_reference_t<decltype(prepare_carriers<Evaluator>)>>::value &&
+        LoadableKernel<std::remove_reference_t<decltype(sum_rows<Evaluator>)>>::value &&
+        LoadableKernel<std::remove_reference_t<decltype(direct_kernel<Evaluator>)>>::value;
+    static_assert(kLoadableEvaluatorKernels<FastTime>);
+    static_assert(kLoadableEvaluatorKernels<SteppedFd>);
+    static_assert(kLoadableEvaluatorKernels<Dechirped>);
+    static_assert(LoadableKernel<decltype(td_bin_keys)>::value);
+    static_assert(LoadableKernel<decltype(td_recurrence<false>)>::value);
+    static_assert(LoadableKernel<decltype(td_recurrence<true>)>::value);
+    static_assert(LoadableKernel<decltype(td_finish)>::value);
+    static_assert(LoadableKernel<decltype(history_bound_kernel)>::value);
+    static_assert(LoadableKernel<decltype(history_check_kernel)>::value);
   }  // namespace
 }  // namespace curf::scene::detail

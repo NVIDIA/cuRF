@@ -17,7 +17,7 @@ file(RELATIVE_PATH _rearm_library_path "/${CMAKE_INSTALL_LIBDIR}/curf/test-bin"
 set_target_properties(curf_rearm_check PROPERTIES INSTALL_RPATH "$ORIGIN/${_rearm_library_path}")
 install(TARGETS curf_rearm_check RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/curf/test-bin")
 
-foreach(mode equivalence generated ids codes codes_taper refusals motions trajectories combined
+foreach(mode equivalence generated ids codes codes_taper refusals params motions trajectories combined
     id_offset)
   add_test(NAME session_rearm.${mode}
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_rearm.py"

@@ -1748,7 +1748,7 @@ SCENARIO = f"{EXAMPLE}/fmcw-scenario.yaml"
 def test_adc_window_outside_the_ramp_is_refused(
     rejected_pipeline, request, config, override, message
 ):
-    """Every ADC sample lies within its ramp [0, L) (P033).
+    """Every ADC sample lies within its ramp [0, L).
 
     The example samples 64 points 0.25 us apart from 1 us of a 20 us ramp. A first sample before
     the ramp start would hold no echo of it; from 5 us the last sample (20.75 us) falls after the

@@ -125,3 +125,22 @@ set_tests_properties(physics.pipeline.scatter_mechanisms PROPERTIES
   ENVIRONMENT "CURF_SDK=${CMAKE_INSTALL_PREFIX};CURF_SEA_CLUTTER_TEST_PLUGINS=${_sea_clutter_carriers_work}/install/lib/curf/plugins"
   FIXTURES_REQUIRED "physics_sdk;sea_clutter_carriers_plugin"
   RESOURCE_LOCK curf_gpu TIMEOUT 1800 LABELS physics)
+
+# Scattering-center tables (examples/simulation/scenarios/pulse-doppler/scatterer-table): the
+# checked-in truck table through the PD chain, in every build (reading a table needs no OptiX),
+# and the baked transport against SBR over a pass (the example's comparison at test size; slow),
+# which needs the baker and the SBR solver, built only with the OptiX headers.
+add_test(NAME physics.pipeline.scatterer_table
+  COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_scatterer_table.py -k truck)
+set_tests_properties(physics.pipeline.scatterer_table PROPERTIES
+  ENVIRONMENT "CURF_SDK=${CMAKE_INSTALL_PREFIX}"
+  FIXTURES_REQUIRED physics_sdk RESOURCE_LOCK curf_gpu TIMEOUT 600 LABELS physics)
+if(TARGET curf_bake_scatterers_core)
+  add_test(NAME physics.pipeline.scatterer_table_validation
+    COMMAND ${Python3_EXECUTABLE} -m pytest -q -s -p no:cacheprovider
+      ${CMAKE_CURRENT_SOURCE_DIR}/test_scatterer_table.py -k transport)
+  set_tests_properties(physics.pipeline.scatterer_table_validation PROPERTIES
+    ENVIRONMENT "CURF_SDK=${CMAKE_INSTALL_PREFIX}"
+    FIXTURES_REQUIRED physics_sdk RESOURCE_LOCK curf_gpu TIMEOUT 3600 LABELS physics)
+endif()

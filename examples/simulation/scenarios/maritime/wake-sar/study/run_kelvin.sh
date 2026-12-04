@@ -39,7 +39,7 @@
 set -Eeuo pipefail
 export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 
-root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+root="$(cd "$(dirname "$0")/../../../../../.." && pwd)"
 study_dir="${root}/examples/simulation/scenarios/maritime/wake-sar/study"
 out_root="${root}/examples/simulation/scenarios/maritime/wake-sar/data/output/w0-kelvin"
 cd "${study_dir}"
@@ -59,9 +59,9 @@ cap() { timeout 600 "$@"; }
 
 stamp() {        # stamp STAGE: record the code state that produced the stage's outputs
   mkdir -p "${out}"
-  echo "${1} $(git -C "${root}" rev-parse HEAD) $(date -u +%FT%TZ)" >> "${out}/commit.txt"
+  echo "${1} $(git -C "${root}" rev-parse HEAD 2>/dev/null || echo unknown) $(date -u +%FT%TZ)" >> "${out}/commit.txt"
   { echo "## ${1} $(date -u +%FT%TZ)"
-    git -C "${root}" status --short -- "${study_dir}"
+    { git -C "${root}" status --short -- "${study_dir}" 2>/dev/null || echo "(not a git checkout)"; }
     (cd "${study_dir}" && sha256sum w0_common.py kelvin_*.py run_kelvin.sh)
   } >> "${out}/study_status.txt"
 }

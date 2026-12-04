@@ -377,14 +377,20 @@ none was) and pulled. Every stage and model in the pipeline must implement
 one timeline that implements `ICollectionTimeline`; otherwise `rearm` is
 refused. The next dwell's collection ID is the current one plus one and its
 transmission IDs are offset by dwell × the largest configured ID, so random
-draws do not repeat. `curf-run` has no re-arm option; re-arm is a C++ API.
+draws do not repeat. `Session::restage(DwellUpdate)` applies the same kind of
+update to the configured dwell before any of its blocks was pushed, at a new
+start but with its collection ID and transmission IDs kept; the timeline must
+also implement `ICollectionRestage`
+([support re-arm](../../how-to/simulation/plugins/support-rearm.md#restaging-the-configured-dwell)).
+`curf-run` has no re-arm option; re-arm is a C++ API.
 
 `curf::Simulator` (`cuRF::simulator`) packages this for a program that embeds one
 pulse-Doppler radar (monostatic or bistatic), SAR collection (fast time or stepped frequency) or FMCW radar,
 with point targets and the scene kinds its page lists (land clutter, terrain, sea, wakes, ship motion, meshes). It turns typed structs into a scenario-shaped tree, runs the
 scenario builders, configures a Session from the resulting pipeline tree with the simulation
-types registered as built-ins, re-arms it between dwells when the changes allow and builds a
-new pipeline when they do not, and gathers each dwell's receive IQ into one buffer
+types registered as built-ins, re-arms it between dwells when the changes allow (restages it for the first dwell) and builds
+a new pipeline when they do not, loading the targets of a new pipeline as arrays with a
+restage, and gathers each dwell's receive IQ into one buffer
 ([embedding the simulator](../../how-to/simulation/embed-the-simulator.md)).
 
 ## Stages
@@ -417,7 +423,9 @@ Optional interfaces a stage may also implement, found by `dynamic_cast`:
 | --- | --- | --- |
 | `IStageCapacity` | `<curf/simulator/runtime/capacity.hpp>` | Derive output capacities at composition, so the config needs no `capacity:` block. |
 | `IStagePlanning` | `<curf/simulator/runtime/planning.hpp>` | Take part in `execution.memory_plan`. |
-| `ICollectionStart` | `<curf/simulation/interfaces.hpp>` | Follow `Session::rearm`. |
+| `ICollectionStart` | `<curf/simulation/interfaces.hpp>` | Follow `Session::rearm` and `Session::restage`. |
+| `IParamUpdateStage` | `<curf/simulator/runtime/capacity.hpp>` | Marker: a re-arm or restage that replaces model parameters (`DwellUpdate::params`) is accepted only when every stage implements it. |
+| `IStageDescriptionUpdate` | `<curf/simulator/runtime/capacity.hpp>` | Report the output descriptions a parameter replacement would publish, so the Session refuses a change to one that another stage consumes. |
 | `ITruthControl` | `<curf/simulation/interfaces.hpp>` | Receive the `execution.truth_enabled` policy. |
 | `IStageDrainStatus` | `<curf/simulator/runtime/run_outcome.hpp>` | Report a fault found by device work after the streams complete. |
 | `IRunFaultObserver` | `<curf/simulator/runtime/run_outcome.hpp>` | Mark output incomplete after a run fault or a stop: called once, before any finish, with the run's first fault, or with `StatusCode::stopped` for a run stopped without a fault. |
@@ -553,8 +561,10 @@ implements the slot's interface. The following parts are fixed.
   `curf.simulation.sar.image_td`, `curf.simulation.sar.matched_fd`,
   `curf.simulation.sar.matched_td`, `curf.simulation.io.block_writer`, the three
   `curf.dsp_fmcw_fft.*` stages, `curf.simulation.waveform.fmcw`,
-  `curf.simulation.receiver.phase_error`, `curf.simulation.platform.seakeeping`, and every
-  model and stage of the `complex_scene`, `sea_clutter`, `ocean_surface`,
-  `terrain` and `wake` plug-ins. A stepped-FD or dechirped timeline cannot
+  `curf.simulation.platform.seakeeping`, `curf.complex_scene.scene_sbr`, and every
+  model and stage of the `sea_clutter`, `ocean_surface`,
+  `terrain` and `wake` plug-ins. The `po`, `sbr` and `points` mechanisms of
+  `complex_scene` implement it and refuse a re-arm; `curf.complex_scene.table`
+  follows one. A stepped-FD or dechirped timeline cannot
   restart for a next collection; only a `fast_time` timeline does.
 - Every known limit of the SDK is listed in [Limitations](../../reference/simulation/limitations.md).

@@ -230,13 +230,16 @@ namespace curf::io {
       }
 
       // After a re-arm, dwell k's files and frames.jsonl go into
-      // collection-<c_k>/ under the output directory; dwell 0 is unchanged.
+      // collection-<c_k>/ under the output directory; dwell 0 is unchanged. A restage (the
+      // configured dwell 0 staged again) is refused: dwell 0 stays in the root directory.
       Status check_collection_start(const CollectionStart& start) const noexcept override {
         if (!prepared_ || finished_) return invalid("detection writer is not prepared for re-arm");
+        if (start.dwell == 0) return unsupported("detection writer does not support restage");
         return output_.check_collection(start.timeline.collection_id);
       }
       Status apply_collection_start(const CollectionStart& start) noexcept override {
         if (!prepared_ || finished_) return invalid("detection writer is not prepared for re-arm");
+        if (start.dwell == 0) return unsupported("detection writer does not support restage");
         return output_.start_collection(start.timeline.collection_id);
       }
 

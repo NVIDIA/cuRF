@@ -425,7 +425,7 @@ namespace curf::scene::detail {
     }
   }  // namespace
 
-  Timeline::Timeline(const Params& params) {
+  Timeline::Timeline(const Params& params, const Timeline* identity) {
     if (const Params* reference = find(params, "nominal_rx_jones")) {
       nominal_rx_jones = read_nominal_jones(*reference);
       nominal_rx_jones_authored = true;
@@ -433,14 +433,17 @@ namespace curf::scene::detail {
 
     const ParamString domain = text(get(params, "domain"));
     sampling.domain = equal(domain, "fast_time") ? Domain::fast_time : Domain::fd_stepped;
-    sampling.collection_id = static_cast<std::uint64_t>(integer(get(params, "collection_id")));
+    sampling.collection_id =
+        identity ? identity->sampling.collection_id
+                 : static_cast<std::uint64_t>(integer(get(params, "collection_id")));
     // The authored IDs are offset as they are read.
-    id_offset = integer(params, "transmission_id_offset", 0);
+    id_offset = identity ? identity->id_offset : integer(params, "transmission_id_offset", 0);
     require(id_offset >= 0, "timeline transmission_id_offset must be nonnegative");
     require(id_offset == 0 || equal(text(get(params, "domain")), "fast_time"),
             "timeline transmission_id_offset needs a fast-time timeline");
     sampling.first_window = integer(get(params, "first_window"));
-    sampling.epoch = {integer(get(params, "epoch_gps_ns"))};
+    sampling.epoch =
+        identity ? identity->sampling.epoch : Epoch{integer(get(params, "epoch_gps_ns"))};
 
     const Params* timing = find(params, "timing");
     if (equal(domain, "dechirped")) {
@@ -698,6 +701,8 @@ namespace curf::scene::detail {
     configured_ids_ = generated_timing ? history_ids : sampling.transmission_ids;
     for (std::int64_t& id : configured_ids_) id -= id_offset;
     id_step_ = *std::max_element(configured_ids_.begin(), configured_ids_.end());
+    original_ids_ = configured_ids_;
+    configured_ids_kept_ = true;
     complete_ = true;
   }
 
@@ -757,19 +762,22 @@ namespace curf::scene::detail {
                : last_s + sampling.axis0 + sampling.sample_count * sampling.axis_step;
   }
 
-  // Stage the next collection: check the start, offset every authored ID by
-  // transmission_id_offset plus the next dwell times the largest authored ID,
-  // redraw generated PD jitter from the new IDs, and refuse a restart that
-  // would change the window sampling or the description beyond its epoch and
-  // collection ID.
-  Status Timeline::next_collection(const Epoch* start, CollectionStart& out) noexcept {
-    staged_.valid = false;
+  Status Timeline::restart_ready() const noexcept {
     if (!complete_ || !prepared_) return invalid("timeline re-arm needs a prepared timeline");
     // Stepped FD stays refused: among other things, synthesis fills its
     // physical-FD weights from the waveform spectrum once (prepare_fd_weights),
     // so lifting this needs that fill redone after a code change (B2).
     if (sampling.domain != Domain::fast_time)
       return unsupported("timeline re-arm supports fast-time timelines only");
+    return success();
+  }
+
+  // Stage the next collection: check the start and the ID range, then stage
+  // the next collection ID and dwell.
+  Status Timeline::next_collection(const Epoch* start, CollectionStart& out) noexcept {
+    staged_.valid = false;
+    const Status ready = restart_ready();
+    if (!is_ok(ready)) return ready;
 
     // The current collection ends at E_k plus its duration, to the nearest ns.
     const double end_s = collection_end_s();
@@ -784,42 +792,75 @@ namespace curf::scene::detail {
     if (epoch.gps_ns < end.gps_ns)
       return invalid("dwells may not overlap: the next collection starts before this one ends");
 
-    const std::uint64_t dwell = dwell_ + 1;
+    // The next collection's IDs move by the current collection's largest base ID, and stay
+    // representable with the base IDs it is laid out with (stage).
     if (sampling.collection_id == std::numeric_limits<std::uint64_t>::max() ||
-        dwell > static_cast<std::uint64_t>((INT64_MAX - id_step_ - id_offset) / id_step_))
+        shift_ > INT64_MAX - id_step_)
       return failure(StatusCode::work_limit, "timeline collection or transmission IDs overflow");
-    const std::uint64_t collection_id = sampling.collection_id + 1;
-    const std::int64_t offset = id_offset + static_cast<std::int64_t>(dwell) * id_step_;
+    return stage(epoch, sampling.collection_id + 1, dwell_ + 1, shift_ + id_step_, out);
+  }
+
+  // Stage the configured collection again at `*start` (or its current epoch):
+  // the same collection ID, dwell and transmission IDs, so the same jitter.
+  Status Timeline::restage_collection(const Epoch* start, CollectionStart& out) noexcept {
+    staged_.valid = false;
+    const Status ready = restart_ready();
+    if (!is_ok(ready)) return ready;
+    if (dwell_ != 0) return invalid("timeline restage supports the configured collection only");
+    return stage(start ? *start : sampling.epoch, sampling.collection_id, dwell_, shift_, out);
+  }
+
+  // Lay the collection out with the pending layout when replace_params left one, else the
+  // current one; offset every base ID by transmission_id_offset plus `shift` (which the
+  // collection start reports while the base IDs are the configured ones), redraw generated
+  // PD jitter from those IDs, and refuse a restart that would change the window sampling or
+  // the description beyond its epoch and collection ID (and the values replace_params
+  // replaced).
+  Status Timeline::stage(Epoch epoch,
+                         std::uint64_t collection_id,
+                         std::uint64_t dwell,
+                         std::int64_t shift,
+                         CollectionStart& out) noexcept {
+    const bool replaced = replaced_;
+    const std::vector<std::int64_t>& base = replaced ? pending_.base_ids : configured_ids_;
+    const std::vector<double>& nominal = replaced ? pending_.nominal_s : pd_nominal_s;
+    const std::uint64_t seed = replaced ? pending_.jitter_seed : pd_jitter_seed;
+    const double bound_s = replaced ? pending_.jitter_bound_s : pd_jitter_bound_s;
+    const std::int64_t step = replaced ? pending_.step : id_step_;
+    const std::int32_t windows = replaced ? pending_.windows : sampling.window_count;
+    if (shift < 0 || step > INT64_MAX - id_offset - shift)
+      return failure(StatusCode::work_limit, "timeline collection or transmission IDs overflow");
+    const std::int64_t offset = id_offset + shift;
 
     try {
-      staged_.ids.resize(configured_ids_.size());
-      staged_.times.resize(configured_ids_.size());
+      staged_.ids.resize(base.size());
+      staged_.times.resize(base.size());
     } catch (const std::bad_alloc&) {
       return failure(StatusCode::out_of_memory, "timeline re-arm allocation failed");
     }
-    const RngKey key = pd_jitter_key(pd_jitter_seed, collection_id);
-    for (std::size_t row = 0; row < configured_ids_.size(); ++row) {
-      const std::int64_t id = configured_ids_[row] + offset;
+    const RngKey key = pd_jitter_key(seed, collection_id);
+    for (std::size_t row = 0; row < base.size(); ++row) {
+      const std::int64_t id = base[row] + offset;
       staged_.ids[row] = id;
       if (!generated_timing) {
         staged_.times[row] = sampling.window_times_s[row];
         continue;
       }
-      double time_s = history_times[row];
-      // Generated PD redraws its jitter as a fresh run of this collection would.
-      if (!pd_nominal_s.empty() &&
-          !pd_jittered_time(key, id, pd_nominal_s[row], pd_jitter_bound_s, time_s))
+      // Generated PD redraws its jitter as a fresh run of this collection would; a pending
+      // layout always has its nominal times.
+      double time_s = nominal.empty() ? history_times[row] : 0.0;
+      if (!nominal.empty() && !pd_jittered_time(key, id, nominal[row], bound_s, time_s))
         return invalid("PD jitter identity is invalid");
       if (!std::isfinite(time_s) || (row && !(time_s > staged_.times[row - 1])))
         return invalid("PD pulse times must increase strictly");
       staged_.times[row] = time_s;
     }
 
-    // Window times and edges: rows after the fills; the last edge stays.
-    const std::int32_t windows = sampling.window_count;
+    // Window times and edges: rows after the fills; the last edge is the layout's end.
     const double* window_times = staged_.times.data() + (generated_timing ? fill_count : 0);
     if (generated_timing) {
-      if (!(window_edges[windows] > window_times[windows - 1]))
+      const double end_s = replaced ? pending_.end_s : window_edges[windows];
+      if (!(end_s > window_times[windows - 1]))
         return invalid("PD final receive-window boundary must follow its pulse");
       if (receive_history())
         for (std::int32_t i = 0; i < windows; ++i) {
@@ -845,20 +886,30 @@ namespace curf::scene::detail {
             "the same jitter");
     }
 
+    // A replaced layout gives the description a fresh timeline of it would have: its window
+    // count, axis0 and pulse interval. Without one, the interval must stay.
     TimelineDescription description = description_;
     description.collection_id = collection_id;
     description.collection_epoch = epoch;
+    if (replaced) {
+      description.planned_windows = windows;
+      description.axis0 = pending_.axis0;
+    }
     uniform_interval(window_times, windows, description);
-    if (description.uniform_pri != description_.uniform_pri ||
-        description.pri_s != description_.pri_s)
+    if (!replaced && (description.uniform_pri != description_.uniform_pri ||
+                      description.pri_s != description_.pri_s))
       return unsupported("re-arm would change the timeline's pulse interval; prepare a new run");
 
+    const bool configured_ids = replaced ? pending_.configured_ids : configured_ids_kept_;
     staged_.epoch = epoch;
     staged_.collection_id = collection_id;
     staged_.dwell = dwell;
+    staged_.shift = shift;
+    staged_.replaced = replaced;
+    staged_.configured_ids = configured_ids;
     staged_.description = description;
     staged_.valid = true;
-    out = {description, dwell};
+    out = {description, dwell, configured_ids ? shift : kUnknownTransmissionIdShift};
     return success();
   }
 
@@ -870,10 +921,36 @@ namespace curf::scene::detail {
     return success();
   }
 
-  // Commit the staged rows in place; the tables keep their sizes.
+  // Commit the staged rows in place. A collection laid out with the pending layout first
+  // makes it current: the tables take its size within the capacity replace_params reserved,
+  // and the layouts are swapped, so nothing allocates.
   Status Timeline::apply_collection_start(const CollectionStart& start) noexcept {
     Status status = check_collection_start(start);
     if (!is_ok(status)) return status;
+    if (staged_.replaced) {
+      const std::int32_t windows = pending_.windows;
+      const auto rows = static_cast<std::size_t>(windows);
+      if (sampling.window_times_s.capacity() < rows ||
+          sampling.transmission_ids.capacity() < rows || history_times.capacity() < rows ||
+          history_ids.capacity() < rows || window_edges.capacity() < rows + 1)
+        return failure(StatusCode::internal, "timeline tables lack the reserved capacity");
+      sampling.window_count = windows;
+      history_count = windows;
+      sampling.window_times_s.resize(rows);
+      sampling.transmission_ids.resize(rows);
+      history_times.resize(rows);
+      history_ids.resize(rows);
+      window_edges.resize(rows + 1);
+      window_edges[rows] = pending_.end_s;
+      sampling.axis0 = pending_.axis0;
+      pd_nominal_s.swap(pending_.nominal_s);
+      configured_ids_.swap(pending_.base_ids);
+      id_step_ = pending_.step;
+      pd_jitter_seed = pending_.jitter_seed;
+      pd_jitter_bound_s = pending_.jitter_bound_s;
+      configured_ids_kept_ = pending_.configured_ids;
+      replaced_ = false;
+    }
     for (std::size_t row = 0; row < staged_.ids.size(); ++row) {
       if (generated_timing)
         set_history_row(*this,
@@ -887,6 +964,7 @@ namespace curf::scene::detail {
     sampling.collection_id = staged_.collection_id;
     description_ = staged_.description;
     dwell_ = staged_.dwell;
+    shift_ = staged_.shift;
     staged_.valid = false;
     return success();
   }

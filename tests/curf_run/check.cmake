@@ -137,8 +137,9 @@ elseif(CASE STREQUAL "memory_plan_latency")
   require_text("${last_stderr}" "cannot be repartitioned, so every block must hold exactly 12 "
     "windows")
 elseif(CASE STREQUAL "memory_plan_sort_storage")
-  # A carrier capacity between the sort threshold of the synthesize stage (1024) and the
-  # size above which the sort needs working storage for a single window: a planned block
+  # A carrier capacity above the sort threshold of the synthesize stage (64 carriers for
+  # pd.yaml's Barker-13, kTdRecurrenceCarriers) and below the size above which the sort
+  # needs working storage for a single window: a planned block
   # of several windows needs that storage, and the plan must declare it.
   file(READ "${ROOT}/${pd}" config)
   foreach(windows IN ITEMS 3 8 32)
@@ -200,6 +201,31 @@ elseif(CASE STREQUAL "validate_configure")
   if(EXISTS "${ROOT}/relative")
     message(FATAL_ERROR "${CASE}: --validate created ${ROOT}/relative")
   endif()
+elseif(CASE STREQUAL "meshes_without_solvers")
+  # A build without the OptiX headers keeps the complex-scene plug-in for scatterer tables; a
+  # mesh for the SBR solver is refused when its mechanism is created, naming the OptiX build.
+  # The factory refuses it (exit 1): the configuration is valid, the SDK lacks the solver.
+  file(WRITE "${WORK}/sbr-mesh.yaml" "curf: {scenario: 1}
+mode: pd
+epoch_gps_ns: 1400000000000000000
+platform: {position_m: [0.0, 0.0, 500.0]}
+radar:
+  carrier_hz: 1.0e10
+  pulses: 16
+  prf_hz: 2000.0
+  samples: 256
+  sample_rate_hz: 1.0e8
+  sample_delay_s: 6.0e-6
+  waveform: {family: lfm, duration: 8.0e-7, bandwidth: 2.0e7}
+meshes:
+  plate:
+    mesh: {procedural: {shape: plate, width_m: 2.0, height_m: 2.0, subdivisions: 2}, id: 1}
+    position_m: [0.0, 1000.0, 0.0]
+    scattering: {method: sbr, max_tile_m: 0.5, max_bounces: 2, max_paths_per_row: 4096}
+output: {dir: ${WORK}/out}
+")
+  run_checked(1 "${runner}" "${WORK}/sbr-mesh.yaml" --validate ${plugins})
+  require_text("${last_stderr}" "curf.complex_scene.sbr needs an SDK built with the OptiX headers")
 elseif(CASE STREQUAL "validate_custom_cfar")
   # The example CFAR stage refuses a false-alarm probability outside (0, 1).
   set(example "examples/simulation/plugins/custom-cfar/config")

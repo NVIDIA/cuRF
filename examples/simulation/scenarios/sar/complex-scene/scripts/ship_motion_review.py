@@ -174,13 +174,16 @@ def write(
     material_map: str | None = None,
     materials: str | None = None,
 ):
-    """Write the scene config to `out`; its image goes beneath `run_dir`.
+    """Write the scene config to `out`; its image goes beneath `run_dir`, which is created.
 
     `material_map` and `materials` are given together or not at all; without them every face
     is a perfect conductor.
     """
     if (material_map is None) != (materials is None):
         raise SystemExit("give the material map and the material catalog together")
+    # The writer refuses a relative output directory, so the config carries the absolute one.
+    run_dir = os.path.abspath(run_dir)
+    os.makedirs(run_dir, exist_ok=True)
     spec, where = HULL, positions()
     ids = [7000000001 + 11 * k for k in range(PULSES)]
     timing = {"mode": "fixed_prf", "pulse_count": PULSES, "start_time_s": 0.0, "prf_hz": PRF}

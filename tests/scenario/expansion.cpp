@@ -565,7 +565,7 @@ output: {dir: out}
                 "must select a ramp of the collection");
     check(is_ok(expand(triangle, {{"processing", "{doppler: {chirps: 1}}"}}).status),
           "one selected triangle chirp has only one direction");
-    // prf_hz is the ramp rate for a triangle too: its pairs start every 2 / prf_hz (F05: the
+    // prf_hz is the ramp rate for a triangle too: its pairs start every 2 / prf_hz (the
     // pair interval used to ignore prf_hz and run the pairs back to back).
     const Expansion paced =
         expand(triangle, {{"processing", "{doppler: {first_chirp: 0, chirp_stride: 2}}"}});
@@ -1406,7 +1406,7 @@ void check_located(const std::string& name,
         name + ": message '" + result.message + "'");
 }
 
-// Errors at an expanded pipeline path name the scenario key that fed it (P044): authored values
+// Errors at an expanded pipeline path name the scenario key that fed it: authored values
 // at their own key, authored mappings with the rest of the path below them, generated sections
 // at the section.
 void check_error_origins(const std::string& root) {
@@ -2367,7 +2367,18 @@ namespace {
                 mesh_minimal("meshes:\n  a: {mesh: {}, scattering: {method: fdtd}}\n"),
                 {},
                 "$.meshes.a.scattering.method",
-                "expected po, sbr or scene");
+                "expected po, sbr, table or scene");
+    check_error("method table without a table",
+                mesh_minimal("meshes:\n  a: {mesh: {}, scattering: {method: table}}\n"),
+                {},
+                "$.meshes.a.scattering.method",
+                "method table needs mesh.table");
+    check_error(
+        "a table with method po",
+        mesh_minimal("meshes:\n  a: {mesh: {table: a.curfsct}, scattering: {method: po}}\n"),
+        {},
+        "$.meshes.a.scattering.method",
+        "is scattered by method table");
     check_error("a scattering without method",
                 mesh_minimal("meshes:\n  a: {mesh: {}, scattering: {max_tile_m: 1}}\n"),
                 {},
@@ -2441,7 +2452,7 @@ namespace {
                 replace(plate_text, "mode: sar", "mode: pd"),
                 {{"radar.history_pulses", "1"}},
                 "$.radar.history_pulses",
-                "the complex-scene mechanisms refuse look-back transmissions");
+                "po, sbr and scene refuse look-back transmissions");
     check_error("a block above 512 with meshes",
                 plate_text,
                 {{"radar.pulses", "600"}, {"execution", "{pulses_per_block: 513}"}},

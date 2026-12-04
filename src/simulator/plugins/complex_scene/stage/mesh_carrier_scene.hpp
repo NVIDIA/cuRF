@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "carriers/equivalent_points.hpp"
+#include "stage/mesh_poses.hpp"
 #include "stage/models.hpp"
 #include "stage/sbr_path_slots.hpp"
 #include "stage/stage_support.hpp"

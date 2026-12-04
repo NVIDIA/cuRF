@@ -14,7 +14,7 @@ implement the changes.
 
 These instructions are for maintainers.
 
-1. Create or select a concise GitLab issue.
+1. Create or select a concise issue.
 2. Assign it to yourself and the single current ancestor iteration.
 3. Create `<username>/<issue>-slug` from `main`.
 4. Open a draft merge request after the first coherent commit.
@@ -35,7 +35,7 @@ Python requirements, requirements locks, and `pyproject.toml` project, build, an
 requirements. A version bump for an approved package appears in the report. New packages,
 including ones introduced through a checked lockfile, require a recorded approval.
 
-1. Open a GitLab issue naming the package, its license, what needs it, and why the
+1. Open an issue naming the package, its license, what needs it, and why the
    existing dependencies cannot meet that need. Get a maintainer's approval on the issue.
 2. Update the dependency declarations and their locks. Add an entry to
    [the approval file](tools/dependency_approvals.toml), with a normalized package name,

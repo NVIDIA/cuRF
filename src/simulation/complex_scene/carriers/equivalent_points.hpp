@@ -21,28 +21,13 @@
 #include <curf/core/status.hpp>
 #include <curf/core/types.hpp>
 
+#include "carriers/mesh_rows.hpp"
 #include "po/diffuse_math.hpp"
 #include "po/triangle_po_math.hpp"
 #include "sbr/sbr.hpp"
 #include "trace/tracer.hpp"
 
-#if defined(__CUDACC__)
-#define COMPLEX_SCENE_HD __host__ __device__
-#else
-#define COMPLEX_SCENE_HD
-#endif
-
 namespace curf::complex_scene {
-  // Scene-frame position in meters.
-  struct ScenePoint {
-    double x_m, y_m, z_m;
-  };
-
-  // True for a finite value; false for NaN and infinities, on host and device.
-  COMPLEX_SCENE_HD inline bool finite_value(double value) noexcept {
-    return ::fabs(value) <= DBL_MAX;
-  }
-
   /**
    * Equivalent point of a single-bounce path: the hit point itself, bit for
    * bit. The general formula below would give the same point, since then
@@ -121,63 +106,12 @@ namespace curf::complex_scene {
                                      std::size_t carrier_count,
                                      cudaStream_t stream) noexcept;
 
-  // The rigid pose of the mesh at one TX row
-  // (docs/explanation/simulation/physics/ship-motion-and-ship-sea.md): a mesh point x is at
-  // rotation * x + origin_m in the scene and moves at velocity_m_s + angular_velocity x (scene
-  // point - body_origin_m). origin_m is the mesh origin in the scene (m), rotation the
-  // mesh-to-scene rotation, body_origin_m the body origin (the rotation center) in the scene (m),
-  // velocity_m_s its velocity and angular_velocity the scene-frame rate (rad/s). radar_local_m is
-  // the radar in the mesh frame (m), up_local the scene vertical in the mesh frame (unit; read on
-  // the host by SBR), carrier_hz the row's carrier frequency (Hz).
-  struct MeshRowPose {
-    double origin_m[3];
-    double rotation[3][3];
-    double body_origin_m[3];
-    double velocity_m_s[3];
-    double angular_velocity[3];
-    curf::Vec3 radar_local_m;
-    curf::Vec3 up_local;
-    double carrier_hz;
-  };
-
   // One PO tile in the mesh frame: its centroid (m) and its unit normal from the
   // winding (zero for a degenerate tile).
   struct PoTileGeometry {
     curf::Vec3 centroid_m;
     curf::Vec3 normal;
   };
-
-  /**
-   * Scene position rotation * local_m + origin_m of a mesh-frame point, in binary64. Each
-   * component sums its row x, y, z in that order and then adds the origin. The stage
-   * checks and the carrier writer both call this, so they see the same bits.
-   */
-  COMPLEX_SCENE_HD inline ScenePoint mesh_point_in_scene(const MeshRowPose& pose,
-                                                         const curf::Vec3& local_m) noexcept {
-    double scene_m[3];
-    for (int j = 0; j < 3; ++j) {
-      double coordinate_m = pose.rotation[j][0] * local_m.x + pose.rotation[j][1] * local_m.y +
-                            pose.rotation[j][2] * local_m.z;
-      coordinate_m += pose.origin_m[j];
-      scene_m[j] = coordinate_m;
-    }
-    return {scene_m[0], scene_m[1], scene_m[2]};
-  }
-
-  // Scene velocity (m/s) of the rigid body at a scene point: v + w x (point - body origin).
-  // Without rotation it is exactly the body velocity.
-  COMPLEX_SCENE_HD inline curf::Vec3 mesh_point_velocity(const MeshRowPose& pose,
-                                                         const ScenePoint& point_m) noexcept {
-    const double lever_m[3] = {point_m.x_m - pose.body_origin_m[0],
-                               point_m.y_m - pose.body_origin_m[1],
-                               point_m.z_m - pose.body_origin_m[2]};
-    const double* w = pose.angular_velocity;
-    if (w[0] == 0.0 && w[1] == 0.0 && w[2] == 0.0)
-      return {pose.velocity_m_s[0], pose.velocity_m_s[1], pose.velocity_m_s[2]};
-    return {pose.velocity_m_s[0] + (w[1] * lever_m[2] - w[2] * lever_m[1]),
-            pose.velocity_m_s[1] + (w[2] * lever_m[0] - w[0] * lever_m[2]),
-            pose.velocity_m_s[2] + (w[0] * lever_m[1] - w[1] * lever_m[0])};
-  }
 
   /**
    * One chunk of PO [TX row, tile] entries, all device memory. Entry e is
@@ -321,4 +255,5 @@ namespace curf::complex_scene {
                                const ScenePathRows& rows,
                                const ScenePoint& reference_anchor_m,
                                cudaStream_t stream) noexcept;
+
 }  // namespace curf::complex_scene

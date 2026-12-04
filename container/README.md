@@ -70,8 +70,8 @@ stack on DGX Spark meets that minimum. The smoke check does not exercise ray tra
 SDK's `complex_scene.*` tests for that coverage. This image remains x86-64; native ARM source
 builds use the same OptiX headers.
 
-Merge requests that change `container/` build a commit-specific CI image before
-lint and build. This prevents the MatX 1.1.0/64-bit upgrade from accidentally
+Changes to `container/` build a commit-specific CI image before lint and
+build. This prevents the MatX 1.1.0/64-bit upgrade from accidentally
 running against the previous image. The quick `processing` job enables CPHD,
 image formation and focused DSP tests, including relocated installed consumers;
 the full GPU tier also runs compute-sanitizer checks. Independent SARkit
